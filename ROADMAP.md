@@ -10,9 +10,9 @@ Las prioridades son completar los idiomas, mantener los dominios de las cábilas
 
 ### 1. Completar el castellano, el valenciano y el inglés
 
-**Decisiones 24, 26 y 33.** Cada persona puede [elegir el idioma](docs/produccion.md#idiomas-y-textos) por cábila. El [trabajo en curso](#en-desarrollo-después-de-la-110) amplía los idiomas en los terminales, la administración y el historial de cobros.
+**Decisiones 24, 26, 27 y 33.** Cada persona puede [elegir el idioma](docs/produccion.md#idiomas-y-textos) por cábila. El [trabajo en curso](#en-desarrollo-después-de-la-110) amplía los idiomas en los terminales, la administración, el historial de cobros y los pases de Wallet.
 
-- [ ] Completar los textos generados en los documentos y avisos. Conservar los nombres propios, las notas del personal y los conceptos que envía el banco.
+- [ ] Completar los textos que genera Filà en los documentos de gestión y los avisos de cobro. Conservar los nombres propios, las notas del personal y los conceptos que envía el banco.
 - [ ] Ampliar el catálogo de mensajes de pago y seguridad que cada usuario recibe en su idioma y que el editor de la cábila mantiene protegidos.
 
 ### 2. Mantener el dominio propio en instalaciones compartidas
@@ -45,6 +45,7 @@ Estas mejoras están en desarrollo local para una entrega posterior al instalado
 - **Almacén y compras** · La previsión semanal muestra el consumo, las existencias, el mínimo y las entregas pendientes por ubicación. Administración puede exportar la lista o preparar un pedido. La previsión excluye las ventas anuladas cuando se repone el producto. Las unidades y los movimientos se muestran en el idioma elegido y las notas del equipo se conservan.
 - **Administración y plataforma** · El editor permite comparar y deshacer traducciones antes de guardarlas. Informa de los textos protegidos que omite al importar un archivo. Los tres idiomas cubren más mensajes del panel de servicios, la configuración de marca, los avisos de acceso y el historial de administración. Los títulos y motivos escritos por el equipo se conservan.
 - **Historial de operaciones** · Administración puede buscar por referencia, cuenta, origen y fechas en todas las temporadas de la cábila. El historial incluye avisos automáticos, pagos de entradas e invitados sin cuenta. Distingue la autorización del TPV del abono de puntos y permite consultar el texto original junto con las traducciones al castellano, valenciano e inglés.
+- **Wallet y avisos** · Los pases personales con actualizaciones de Apple Wallet y Google Wallet siguen el idioma de la cuenta. Las notificaciones del navegador ocultan el contenido salvo autorización de vista previa en el dispositivo. Antes de activar un recordatorio se pueden consultar ejemplos en los tres idiomas y el número de cuentas y avisos de cada uno.
 
 ## Qué incluye el paquete 1.1.0
 
