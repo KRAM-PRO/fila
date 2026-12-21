@@ -2,6 +2,8 @@
 
 **Resultado** · El [instalador de Linux x86-64 de la versión 0.15.4](https://github.com/KRAM-PRO/fila/releases/tag/v0.15.4) se probó en tres distribuciones. También se conserva la edición 0.15.3 para macOS 14 o posterior en Apple Silicon. Los diez módulos de las fases 6 a 15 pueden probarse en local. Este informe separa las pruebas ejecutadas de las dependencias externas y los requisitos que siguen parcialmente cubiertos. Usa datos ficticios. El piloto comienza vacío y no habilita cobros reales.
 
+**Alcance histórico** · Las siguientes tablas corresponden a la edición indicada en el título. Las incorporaciones posteriores se documentan en las guías de [banca](bancos.md) y [servicios de producción](produccion.md), que incluyen el TPV de cuotas, las recargas de socios e invitados y el editor de identidad.
+
 ## Qué se comprobó
 
 - El instalador autocontenido `Fila-0.15.4-Linux-x86_64.run` arrancó en Ubuntu 24.04, Debian 12 y Alpine 3.23 con arquitectura amd64 en contenedores emulados sobre Apple Silicon. Se usó un usuario sin privilegios, sin salida de red y con las entradas del ensayo montadas en solo lectura. En Ubuntu y Alpine se comprobó el arranque del piloto, la API, la portada, la creación de SQLite y el cierre. En Debian se comprobó la integridad del instalador, el rechazo de un archivo truncado y de un destino ocupado, ambos modos, el alta, los flujos de la tabla, la persistencia tras reiniciar y la liberación de puertos. No se verificaron todas las distribuciones ni un equipo físico x86-64. El reconocimiento opcional con Tesseract requiere una prueba con el modelo instalado.

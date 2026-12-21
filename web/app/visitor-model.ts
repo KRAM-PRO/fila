@@ -1,9 +1,13 @@
+import type { BrandKit } from "./model";
 type Shop = {
   adapter: "stripe-live" | "redsys-live";
   bizum: boolean;
   yr: number;
 };
 export type GuestCard = {
+  icon?: string;
+  accent?: string;
+  kit?: Pick<BrandKit, "font" | "backdrop" | "welcome" | "ticket">;
   online?: Shop;
   pass: string;
   balance: number;

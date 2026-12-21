@@ -18,7 +18,9 @@ export function google(card, credentials, issuer, className, origin) {
     hexBackgroundColor: card.accent,
     cardTitle: localized(card.club),
     header: localized(card.name),
-    subheader: localized("Socio #" + card.number),
+    subheader: localized(
+      (card.title ? card.title + " · " : "") + "Socio #" + card.number,
+    ),
     barcode: { type: "QR_CODE", value: card.pass },
   };
   const claims = {
@@ -40,6 +42,23 @@ export function google(card, credentials, issuer, className, origin) {
     )
   );
 }
+// Both Wallet issuers receive the same background. Apple also needs explicit ink.
+function appleColours(hex) {
+  const bg = /^#[0-9a-f]{6}$/i.test(hex) ? hex : "#0c483c";
+  const rgb = [1, 3, 5].map((i) => parseInt(bg.slice(i, i + 2), 16));
+  const [r, g, b] = rgb
+    .map((n) => n / 255)
+    .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const ink =
+    0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179
+      ? "rgb(0, 0, 0)"
+      : "rgb(255, 255, 255)";
+  return {
+    backgroundColor: "rgb(" + rgb.join(", ") + ")",
+    foregroundColor: ink,
+    labelColor: ink,
+  };
+}
 export async function apple(card, icons, settings) {
   const dir = await mkdtemp(join(tmpdir(), "fila-pass-"));
   try {
@@ -49,13 +68,15 @@ export async function apple(card, icons, settings) {
       teamIdentifier: settings.team,
       serialNumber: card.serial,
       organizationName: card.club,
-      description: "Carnet de " + card.club,
+      description: card.title
+        ? card.title + " · " + card.club
+        : "Carnet de " + card.club,
       logoText: card.club,
-      backgroundColor: "rgb(12, 72, 60)",
-      foregroundColor: "rgb(255, 255, 255)",
-      labelColor: "rgb(211, 240, 233)",
+      ...appleColours(card.accent),
       generic: {
-        primaryFields: [{ key: "name", label: "SOCIO", value: card.name }],
+        primaryFields: [
+          { key: "name", label: card.title || "SOCIO", value: card.name },
+        ],
         secondaryFields: [
           { key: "number", label: "NÚMERO", value: String(card.number) },
         ],

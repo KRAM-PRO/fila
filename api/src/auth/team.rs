@@ -126,6 +126,7 @@ pub async fn index(State(db): State<AnyPool>, h: HeaderMap) -> Output {
                 .fetch_all(&mut *conn)
                 .await?;
         let mut row = json!(o);
+        row["kit"] = json!(crate::brand::kit::read(&mut conn, &o.org).await?);
         row["rights"] = json!(rights);
         row["years"] = json!(years);
         row["active"] = json!(club::active(&mut conn, &o.org).await?);

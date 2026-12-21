@@ -337,8 +337,9 @@ export function PointTools({
   submit,
   archived,
   org,
+  brand,
   counter = false,
-}: { org: string; counter?: boolean } & Props) {
+}: { org: string; brand?: Org; counter?: boolean } & Props) {
   const {
       rights: r,
       purse: { balances, rules: p, requests, history },
@@ -760,10 +761,20 @@ export function PointTools({
                 <Printer size={17} />
                 Imprimir carnet
               </button>
-              <div className="pass-print">
+              <div
+                className="pass-print"
+                style={{
+                  borderTop:
+                    "5px solid " +
+                    (brand?.kit.card_color || brand?.accent || "#126653"),
+                }}
+              >
+                {brand?.kit.card_title && (
+                  <strong>{brand.kit.card_title}</strong>
+                )}
                 <h2>{m.fullname}</h2>
                 <p>
-                  Socio #{code(m.id)} · {org}
+                  Socio #{code(m.id)} · {brand?.label || org}
                 </p>
                 <QRCodeSVG value={m.pass} size={160} level="M" />
               </div>

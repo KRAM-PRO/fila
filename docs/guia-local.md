@@ -116,11 +116,11 @@ La primera familia de La Lluna incluye a Marina, Pau e Irene. En una demo recié
 
 ## Personalizar la identidad
 
-En **Configuración → Identidad visual**, arrastra un archivo o pulsa la zona de carga. El editor permite comparar el carnet, el icono de la aplicación y la pestaña del navegador antes de confirmar. Puedes probar con el [escudo SVG de La Lluna](../web/public/ejemplos/la-lluna.svg). Para recuperar el estado anterior a la edición pulsa **Deshacer**. Para retirar una imagen guardada, selecciona un icono de la galería y pulsa **Guardar cambios**.
+En **Configuración → Icono y color**, arrastra un archivo o pulsa la zona de carga. El editor permite comparar el carnet, el icono de la aplicación y la pestaña del navegador antes de confirmar. Puedes probar con el [escudo SVG de La Lluna](../web/public/ejemplos/la-lluna.svg). Para recuperar el estado anterior a la edición pulsa **Deshacer**. Para retirar una imagen guardada, selecciona un icono de la galería y pulsa **Guardar cambios**.
 
 Se admiten PNG, JPEG, WebP y SVG estáticos de hasta 2 MB. Las imágenes de mapa de bits pueden medir hasta 4096 píxeles por lado. Para un SVG, convierte el texto a trazados y evita filtros, scripts, patrones e imágenes incrustadas. Si el diseño los necesita, exporta a PNG transparente. El servidor centra la imagen sin recortarla y conserva un PNG de 512 × 512. Guarda tu original editable por separado.
 
-El color y el icono se aplican por cábila. El modo claro u oscuro se elige con el sol o la luna de la cabecera y se recuerda en el navegador. Las fechas y los métodos de pago se editan en **Configuración → Cobros**.
+En **Configuración → Diseño y textos** elige la tipografía, el fondo, la bienvenida y el diseño del carnet. Puedes [personalizar los tickets, correos e informes](produccion.md#identidad-de-la-cábila) y previsualizar cada documento. El color y el icono se aplican por cábila. El modo claro u oscuro se elige con el sol o la luna de la cabecera y se recuerda en el navegador. Las fechas y los métodos de pago se editan en **Configuración → Cobros**.
 
 ## Datos de prueba y recuperación
 

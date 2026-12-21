@@ -33,8 +33,9 @@ import {
 } from "./operations";
 import { Modal } from "./common";
 import { Scanner } from "./forms";
+import { identity } from "./branding";
 
-function paper(card: GuestCard, name: string, org: string) {
+function paper(card: GuestCard, name: string, org: string, footer: string) {
   const event = card.pass.startsWith("E-");
   return (
     <div className="ticket-copy visitor-print">
@@ -56,6 +57,7 @@ function paper(card: GuestCard, name: string, org: string) {
           />
         </>
       )}
+      {!!footer && <span className="kit-footer">{footer}</span>}
     </div>
   );
 }
@@ -64,7 +66,9 @@ function GuestPass({
   card,
   name,
   org,
+  footer = card.kit?.ticket || "",
 }: {
+  footer?: string;
   ticket?: boolean;
   card: GuestCard;
   name: string;
@@ -76,7 +80,7 @@ function GuestPass({
   return (
     <div className="stack">
       <div className={width === 58 ? "thermal-small" : "thermal-wide"}>
-        {paper(card, name, org)}
+        {paper(card, name, org, footer)}
       </div>
       <div className="club-actions">
         <button
@@ -116,6 +120,7 @@ function GuestPass({
                   ? card.label || "Acceso"
                   : card.balance + " pt " + (card.code || ""),
                 "Uso interno · QR privado",
+                ...(footer ? [footer] : []),
               ];
               const job = {
                 kind: "ticket",
@@ -267,13 +272,21 @@ export function GuestShop() {
     } else load(o, hash);
   }, []);
   return (
-    <main className="guest-shop">
+    <main
+      className="guest-shop kit-surface"
+      style={identity(data?.accent || "#126653")}
+      data-font={data?.kit?.font}
+      data-bg={data?.kit?.backdrop}
+    >
       <section className="card padding stack">
         <div className="row">
-          <img alt="" src="/fila.svg" width={34} />
-          <h1>Filà</h1>
+          <img alt="" src={data?.icon || "/fila.svg"} width={34} height={34} />
+          <h1>{data?.name || "Filà"}</h1>
         </div>
-        <h2>{data?.name || "Invitados"}</h2>
+        <h2>Invitados</h2>
+        {data?.kit?.welcome && (
+          <p className="kit-greeting">{data.kit.welcome}</p>
+        )}
         {returning && (
           <p className="note">
             Vuelve a la pestaña del pedido o abre tu enlace privado. Allí verás
@@ -773,6 +786,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
             card={card}
             name={org.label}
             org={org.org}
+            footer={org.kit.ticket}
             ticket={r.cash || r.admin}
           />
         </Modal>

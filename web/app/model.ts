@@ -24,7 +24,20 @@ export type Rights = {
   roles: string[];
   member: number;
 };
+export type BrandKit = {
+  edition: number;
+  font: string;
+  backdrop: string;
+  motif: string;
+  card_color: string;
+  card_title: string;
+  welcome: string;
+  ticket: string;
+  signature: string;
+  report: string;
+};
 export type Org = {
+  kit: BrandKit;
   rights: Rights;
   years: number[];
   active: number;

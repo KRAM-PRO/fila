@@ -1,3 +1,4 @@
+pub(crate) mod kit;
 use crate::{ORG_SELECT, Org, Problem};
 use axum::{
     Json,

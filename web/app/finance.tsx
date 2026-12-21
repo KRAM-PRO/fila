@@ -223,6 +223,9 @@ export function FinancePanel(props: PanelProps) {
         <div className="padding stack">
           {(tab === 0 || tab === 5) && (
             <div className={"stack" + (tab === 5 ? " assembly-report" : "")}>
+              {tab === 5 && org.kit.report && (
+                <strong className="kit-report-title">{org.kit.report}</strong>
+              )}
               <div className="line bill-wrap">
                 <h2>
                   {tab === 5

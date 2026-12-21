@@ -31,6 +31,8 @@ pub(crate) enum Action {
         emblem: String,
         #[serde(default)]
         logo: Option<String>,
+        #[serde(default)]
+        kit: Option<Box<crate::brand::kit::Kit>>,
         starts: String,
         ends: String,
         methods: Vec<String>,
@@ -261,6 +263,7 @@ pub(crate) async fn change(
             accent,
             emblem,
             logo,
+            kit,
             starts,
             ends,
             mut methods,
@@ -289,6 +292,9 @@ pub(crate) async fn change(
                     .filter(|m| !rights.allows_fee(m))
                     .map(str::to_owned),
             );
+            if let Some(kit) = kit {
+                kit.save(&mut tx, &org).await?;
+            }
             if let Some(png) = logo {
                 if png.is_empty() {
                     sqlx::query("DELETE FROM demo_icon WHERE org=$1")

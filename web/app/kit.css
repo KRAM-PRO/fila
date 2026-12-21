@@ -1,0 +1,290 @@
+[data-font=""] {
+  font-family: "Manrope Variable", Arial, sans-serif;
+}
+[data-font="system"] {
+  font-family: system-ui, sans-serif;
+}
+[data-font="serif"] {
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.kit-surface {
+  --paper: #f6f7f6;
+  --warm: #f6f1e7;
+  --grain: color-mix(in srgb, var(--accent) 23%, var(--paper));
+  background-color: var(--paper);
+}
+[data-mode="dark"] .kit-surface {
+  --paper: #0f1a17;
+  --warm: #251f17;
+  --grain: color-mix(in srgb, var(--accent) 26%, #253330);
+}
+.kit-surface[data-bg="mist"] {
+  background: linear-gradient(
+    147deg,
+    color-mix(in srgb, var(--accent) 14%, var(--paper)),
+    var(--paper) 64%
+  );
+}
+.kit-surface[data-bg="sand"] {
+  background: var(--warm);
+}
+.kit-surface[data-bg="dots"] {
+  background-image: radial-gradient(var(--grain) 1px, transparent 1.15px);
+  background-size: 16px 16px;
+}
+.app.kit-surface {
+  min-height: 100dvh;
+}
+.guest-shop.kit-surface {
+  border-radius: 20px;
+  overflow-wrap: anywhere;
+  --link: var(--legible);
+}
+.guest-shop.kit-surface[data-bg]:not([data-bg=""]) {
+  padding: clamp(8px, 2.4vw, 16px);
+}
+.guest-shop.kit-surface img {
+  object-fit: contain;
+}
+.kit-greeting {
+  display: block;
+  line-height: 1.55;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  border-inline-start: 3px solid var(--accent);
+  padding: 10px 15px;
+  background: var(--surface, #fff);
+  border-radius: 2px 10px 10px 2px;
+  margin-bottom: 16px;
+}
+.guest-shop .kit-greeting {
+  margin: 0;
+  background: var(--faint);
+}
+.kit-example {
+  padding: clamp(10px, 1vw, 18px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  margin: 16px 0 20px;
+}
+.kit-example .sample-pass {
+  margin: 0;
+  min-height: 180px;
+}
+.kit-example .sample-person {
+  padding-inline-end: 54px;
+}
+.kit-example .sample-person small {
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.kit-example .sample-pass .row {
+  overflow-wrap: anywhere;
+}
+.kit-example .sample-pass .emblem {
+  flex-shrink: 0;
+}
+:is(.pass, .sample-pass)[data-motif] {
+  --deep: color-mix(in srgb, var(--legible) 68%, #041f1d);
+  --hill: color-mix(in srgb, var(--accent) 60%, #c7e2ca);
+  --peak: color-mix(in srgb, var(--accent) 82%, #b4d7ba);
+  --keep: color-mix(in srgb, var(--accent) 73%, #102524);
+  --front: color-mix(in srgb, var(--accent) 40%, #091e1d);
+  background: linear-gradient(
+    115deg,
+    var(--deep) 26%,
+    color-mix(in srgb, var(--legible) 80%, #0c2023)
+  );
+}
+:is(.pass, .sample-pass)[data-motif="bands"] {
+  background:
+    repeating-linear-gradient(
+      124deg,
+      transparent 0 35px,
+      #ffffff0a 35px 52px,
+      transparent 52px 63px,
+      #ffffff12 63px 68px
+    ),
+    linear-gradient(
+      95deg,
+      var(--deep),
+      color-mix(in srgb, var(--legible) 72%, #0c2023)
+    );
+}
+:is(.pass, .sample-pass)[data-motif="solid"] {
+  background: var(--accent);
+  color: var(--ink);
+}
+.pass[data-motif="solid"] :is(small, p),
+.sample-pass[data-motif="solid"] .sample-person :is(small, span) {
+  color: inherit;
+}
+.kit-choice,
+.kit-input {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.kit-input > span {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.kit-input small {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.kit-input [aria-invalid="true"] {
+  border-color: #b14135;
+}
+.kit-choice > div,
+.kit-samples > div:first-child,
+.kit-ink,
+.kit-ink label {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.kit-pill {
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  padding: 9px 11px;
+  min-height: 38px;
+  font-size: 13px;
+  font-weight: 650;
+  gap: 7px;
+}
+.kit-pill[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--soft);
+  color: var(--link);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.kit-pill i {
+  border-radius: 5px;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line);
+  background-size: 6px 6px;
+}
+.kit-ink {
+  justify-content: space-between;
+}
+.kit-ink label {
+  flex-direction: row;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.kit-ink input {
+  width: 50px;
+  height: 36px;
+  border-radius: 8px;
+  padding: 2px;
+  cursor: pointer;
+}
+.kit-samples {
+  display: grid;
+  gap: 12px;
+}
+.kit-samples > small {
+  font-size: 11px;
+  text-align: center;
+}
+.kit-sheet {
+  display: grid;
+  min-height: 134px;
+  padding: 18px;
+  align-content: center;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  background: #fff;
+  color: #182623;
+  border: 1px solid #dfe6e2;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+.kit-ticket {
+  border-style: dashed;
+  font:
+    12px/1.5 ui-monospace,
+    monospace;
+  text-align: center;
+}
+.kit-ticket small {
+  color: #505e5a;
+}
+.kit-signature {
+  border-top: 4px solid var(--accent);
+}
+.kit-signature p {
+  padding-top: 8px;
+  border-top: 1px solid #dfe6e2;
+}
+.kit-report > b {
+  color: var(--legible);
+}
+.kit-report .line:last-child {
+  border-top: 1px solid #dfe6e2;
+  padding-top: 8px;
+}
+.kit-report-title {
+  font-size: 17px;
+  border-inline-start: 4px solid var(--accent);
+  padding-inline-start: 12px;
+}
+.kit-report-title,
+.kit-footer,
+.pass-print {
+  overflow-wrap: anywhere;
+}
+.kit-footer {
+  text-align: center;
+  font-size: 12px;
+}
+.customize .settings-tabs {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+@media (min-width: 1050px) and (min-height: 830px) {
+  .customize .live {
+    position: sticky;
+    top: 16px;
+  }
+}
+@media (max-width: 540px) {
+  .customize .settings-tabs {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .customize .settings-tabs button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .customize .settings-tabs svg {
+    display: none;
+  }
+  .kit-pill {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .kit-example .sample-pass {
+    padding: 14px;
+  }
+}
+@media print {
+  .kit-surface {
+    background: white !important;
+  }
+  .pass-print,
+  .kit-report-title,
+  .kit-footer {
+    color: black;
+  }
+}

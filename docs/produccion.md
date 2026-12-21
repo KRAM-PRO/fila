@@ -1,8 +1,27 @@
-# Servicios de producción · Filà 0.15.6 Beta
+# Servicios de producción · Filà 0.15.7 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
 Los servicios son opcionales. Empieza con el dominio HTTPS activo. Cada cábila puede trabajar con efectivo y domiciliaciones sin configurar una pasarela de pago. Los ajustes generales se guardan en `/etc/fila/fila.env`, propiedad de `root` con modo `0600`. Cambia las variables mediante `sudoedit` y reinicia el servicio con `sudo systemctl restart fila`.
+
+## Identidad de la cábila
+
+Abre **Configuración** en la temporada activa con una cuenta que pueda modificar los ajustes. El diseño se comparte entre las temporadas de esa cábila. Cada entidad conserva sus propios textos, colores y emblema.
+
+1. En **Icono y color** selecciona un símbolo o sube un PNG, JPEG, WebP o SVG estático de hasta 2 MB. Para los SVG, convierte los textos a trazados y evita filtros, scripts e imágenes incrustadas. Filà conserva una copia en PNG de 512 × 512. Guarda el original por separado.
+2. En **Diseño y textos** elige la tipografía, el fondo y un mensaje breve. La bienvenida aparece en la vista inicial al entrar en la cábila y en la tienda de invitados. Es un texto público. Evita datos privados.
+3. En **Carnet de socio** elige el motivo del carnet web, el título y un color. **Vincular al principal** permite que el carnet adopte los futuros cambios de color de la cábila. El título y el color se incluyen en los nuevos pases de Apple y Google Wallet. Los pases que ya se guardaron en el teléfono pueden necesitar una nueva emisión.
+4. En **Documentos y comunicaciones**, selecciona **Ticket**, **Correo** o **Informe** en la vista previa. El pie del ticket se imprime en ventas, monederos de invitados y entradas, tanto en el navegador como al exportar a ESC/POS. El texto se añade a la impresión actual, también al reimprimir un ticket antiguo. El encabezado del informe se muestra en **Asamblea**.
+5. La firma de correo se incorpora al cuerpo del mensaje cuando el relé recoge una campaña de correo. Para evitar firmas duplicadas, retira primero la firma de las plantillas existentes. Los demás canales conservan el mensaje original.
+6. Pulsa **Guardar cambios** para aplicar los ajustes de todas las pestañas. **Deshacer** recupera los últimos valores guardados. Si otra persona ha modificado la configuración mientras editabas, recarga la página y vuelve a aplicar tus cambios.
+
+### Dominio de entrada opcional
+
+En una instalación dedicada, usa el dominio de la cábila en [la configuración de HTTPS](linux.md#4-activar-el-dominio-y-https). En una compartida, puedes dar a cada cábila una dirección de entrada, por ejemplo `https://la-estrella.ejemplo.es/`, que redirige al dominio principal con la cábila seleccionada. El cambio de dominio se ve en el navegador. El usuario sigue necesitando una cuenta con acceso a la entidad.
+
+- Crea el registro DNS y el certificado para el dominio de entrada. Copia `/opt/fila/cabila.conf` a un fichero propio de Nginx junto al sitio principal. Sustituye ambos dominios, el identificador de cábila y las rutas del certificado. Repite con otro fichero para cada alias.
+- Revisa la configuración con `sudo nginx -t` antes de recargar Nginx. La plantilla solo redirige la raíz por HTTPS a una dirección fija. No reenvía parámetros ni rutas adicionales.
+- Conserva `FILA_PUBLIC_ORIGIN`, la configuración de las llaves de acceso, los avisos del TPV, las invitaciones y los enlaces privados en el dominio principal. Utiliza el alias solo para anunciar la entrada pública.
 
 ## TPV de cuotas
 

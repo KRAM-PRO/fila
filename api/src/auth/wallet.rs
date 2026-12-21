@@ -1085,7 +1085,13 @@ pub async fn issue(
         .fetch_one(&mut *c)
         .await?;
     let icons = [29, 58, 87].map(|size| crate::brand::icon_path(&org, size));
-    let result = json!({"name":m.fullname,"pass":m.pass,"serial":digest(&m.pass),"club":org.label,"accent":org.accent,"icons":icons,"number":i});
+    let kit = crate::brand::kit::read(&mut c, &o).await?;
+    let accent = if kit.card_color.is_empty() {
+        org.accent
+    } else {
+        kit.card_color
+    };
+    let result = json!({"name":m.fullname,"pass":m.pass,"serial":digest(&m.pass),"club":org.label,"accent":accent,"title":kit.card_title,"icons":icons,"number":i});
     audit(&mut c, &u.uid, &o, &format!("Solicitud de pase · #{i}")).await?;
     c.commit().await?;
     Ok(Json(result))

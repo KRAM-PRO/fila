@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.6/Fila-0.15.6-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.7/Fila-0.15.7-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.6 · BETA</strong>
+  <strong>Filà 0.15.7 · BETA</strong>
   <br>
-  <sub>62 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.6/Fila-0.15.6-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.6">Notas de versión</a></sub>
+  <sub>62 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.7/Fila-0.15.7-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.7">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -102,7 +102,7 @@ La agenda incluye reservas, entradas, invitaciones, control de aforo, horarios y
 <details>
 <summary><strong>Identidad, avisos y dispositivos</strong></summary>
 
-Cada cábila elige su paleta, sube un escudo en imagen o SVG y adapta los nombres del menú. Hay modos claro y oscuro y menús en castellano, valenciano e inglés. Los formularios siguen en castellano.
+El [editor de identidad](docs/produccion.md#identidad-de-la-cábila) permite subir un escudo en imagen o SVG y elegir tipografía, fondos, colores y diseño del carnet. Cada cábila puede personalizar su bienvenida, los tickets, la firma de correo y los informes de asamblea con vista previa. También puede usar su propio dominio de entrada y adaptar los nombres del menú. Hay modos claro y oscuro y menús en castellano, valenciano e inglés. Los formularios siguen en castellano.
 
 El buzón incluye plantillas, avisos de cuota y turnos, programación y preferencias por canal. El correo, los SMS y WhatsApp Business se conectan mediante un relé externo. En una pantalla previamente abierta se pueden reservar puntos para canjes sin conexión y conciliar las ventas al recuperar la red. Se admiten lectores de teclado y un programa local para tickets ESC/POS, visores y cajones.
 

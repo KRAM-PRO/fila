@@ -12,6 +12,7 @@ import {
   Undo2,
   QrCode,
   Palette,
+  Type,
   Banknote,
   LoaderCircle,
 } from "lucide-react";
@@ -19,6 +20,7 @@ import { Org, Season } from "./model";
 import type { Save } from "./forms";
 import { Emblem } from "./common";
 import { Scene } from "./scene";
+import { KitFields, SamplePaper, type Sample } from "./kit";
 
 const colours = [
   "#126653",
@@ -162,6 +164,9 @@ export function Config({
     [ends, setEnds] = useState(season.ends);
   const [methods, setMethods] = useState(season.methods.split(","));
   const [page, setPage] = useState(0);
+  const [kit, setKit] = useState(org.kit);
+  const [sample, inspect] = useState<Sample>("ticket");
+  const kitChanged = JSON.stringify(kit) !== JSON.stringify(org.kit);
   const input = useRef<HTMLInputElement>(null);
   const image =
     logo === undefined
@@ -170,6 +175,7 @@ export function Config({
         ? "data:image/png;base64," + logo
         : "";
   const modified =
+    kitChanged ||
     accent !== org.accent ||
     emblem !== org.emblem ||
     logo !== undefined ||
@@ -184,6 +190,7 @@ export function Config({
   };
   function revert() {
     useColour(org.accent);
+    setKit(org.kit);
     setEmblem(org.emblem);
     setLogo(undefined);
     setFilename("");
@@ -238,6 +245,21 @@ export function Config({
           setError("Introduce un color con seis dígitos, por ejemplo #126653.");
           return;
         }
+        if (
+          [
+            kit.card_title,
+            kit.welcome,
+            kit.report,
+            kit.signature,
+            kit.ticket,
+          ].some((s) =>
+            /[<>\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/.test(s),
+          )
+        ) {
+          setPage(2);
+          setError("Revisa los textos del diseño.");
+          return;
+        }
         if (!starts || !ends || starts > ends || !methods.length) {
           setPage(1);
           setError(
@@ -247,7 +269,16 @@ export function Config({
         }
         setError("");
         const done = await save(
-          { action: "settings", starts, ends, methods, accent, emblem, logo },
+          {
+            action: "settings",
+            starts,
+            ends,
+            methods,
+            accent,
+            emblem,
+            logo,
+            kit,
+          },
           "Configuración guardada",
         );
         if (done) {
@@ -266,7 +297,17 @@ export function Config({
           }}
         >
           <Palette size={17} />
-          Identidad visual
+          Icono y color
+        </button>
+        <button
+          type="button"
+          aria-pressed={page === 2}
+          onClick={() => {
+            setPage(2);
+            setError("");
+          }}
+        >
+          <Type size={17} /> Diseño y textos
         </button>
         <button
           type="button"
@@ -280,9 +321,17 @@ export function Config({
           Cobros
         </button>
       </div>
-      <div className={"design-grid" + (page ? " billing-only" : "")}>
+      <div className={"design-grid" + (page === 1 ? " billing-only" : "")}>
         <section className="card padding editor">
-          {page === 0 ? (
+          {page === 2 ? (
+            <KitFields
+              kit={kit}
+              accent={accent}
+              disabled={disabled}
+              update={setKit}
+              inspect={inspect}
+            />
+          ) : page === 0 ? (
             <fieldset disabled={disabled}>
               <h2>Icono de la cábila</h2>
               <input
@@ -479,8 +528,12 @@ export function Config({
             </div>
           )}
         </section>
-        {!page && (
-          <section className="card padding live" style={identity(accent)}>
+        {page !== 1 && (
+          <section
+            className="card padding live"
+            style={identity(accent)}
+            data-font={kit.font}
+          >
             <div className="line">
               <h2>Vista previa</h2>
               <span className="live-tag">
@@ -488,36 +541,53 @@ export function Config({
                 En directo
               </span>
             </div>
-            <div className="sample-pass">
-              <Scene />
-              <div className="row">
-                <Emblem type={emblem} src={image} />
-                <span>{org.label}</span>
-              </div>
-              <div className="sample-person">
-                <small>CARNET DE SOCIO</small>
-                <strong>Marina Ferrer</strong>
-                <span>Socio #001</span>
-              </div>
-              <span className="mini-qr" aria-hidden="true">
-                <QrCode size={42} />
-              </span>
-            </div>
-            <div className="examples">
-              <div>
-                <span className="phone-icon">
-                  <Emblem type={emblem} src={image} />
-                </span>
-                <small>Aplicación</small>
-              </div>
-              <div>
-                <div className="tiny-tab">
+            <div className="kit-surface kit-example" data-bg={kit.backdrop}>
+              {!!kit.welcome && <p className="kit-greeting">{kit.welcome}</p>}
+              <div
+                className="sample-pass"
+                style={identity(kit.card_color || accent)}
+                data-motif={kit.motif}
+              >
+                {!kit.motif && <Scene />}
+                <div className="row">
                   <Emblem type={emblem} src={image} />
                   <span>{org.label}</span>
                 </div>
-                <small>Pestaña del navegador</small>
+                <div className="sample-person">
+                  <small>{kit.card_title || "Carnet de socio"}</small>
+                  <strong>Marina Ferrer</strong>
+                  <span>Socio #001</span>
+                </div>
+                <span className="mini-qr" aria-hidden="true">
+                  <QrCode size={42} />
+                </span>
               </div>
             </div>
+            {page === 2 ? (
+              <SamplePaper
+                kit={kit}
+                name={org.label}
+                year={season.yr}
+                sample={sample}
+                inspect={inspect}
+              />
+            ) : (
+              <div className="examples">
+                <div>
+                  <span className="phone-icon">
+                    <Emblem type={emblem} src={image} />
+                  </span>
+                  <small>Aplicación</small>
+                </div>
+                <div>
+                  <div className="tiny-tab">
+                    <Emblem type={emblem} src={image} />
+                    <span>{org.label}</span>
+                  </div>
+                  <small>Pestaña del navegador</small>
+                </div>
+              </div>
+            )}
             <p className="hint">
               Los cambios se aplican a {org.label} en todas las temporadas al
               guardar.

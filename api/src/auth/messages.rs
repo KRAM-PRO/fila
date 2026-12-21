@@ -358,6 +358,16 @@ pub(crate) async fn relay(
         return Ok(Json(Value::Null));
     };
     let (title,body,email,phone,member):(String,String,String,String,i64)=sqlx::query_as("SELECT v.title,v.body,a.email,p.phone,COALESCE(m.member_id,0) FROM delivery d JOIN campaign v ON v.id=d.campaign JOIN account a ON a.uid=d.uid JOIN contact_opt p ON p.org=d.org AND p.uid=d.uid JOIN membership m ON m.org=d.org AND m.uid=d.uid WHERE d.id=$1").bind(&id).fetch_one(&mut *c).await?;
+    let body = if channel == "email" {
+        let kit = crate::brand::kit::read(&mut c, &org).await?;
+        if kit.signature.trim().is_empty() {
+            body
+        } else {
+            format!("{body}\n\n{}", kit.signature.trim())
+        }
+    } else {
+        body
+    };
     let to = match channel.as_str() {
         "email" => email,
         "wallet" => format!("{org}:{member}"),

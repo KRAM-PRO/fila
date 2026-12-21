@@ -574,7 +574,12 @@ function Workspace() {
     );
   };
   return (
-    <div className="app" style={identity(current.accent)}>
+    <div
+      className="app kit-surface"
+      style={identity(current.accent)}
+      data-font={current.kit.font}
+      data-bg={current.kit.backdrop}
+    >
       <AppIdentity org={current} />
       {menu && (
         <button
@@ -761,6 +766,10 @@ function Workspace() {
                 : "Temporada cerrada · Consulta del histórico"}
             </p>
           )}
+          {screen === defaultScreen &&
+            current.kit.welcome &&
+            !who.terminal &&
+            !archived && <p className="kit-greeting">{current.kit.welcome}</p>}
           {!form && notice}
           {!archived &&
             [0, 1, 5, 12].includes(screen) &&
@@ -1061,7 +1070,11 @@ function Workspace() {
           {screen === 4 && (
             <Config
               key={
-                current.org + current.revision + current.accent + current.emblem
+                current.org +
+                current.revision +
+                current.accent +
+                current.emblem +
+                current.kit.edition
               }
               org={current}
               season={season}

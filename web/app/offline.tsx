@@ -466,6 +466,7 @@ function Jobs({ org, data: { pos, rights: r } }: PanelProps) {
               ),
               kind === "ticket" ? amount : t.note,
               "Sin valor fiscal",
+              ...(kind === "ticket" && org.kit.ticket ? [org.kit.ticket] : []),
             ];
     download(
       new Blob(

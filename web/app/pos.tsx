@@ -555,7 +555,7 @@ function convertFields(p: Conversion) {
     </>
   );
 }
-function receipt(t: Ticket, org: string) {
+function receipt(t: Ticket, org: string, footer: string) {
   const lines: Line[] = JSON.parse(t.detail);
   return (
     <div className="ticket-copy stack">
@@ -579,6 +579,7 @@ function receipt(t: Ticket, org: string) {
       </b>
       {t.voided > 0 && <strong>Devuelto · {t.reason}</strong>}
       <small>Ticket interno · Sin valor fiscal</small>
+      {footer && <p className="kit-footer">{footer}</p>}
     </div>
   );
 }
@@ -870,7 +871,7 @@ export function Counter(props: PanelProps) {
       </section>
       {detailed && (
         <Modal title="Ticket de venta" close={() => inspect("")}>
-          {receipt(detailed, org.label)}
+          {receipt(detailed, org.label, org.kit.ticket)}
           <button className="primary full" onClick={() => window.print()}>
             Imprimir
           </button>

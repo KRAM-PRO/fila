@@ -372,6 +372,13 @@ pub async fn web(
     } else {
         json!({})
     };
+    let identity: crate::Org = sqlx::query_as(&format!("{} WHERE o.org=$1", crate::ORG_SELECT))
+        .bind(&o)
+        .fetch_one(&mut *c)
+        .await?;
+    data["icon"] = json!(crate::brand::icon_path(&identity, 192));
+    data["accent"] = json!(identity.accent);
+    data["kit"] = crate::brand::kit::read(&mut c, &o).await?.guest();
     data["name"] = json!(name);
     let terminal = billing::gateway::topups::shop(&mut c, &vault, &o, y).await?;
     data["web"] = json!(web || !terminal.is_null());

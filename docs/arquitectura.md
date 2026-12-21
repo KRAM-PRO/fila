@@ -144,6 +144,12 @@ La migración 0012 incorpora monederos de invitado, movimientos, compras web, en
 
 La compra pública de demostración en `/api/visitor/{org}` exige habilitar invitados y TPV y deduplica la clave de petición. En producción esa ruta solo permite la consulta. La compra se crea en `/api/topups/{org}` y se acredita tras la confirmación firmada. El resto de acciones de caja y puerta usa `/api/visitors/{org}/{yr}` y la revisión de la cábila. Un QR de entrada y un monedero son credenciales distintas. La validación en puerta registra el paso y comprueba horario, aforo y reutilización en una misma transacción. Los cajeros pueden imprimir por navegador o exportar el trabajo de ticket ESC/POS con los dos QR.
 
+## Identidad por cábila
+
+La migración 0025 añade `org_policy.brand_kit` con un objeto JSON inicial vacío. Rust completa los valores predeterminados y comprueba la edición bajo el bloqueo de la cábila. El cambio de textos y estilos usa la transacción y el permiso de configuración existentes. Los valores visuales se eligen de listas cerradas, los colores usan seis dígitos hexadecimales y los textos se limitan a una línea. La tienda solo recibe el color, la ruta del icono, la tipografía, el fondo, la bienvenida y el pie de ticket.
+
+Los documentos se generan con el diseño vigente. El relé añade la firma a las entregas de correo al recogerlas. La solicitud de Wallet toma el color de carnet o el principal y utiliza el título junto a la identidad del emisor. Los dominios de entrada opcionales redirigen al origen público de la instalación. La aplicación mantiene una única autoridad para sesiones, llaves y pagos.
+
 ## Pedidos de recarga
 
 La migración 0024 separa la venta de puntos de `receipt` y de los pagos de cuota. `topup_access` vincula los permisos de venta a una cábila, al ejercicio activo y a la versión inmutable del comercio. El campo privado `config.topups` autoriza al operador a ofrecer esta posibilidad. Su valor por omisión es falso. La activación o sustitución de un TPV borra los permisos de recarga anteriores.

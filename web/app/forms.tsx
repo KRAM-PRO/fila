@@ -33,7 +33,7 @@ import {
   money,
   code,
 } from "./model";
-import { logoUrl } from "./branding";
+import { identity, logoUrl } from "./branding";
 import { Scene } from "./scene";
 import { Emblem, History, Select } from "./common";
 import { Schedule } from "./billing";
@@ -452,8 +452,12 @@ export function Wallet({
             },
             "Carnet de socio",
           )}
-          <div className="pass">
-            <Scene />
+          <div
+            className="pass"
+            style={identity(org.kit.card_color || org.accent)}
+            data-motif={org.kit.motif}
+          >
+            {!org.kit.motif && <Scene />}
             <div>
               <div className="row pass-brand">
                 {balance.photo ? (
@@ -468,7 +472,8 @@ export function Wallet({
                 {org.label}
               </div>
               <small>
-                SOCIO #{code(member.id)} {member.minor ? " · MENOR" : ""}
+                {org.kit.card_title ? org.kit.card_title + " · " : ""}SOCIO #
+                {code(member.id)} {member.minor ? " · MENOR" : ""}
               </small>
               <h2>{member.fullname}</h2>
               <b>{balance.total} pt</b>
@@ -500,6 +505,7 @@ export function Wallet({
             </button>
           )}
           <PointTools
+            brand={org}
             org={org.org}
             data={data}
             busy={busy}
