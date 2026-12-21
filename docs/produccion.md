@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.18 Beta
+# Servicios de producción · Filà 0.15.19 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -263,7 +263,7 @@ FILA_GOOGLE_CLASS=<sufijo-de-la-clase>
 
 Reinicia Filà con `sudo systemctl restart fila`. El titular puede solicitar el pase desde su carnet. El servidor aplica el estado y saldo actuales al leer el QR.
 
-Si quieres enviar mensajes a quienes guardan el carnet, consulta [Actualizaciones de Apple Wallet](#actualizaciones-de-apple-wallet) y [Mensajes directos en Google Wallet](#mensajes-directos-en-google-wallet). La emisión de un pase y el consentimiento para enviar mensajes son independientes.
+Para mostrar los puntos en Android, consulta [Saldo actualizado en Google Wallet](#saldo-actualizado-en-google-wallet). Para enviar mensajes, consulta [Actualizaciones de Apple Wallet](#actualizaciones-de-apple-wallet) y [Mensajes directos en Google Wallet](#mensajes-directos-en-google-wallet). La emisión de un pase y el consentimiento para enviar mensajes son independientes.
 
 ### Estado y renovación de Wallet
 
@@ -489,6 +489,39 @@ FILA_APPLE_APNS=1
 - Filà envía a APNs un aviso vacío. Wallet recupera el pase firmado por HTTPS. **Disponibles para descargar** cuenta los avisos publicados para los socios. El panel de dispositivos muestra el último cambio de cada registro, incluidos los cambios de saldo. Una aceptación de Apple no acredita descarga ni lectura. El teléfono decide cómo mostrar los avisos según sus ajustes.
 - Los [errores de APNs](https://developer.apple.com/documentation/usernotifications/handling-notification-responses-from-apns) por token inválido retiran el registro afectado. Los fallos temporales admiten hasta cinco intentos con espera. Si aparece **Para revisar**, comprueba el identificador de pase, la clave, la vigencia del certificado y la conexión. Un cambio posterior del carnet genera una nueva actualización.
 
+### Saldo actualizado en Google Wallet
+
+Cada socio adulto con cuenta propia puede guardar un nuevo carnet personal con saldo. Los carnets estáticos emitidos con anterioridad conservan el QR y quedan fuera de esta sincronización. El saldo se publica en un objeto independiente, asociado al titular, la cábila, la temporada y el QR original.
+
+#### Activar la sincronización
+
+1. Configura [el emisor de Google Wallet](#configurar-emisores) y [el servidor de comunicaciones](#preparar-el-servidor-de-comunicaciones). Habilita Google Wallet API y prepara una clase genérica aprobada. Para carnets personales recomendamos configurar [el uso de la clase](https://developers.google.com/wallet/reference/rest/v1/genericclass) con `multipleDevicesAndHoldersAllowedStatus=ONE_USER_ALL_DEVICES`. Así [solo la primera cuenta que guarda el pase](https://developers.google.com/wallet/reference/rest/v1/MultipleDevicesAndHoldersAllowedStatus) puede utilizarlo en sus dispositivos.
+2. En `/etc/fila/fila.env` conserva `FILA_PUBLIC_ORIGIN` y `FILA_GOOGLE_KEY_FILE`. La cuenta de servicio del firmante necesita poder [crear](https://developers.google.com/wallet/reference/rest/v1/genericobject/insert), consultar y [actualizar objetos](https://developers.google.com/wallet/reference/rest/v1/genericobject/patch) de ese emisor.
+3. En `/etc/fila/cola.env` conserva `FILA_RELAY_KEY` y añade los siguientes datos. Si ya hay un emisor y una clase para los avisos, utiliza los mismos. El permiso para gestionar el saldo es independiente de `FILA_GOOGLE_NOTIFY_ORGS`.
+
+```ini
+FILA_GOOGLE_ISSUER=<número-del-emisor>
+FILA_GOOGLE_CLASS=<sufijo-de-la-clase>
+FILA_GOOGLE_UPDATE_ORGS=la-estrella,la-torre
+```
+
+4. El proceso de envíos necesita permisos de lectura y actualización sobre los mismos objetos. En `/etc/fila/canales.env` indica el JSON privado de su cuenta de servicio. Puede ser la misma cuenta que la de avisos si dispone de ambos permisos. Usa una ruta absoluta, un archivo regular y acceso restringido al servicio.
+
+```ini
+FILA_GOOGLE_NOTIFY_KEY_FILE=/etc/fila/wallet/mensajes.json
+```
+
+5. Permite HTTPS saliente a `oauth2.googleapis.com` y `walletobjects.googleapis.com`. Sigue [Activar los envíos](#activar-los-envíos). Para retirar una cábila, quita su identificador de `FILA_GOOGLE_UPDATE_ORGS` y reinicia Filà. Si era la última, deja temporalmente `FILA_GOOGLE_UPDATE_ORGS=-`. Mantén el emisor, la clase, las claves y el temporizador hasta que Google haya procesado las bajas. Cambiar la clase antes de terminar impide actualizar los objetos anteriores.
+
+#### Uso y baja
+
+- Abre tu carnet y elige **Google Wallet · Guardar con actualizaciones**. El servidor envía a Google el QR, tu nombre, número de socio, cábila, temporada y saldo. El enlace firmado hace referencia al [objeto creado en Google](https://developers.google.com/wallet/generic/overview/how-classes-objects-work). Guárdalo con tu propia cuenta y evita compartir el enlace. Si prefieres un pase sin saldo, elige **Google Wallet · Solo carnet**.
+- Filà vuelve a calcular los puntos siguiendo las reglas de la cuota, la familia y la caducidad. Cuando cambian los datos, el servicio actualiza el pase. Puede tardar varios minutos. La autorización del canje siempre se decide en Filà.
+- En **Comunicaciones → Preferencias** verás la última actualización aceptada por Google. Para autorizar [comunicados](#mensajes-directos-en-google-wallet), pulsa **Editar** y elige el pase de destino. Al sustituir el pase, vuelve a autorizarlo. Cambiar de destino deja los avisos ya enviados en el pase anterior.
+- Pulsa **Desactivar pase con saldo** para retirar el QR y el saldo de ese pase. Hazlo también si cancelaste el guardado en Google o borraste el pase del móvil. La baja no afecta al carnet web ni a tus puntos. Ante una pérdida, bloquea el carnet y regenera el QR de inmediato.
+- Filà solicita la [inactivación](https://developers.google.com/wallet/reference/rest/v1/State) cuando detecta un bloqueo, un cambio de QR o temporada, una baja o la retirada del permiso de la cábila. Para volver a guardar el saldo después de la baja, solicita un pase nuevo.
+- En **Comunicaciones → Comunicados**, la administración ve los totales y las incidencias. Si falla la conexión, el servicio vuelve a consultar el objeto antes de repetir una actualización. Tras solucionar un problema de permisos o configuración, pulsa **Reintentar actualizaciones**. Los mensajes ya enviados se conservan. Si el pase nunca se creó, el titular tendrá que volver a pulsar **Guardar con actualizaciones**.
+
 ### Mensajes directos en Google Wallet
 
 La opción publica el comunicado en el pase genérico de cada socio que autorice el envío. Google puede mostrar una notificación en el móvil si el usuario la ha habilitado. **Todas las personas que hayan guardado el mismo pase pueden leer sus mensajes.** Utiliza solo contenido relacionado con el carnet y evita saldos, datos personales o información confidencial.
@@ -514,7 +547,7 @@ FILA_GOOGLE_NOTIFY_KEY_FILE=/etc/fila/wallet/mensajes.json
 
 **Uso en la cábila**
 
-- El socio adulto guarda el pase y abre **Comunicaciones → Preferencias → Editar**. Marca **Autorizo mensajes en mi pase de Google Wallet** y guarda. La autorización se vincula al carnet y a la clase del emisor. Si cambia el QR del carnet o la clase, guarda el nuevo pase y vuelve a autorizarlo. El permiso del antiguo relé no activa el envío directo.
+- El socio adulto guarda el pase y abre **Comunicaciones → Preferencias → Editar**. Marca **Autorizo mensajes en mi pase de Google Wallet**, elige el pase de destino si tienes uno con saldo y guarda. La autorización se vincula al carnet y a la clase del emisor. Si cambia el QR del carnet o la clase, guarda el nuevo pase y vuelve a autorizarlo. El permiso del antiguo relé no activa el envío directo.
 - En **Comunicaciones → Comunicados → Redactar** elige la audiencia, escribe el texto y selecciona **Publicar en Google Wallet y solicitar notificación**. Puedes combinarlo con el buzón interno. Elige un único canal para el pase, directo o por relé.
 - Filà comprueba la autorización y el estado del carnet. Después consulta en Google si el pase sigue activo, tiene usuarios y coincide con el identificador, la clase y el QR previstos. Solo se añade un mensaje al objeto individual. El administrador puede consultar el resultado en **Seguimiento de Google Wallet**.
 - Google admite [hasta tres notificaciones por pase en 24 horas](https://developers.google.com/wallet/generic/use-cases/trigger-push-notifications) y [diez mensajes en cada objeto](https://developers.google.com/wallet/reference/rest/v1/genericobject). Filà cuenta sus propios envíos y reservas. Otros sistemas pueden haber consumido parte de ese límite. Si el historial está completo, revísalo con el emisor. Filà conserva los mensajes existentes.

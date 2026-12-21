@@ -1,6 +1,7 @@
 pub(crate) mod apple;
 pub(super) mod direct;
 mod google;
+pub(crate) mod google_pass;
 mod phone;
 mod push;
 use super::{ops::*, *};
@@ -27,6 +28,8 @@ pub(crate) enum Change {
         google_class: String,
         #[serde(default)]
         apple_serial: String,
+        #[serde(default)]
+        google_pass_id: String,
     },
     Template {
         title: String,
@@ -58,6 +61,10 @@ pub(crate) enum Change {
     Cancel {
         id: String,
     },
+    StopGooglePass {
+        id: String,
+    },
+    RetryGooglePasses,
     ResolveGoogle {
         id: String,
         note: String,
@@ -183,13 +190,13 @@ async fn deliver(c: &mut AnyConnection, v: &Campaign) -> Result<()> {
                 "whatsapp" => v.whatsapp_route.as_str(),
                 _ => "",
             };
-            let serial = if channel == "google_wallet" {
+            let (serial, google_target) = if channel == "google_wallet" {
                 let Some(serial) = google::authorized(c, v, &t.uid).await? else {
                     continue;
                 };
                 serial
             } else {
-                String::new()
+                (String::new(), String::new())
             };
             let apple_pass = if channel == "apple_wallet" {
                 let Some(pass) = apple::authorized(c, v, &t.uid).await? else {
@@ -200,7 +207,7 @@ async fn deliver(c: &mut AnyConnection, v: &Campaign) -> Result<()> {
                 None
             };
             let delivery = id();
-            let added=sqlx::query("INSERT INTO delivery(org,uid,campaign,id,channel,status,instant,twilio_route,google_serial) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING").bind(&v.org).bind(&t.uid).bind(&v.id).bind(&delivery).bind(channel).bind(status).bind(now()).bind(route).bind(serial).execute(&mut *c).await?.rows_affected();
+            let added=sqlx::query("INSERT INTO delivery(org,uid,campaign,id,channel,status,instant,twilio_route,google_serial,google_pass_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING").bind(&v.org).bind(&t.uid).bind(&v.id).bind(&delivery).bind(channel).bind(status).bind(now()).bind(route).bind(serial).bind(google_target).execute(&mut *c).await?.rows_affected();
             if added == 1
                 && let Some(pass) = apple_pass
             {
@@ -237,6 +244,7 @@ pub async fn tick(pool: &AnyPool) -> Result<()> {
         }
         c.commit().await?;
     }
+    google_pass::scan(pool).await?;
     apple::scan(pool).await
 }
 async fn inbox(c: &mut AnyConnection, o: &str, y: i64, uid: &str) -> Result<Value> {
@@ -280,6 +288,7 @@ pub(crate) async fn change(
             phone,
             google_class,
             apple_serial,
+            google_pass_id,
         } => {
             let pref = channels(list)?;
             if !accepts(&pref, "web") {
@@ -328,9 +337,15 @@ pub(crate) async fn change(
                 &u.uid,
                 accepts(&pref, "google_wallet"),
                 &google_class,
+                &google_pass_id,
             )
             .await?;
             format!("Preferencias de comunicación · {pref}")
+        }
+        Change::StopGooglePass { id } => google_pass::stop(&mut c, &o, y, &u.uid, &id).await?,
+        Change::RetryGooglePasses => {
+            require(r.admin)?;
+            google_pass::retry(&mut c, &o).await?
         }
         Change::ResolveGoogle { id, note } => {
             require(r.admin)?;
@@ -524,6 +539,7 @@ pub(crate) async fn overview(
         json!({"inbox":inbox(c,o,y,&u.uid).await?,"pref":pref,"phone":number,"changed":changed});
     push::overview(c, o, y, &u.uid, r.admin, &mut data).await?;
     apple::overview(c, o, y, &u.uid, r.admin, &mut data).await?;
+    google_pass::overview(c, o, y, &u.uid, r.admin, &mut data).await?;
     google::overview(c, o, y, &u.uid, r.admin, &mut data).await?;
     if r.admin {
         let templates: Map<String, Template> = read(c, o, y, "messages").await?;
@@ -583,6 +599,9 @@ pub(crate) async fn relay(
     }
     if input.driver == "apple_wallet" {
         return apple::step(&pool, &vault, &input).await;
+    }
+    if input.driver == "google_sync" {
+        return google_pass::step(&pool, &input).await;
     }
     if input.driver == "google_wallet" {
         return google::step(&pool, &input).await;

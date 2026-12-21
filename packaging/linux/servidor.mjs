@@ -104,6 +104,7 @@ try {
         "FILA_GOOGLE_CLASS",
         "FILA_GOOGLE_ISSUER",
         "FILA_GOOGLE_NOTIFY_ORGS",
+        "FILA_GOOGLE_UPDATE_ORGS",
         "FILA_PUSH_PUBLIC",
         "FILA_RESEND_SENDERS",
         "FILA_TWILIO_ROUTES",
@@ -120,6 +121,8 @@ try {
     )
       delete api[key];
   }
+  if (api.FILA_GOOGLE_UPDATE_ORGS)
+    api.FILA_GOOGLE_BRIDGE = randomBytes(32).toString("base64url");
   if (api.FILA_APPLE_UPDATE_ORGS)
     api.FILA_APPLE_BRIDGE = randomBytes(32).toString("base64url");
   if (!stopping) service("la API", "fila-api", [], api);
@@ -127,6 +130,7 @@ try {
   const env = {
     ...process.env,
     FILA_APPLE_BRIDGE: api.FILA_APPLE_BRIDGE,
+    FILA_GOOGLE_BRIDGE: api.FILA_GOOGLE_BRIDGE,
     PORT: "3275",
     HOSTNAME: host,
     NODE_ENV: "production",

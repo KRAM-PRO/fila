@@ -37,6 +37,8 @@ const groups: Record<string, string> = {
   shift: "Turno en las próximas 24 horas",
 };
 const statuses: Record<string, string> = {
+  current: "Al día en Google",
+  retired: "Desactivados",
   published: "Disponibles para descargar",
   replaced: "Sustituidos por otro aviso",
   idle: "Sin cambios",
@@ -76,6 +78,18 @@ const phoneIssues: Record<string, string> = {
   lookup: "No se pudo actualizar el estado. Se muestra el último recibido.",
   undelivered: "El proveedor informó de un fallo de entrega.",
 };
+const passIssues: Record<string, string> = {
+  configuration: "Revisa los permisos de la cuenta de servicio y la clase.",
+  inactive:
+    "El emisor ha inactivado el pase. Da de baja este pase y solicita otro.",
+  mismatch:
+    "El pase de Google difiere del registro de Filà. Revisa el emisor y la clase.",
+  missing:
+    "El pase no existe en Google. El titular puede volver a solicitarlo.",
+  network: "Google Wallet no responde.",
+  limited: "Google ha limitado las solicitudes.",
+  invalid: "Revisa los datos del carnet y el formato de la clase.",
+};
 const googleIssues: Record<string, string> = {
   quota:
     "Se ha alcanzado el límite de tres notificaciones por pase en 24 horas.",
@@ -94,6 +108,8 @@ const googleIssues: Record<string, string> = {
   expired: "Se ha agotado el plazo del aviso o ha terminado la temporada.",
 };
 const titles = {
+  stop_google_pass: "Desactivar el pase con saldo de Google Wallet",
+  retry_google_passes: "Reintentar actualizaciones de Google Wallet",
   resolve_google: "Cerrar incidencia de Google Wallet",
   publish: "Nuevo comunicado",
   template: "Nueva plantilla",
@@ -204,6 +220,13 @@ export function MessagesPanel(props: PanelProps) {
       title = v("title"),
       body = v("body"),
       channels = all("channels");
+    if (action === "stop_google_pass")
+      await send(
+        { action, id: key },
+        "Baja solicitada. Google recibirá la actualización en el siguiente envío.",
+      );
+    if (action === "retry_google_passes")
+      await send({ action }, "Actualizaciones devueltas a la cola");
     if (action === "template") await send({ action, title, body });
     if (
       action === "resolve_mail" ||
@@ -251,6 +274,9 @@ export function MessagesPanel(props: PanelProps) {
         action,
         channels,
         google_class,
+        google_pass_id: channels.includes("google_wallet")
+          ? v("google_pass_id")
+          : "",
         apple_serial: channels.includes("apple_wallet")
           ? s.apple_wallet?.serial
           : "",
@@ -365,6 +391,53 @@ export function MessagesPanel(props: PanelProps) {
                   </small>
                 </div>
               )}
+              {!!s.google_pass?.closing && (
+                <p className="note">
+                  Bajas de pases pendientes en Google Wallet ·{" "}
+                  {s.google_pass.closing}. Si has perdido el teléfono, bloquea
+                  el carnet y regenera el QR.
+                </p>
+              )}
+              {s.google_pass &&
+                (s.google_pass.eligible || s.google_pass.id) && (
+                  <div className="note stack">
+                    <strong>Google Wallet · Carnet con saldo</strong>
+                    {s.google_pass.id ? (
+                      <>
+                        <span>
+                          {statuses[s.google_pass.state] || s.google_pass.state}
+                        </span>
+                        {!!s.google_pass.synced && (
+                          <small>
+                            Última actualización aceptada por Google el{" "}
+                            {when(s.google_pass.synced)}
+                          </small>
+                        )}
+                        {s.google_pass.issue && (
+                          <small>
+                            {passIssues[s.google_pass.issue] ||
+                              "Revisa el pase en Google Wallet."}
+                          </small>
+                        )}
+                        <small>
+                          Desactiva aquí el pase con saldo si dejas de usarlo,
+                          aunque lo hayas borrado del teléfono.
+                        </small>
+                        {button(
+                          "stop_google_pass",
+                          s.google_pass.id,
+                          "Desactivar pase con saldo",
+                        )}
+                      </>
+                    ) : (
+                      <small>
+                        Desde tu carnet, elige Google Wallet · Guardar con
+                        actualizaciones. Puedes utilizar el saldo sin recibir
+                        comunicados.
+                      </small>
+                    )}
+                  </div>
+                )}
               {s.google_wallet?.class_id && (
                 <p className="hint">
                   {s.google_wallet.eligible
@@ -450,6 +523,33 @@ export function MessagesPanel(props: PanelProps) {
                       cambio del pase generará un nuevo aviso.
                     </small>
                   )}
+                </div>
+              )}
+              {s.google_pass_stats && (
+                <div className="bill-record stack">
+                  <strong>Google Wallet · Estado de los pases con saldo</strong>
+                  {!s.google_pass_stats.length && (
+                    <span>Sin pases con saldo esta temporada.</span>
+                  )}
+                  {s.google_pass_stats.map(([state, issue, n]) => (
+                    <div key={state + "-" + issue} className="stack">
+                      <span>
+                        {statuses[state] || state} · {n}
+                      </span>
+                      {issue && <small>{passIssues[issue]}</small>}
+                    </div>
+                  ))}
+                  <small>
+                    Incluye las bajas pendientes de temporadas anteriores. El
+                    estado refleja la respuesta de Google y el teléfono puede
+                    tardar en mostrar los cambios.
+                  </small>
+                  {s.google_pass_stats.some(([state]) => state === "review") &&
+                    button(
+                      "retry_google_passes",
+                      "",
+                      "Reintentar actualizaciones",
+                    )}
                 </div>
               )}
               {s.google_wallet?.class_id && (
@@ -788,6 +888,19 @@ export function MessagesPanel(props: PanelProps) {
                       mode === "preferences" && s.google_wallet.active,
                       "google_wallet",
                     )}
+                    {mode === "preferences" &&
+                      s.google_pass?.live &&
+                      pick(
+                        "Pase que recibirá los mensajes",
+                        "google_pass_id",
+                        {
+                          "": "Solo carnet",
+                          [s.google_pass.id]: "Carnet con saldo",
+                        },
+                        s.google_wallet.active
+                          ? s.google_wallet.pass_id
+                          : s.google_pass.id,
+                      )}
                     <small>
                       Todos los que hayan guardado el pase podrán leer el aviso.{" "}
                       {mode === "publish"
@@ -850,6 +963,21 @@ export function MessagesPanel(props: PanelProps) {
               </label>
             </>
           )}
+          {mode === "stop_google_pass" && (
+            <p>
+              Se retirarán el saldo y el QR del pase con actualizaciones. Filà
+              dejará de enviarle avisos. Tu cuenta, el carnet web y tus puntos
+              se conservarán. Si has perdido el dispositivo, bloquea el carnet y
+              regenera el QR.
+            </p>
+          )}
+          {mode === "retry_google_passes" && (
+            <p>
+              Se volverá a solicitar a Google la actualización de los pases en
+              revisión de esta cábila para la clase configurada. Los comunicados
+              quedan fuera de este reintento.
+            </p>
+          )}
           {mode === "cancel" && (
             <p>
               Se retirará del buzón y se cancelarán los envíos pendientes. Las
@@ -860,6 +988,11 @@ export function MessagesPanel(props: PanelProps) {
             <p>Se eliminará esta plantilla. Se conservarán sus comunicados.</p>
           )}
         </>,
+        mode === "stop_google_pass"
+          ? "Desactivar pase"
+          : mode === "retry_google_passes"
+            ? "Reintentar actualizaciones"
+            : "Guardar",
       )}
     </div>
   );

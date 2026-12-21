@@ -11,7 +11,7 @@ import tempfile
 
 BASE = Path(__file__).resolve().parent
 PROJECT = BASE.parents[1]
-VERSION = "0.15.18"
+VERSION = "0.15.19"
 TARGET = "x86_64-unknown-linux-musl"
 
 
@@ -47,7 +47,7 @@ def build(dest, opt):
     (dest / "VERSION").write_text(VERSION+"\n")
     for file, name in [('LICENSE','LICENSE'),('docs/produccion.md','produccion.md'),
                        ('scripts/apple-wallet.mjs','apple-wallet.mjs'),
-                       ('scripts/google-wallet.mjs','google-wallet.mjs'),
+                       ('web/lib/google-wallet.mjs','google-wallet.mjs'),
                        ('scripts/channels.mjs','canales.mjs'),('scripts/twilio.mjs','twilio.mjs'),
                        ('docs/bancos.md','bancos.md'),
                        ('docs/linux.md','linux.md'),('docs/terceros.md','Componentes.md')]:

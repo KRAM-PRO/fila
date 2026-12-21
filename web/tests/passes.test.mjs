@@ -105,3 +105,24 @@ test("Apple Wallet · verifica archivo, manifiesto, firma separada y QR con cert
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+import { googleReference } from "../lib/passes.mjs";
+test("El enlace de un pase precreado solo incluye el identificador de Google", () => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const settings = {
+    issuer: "123",
+    credential: {
+      client_email: "issuer@example.invalid",
+      private_key: privateKey,
+    },
+  };
+  const id = "123.fila_live_e112a087-674d-445e-901e-125f162cb636";
+  const url = googleReference(id, settings, "example.invalid");
+  const payload = JSON.parse(
+    Buffer.from(url.split("/").at(-1).split(".")[1], "base64url"),
+  ).payload;
+  assert.deepEqual(payload, { genericObjects: [{ id }] });
+  assert.throws(() =>
+    googleReference(id.replace("123.", "456."), settings, "example.invalid"),
+  );
+});

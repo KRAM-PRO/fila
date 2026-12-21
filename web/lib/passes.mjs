@@ -23,6 +23,17 @@ export function google(card, credentials, issuer, className, origin) {
     ),
     barcode: { type: "QR_CODE", value: card.pass },
   };
+  return saveLink(object, credentials, origin);
+}
+export function googleReference(id, settings, origin) {
+  if (
+    !/^\d+\.fila_live_[0-9a-f-]{36}$/.test(id) ||
+    !id.startsWith(settings.issuer + ".")
+  )
+    throw Error("issuer");
+  return saveLink({ id }, settings.credential, origin);
+}
+function saveLink(object, credentials, origin) {
   const claims = {
     iss: credentials.client_email,
     aud: "google",

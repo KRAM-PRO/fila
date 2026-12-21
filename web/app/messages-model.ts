@@ -44,7 +44,18 @@ export type State = {
     active: boolean;
   };
   apple_stats?: [state: string, count: number][];
+  google_pass?: {
+    id: string;
+    closing: number;
+    state: string;
+    issue: string;
+    synced: number;
+    live: boolean;
+    eligible: boolean;
+  };
+  google_pass_stats?: [state: string, issue: string, count: number][];
   google_wallet?: {
+    pass_id: string;
     class_id: string | null;
     eligible: boolean;
     active: boolean;

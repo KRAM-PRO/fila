@@ -5,14 +5,23 @@ const STALE: &str = "Revisa el carnet y el emisor de Google Wallet antes de cont
 const DAY: i64 = 86400;
 
 fn route(o: &str) -> Option<String> {
+    authorized_class(o, "FILA_GOOGLE_NOTIFY_ORGS")
+}
+pub(super) fn authorized_class(o: &str, setting: &str) -> Option<String> {
+    std::env::var(setting)
+        .ok()?
+        .split(',')
+        .any(|v| v.trim() == o)
+        .then(issuer_class)
+        .flatten()
+}
+pub(super) fn issuer_class() -> Option<String> {
     let issuer = std::env::var("FILA_GOOGLE_ISSUER").ok()?;
     let class = std::env::var("FILA_GOOGLE_CLASS").ok()?;
-    let orgs = std::env::var("FILA_GOOGLE_NOTIFY_ORGS").ok()?;
     (std::env::var("FILA_PUBLIC_ORIGIN")
         .ok()?
         .starts_with("https://")
         && std::env::var("FILA_RELAY_KEY").ok()?.len() >= 32
-        && orgs.split(',').any(|v| v.trim() == o)
         && !issuer.is_empty()
         && issuer.bytes().all(|v| v.is_ascii_digit())
         && !class.is_empty()
@@ -30,6 +39,7 @@ pub(super) async fn consent(
     uid: &str,
     enabled: bool,
     confirm: &str,
+    pass_id: &str,
 ) -> Result<()> {
     if enabled {
         ensure(
@@ -37,10 +47,14 @@ pub(super) async fn consent(
             STALE,
         )?;
         let serial = serial(c, o, y, uid).await?.ok_or(invalid(STALE))?;
-        sqlx::query("INSERT INTO google_opt(org,uid,serial,class_id,changed) VALUES($1,$2,$3,$4,$5)
-            ON CONFLICT(org,uid) DO UPDATE SET serial=excluded.serial,class_id=excluded.class_id,changed=excluded.changed
-            WHERE google_opt.serial<>excluded.serial OR google_opt.class_id<>excluded.class_id")
-            .bind(o).bind(uid).bind(serial).bind(confirm).bind(now()).execute(c).await?;
+        ensure(
+            google_pass::selected(c, o, y, uid, confirm, &serial, pass_id).await?,
+            STALE,
+        )?;
+        sqlx::query("INSERT INTO google_opt(org,uid,serial,class_id,changed,pass_id) VALUES($1,$2,$3,$4,$5,$6)
+            ON CONFLICT(org,uid) DO UPDATE SET serial=excluded.serial,class_id=excluded.class_id,changed=excluded.changed,pass_id=excluded.pass_id
+            WHERE google_opt.serial<>excluded.serial OR google_opt.class_id<>excluded.class_id OR google_opt.pass_id<>excluded.pass_id")
+            .bind(o).bind(uid).bind(serial).bind(confirm).bind(now()).bind(pass_id).execute(c).await?;
     } else {
         sqlx::query("DELETE FROM google_opt WHERE org=$1 AND uid=$2")
             .bind(o)
@@ -76,19 +90,23 @@ pub(super) async fn authorized(
     c: &mut AnyConnection,
     v: &Campaign,
     uid: &str,
-) -> Result<Option<String>> {
+) -> Result<Option<(String, String)>> {
     if route(&v.org).as_ref() != Some(&v.google_class) {
         return Ok(None);
     }
-    let granted: Option<String> =
-        sqlx::query_scalar("SELECT serial FROM google_opt WHERE org=$1 AND uid=$2 AND class_id=$3")
-            .bind(&v.org)
-            .bind(uid)
-            .bind(&v.google_class)
-            .fetch_optional(&mut *c)
-            .await?;
-    if granted.is_some() && serial(c, &v.org, v.yr, uid).await? == granted {
-        return Ok(granted);
+    let granted: Option<(String, String)> = sqlx::query_as(
+        "SELECT serial,pass_id FROM google_opt WHERE org=$1 AND uid=$2 AND class_id=$3",
+    )
+    .bind(&v.org)
+    .bind(uid)
+    .bind(&v.google_class)
+    .fetch_optional(&mut *c)
+    .await?;
+    if let Some((qr, pass)) = granted
+        && serial(c, &v.org, v.yr, uid).await?.as_ref() == Some(&qr)
+        && google_pass::selected(c, &v.org, v.yr, uid, &v.google_class, &qr, &pass).await?
+    {
+        return Ok(Some((qr, pass)));
     }
     Ok(None)
 }
@@ -105,17 +123,27 @@ pub(super) async fn overview(
     }
     let class = route(o);
     let pass = serial(c, o, y, uid).await?;
-    let opt: Option<(String, String)> =
-        sqlx::query_as("SELECT serial,class_id FROM google_opt WHERE org=$1 AND uid=$2")
+    let opt: Option<(String, String, String)> =
+        sqlx::query_as("SELECT serial,class_id,pass_id FROM google_opt WHERE org=$1 AND uid=$2")
             .bind(o)
             .bind(uid)
             .fetch_optional(&mut *c)
             .await?;
-    let active = opt
+    let active = opt.as_ref().is_some_and(|(s, k, id)| {
+        Some(s) == pass.as_ref()
+            && Some(k) == class.as_ref()
+            && (id.is_empty()
+                || (data["google_pass"]["live"] == true
+                    && data["google_pass"]["id"].as_str() == Some(id.as_str())))
+    });
+    let target = opt
         .as_ref()
-        .is_some_and(|(s, k)| Some(s) == pass.as_ref() && Some(k) == class.as_ref());
+        .filter(|_| active)
+        .map(|p| p.2.as_str())
+        .unwrap_or_default();
     if class.is_some() || opt.is_some() {
-        data["google_wallet"] = json!({"class_id":class,"eligible":pass.is_some(),"active":active});
+        data["google_wallet"] =
+            json!({"class_id":class,"eligible":pass.is_some(),"active":active,"pass_id":target});
         if !active && let Some(csv) = data["pref"].as_str() {
             data["pref"] = json!(
                 csv.split(',')
@@ -161,6 +189,7 @@ struct Job {
     org: String,
     uid: String,
     google_serial: String,
+    google_pass_id: String,
     campaign: String,
     instant: i64,
     tries: i64,
@@ -187,7 +216,7 @@ async fn lease(c: &mut AnyConnection, worker: &str) -> Result<Value> {
         .execute(&mut *c)
         .await?;
     let found:Option<Job>=sqlx::query_as("UPDATE delivery SET status='sending',tries=tries+1,retry=$2,google_reserved=$1,first_attempt=CASE WHEN first_attempt=0 THEN $1 ELSE first_attempt END
-        WHERE id=$3 AND channel='google_wallet' AND status='queued' AND retry<=$1 RETURNING org,uid,google_serial,campaign,instant,tries")
+        WHERE id=$3 AND channel='google_wallet' AND status='queued' AND retry<=$1 RETURNING org,uid,google_serial,google_pass_id,campaign,instant,tries")
         .bind(stamp).bind(stamp+180).bind(&id).fetch_optional(&mut *c).await?;
     let Some(j) = found else {
         return Ok(json!({"skipped":true}));
@@ -203,7 +232,10 @@ async fn lease(c: &mut AnyConnection, worker: &str) -> Result<Value> {
         return skip(c, &id, "route").await;
     }
     ensure(v.google_class == worker, STALE)?;
-    if authorized(c, &v, &j.uid).await?.as_ref() != Some(&j.google_serial) {
+    if !authorized(c, &v, &j.uid)
+        .await?
+        .is_some_and(|(s, k)| s == j.google_serial && k == j.google_pass_id)
+    {
         return skip(c, &id, "changed").await;
     }
     let sent:i64=sqlx::query_scalar("SELECT COUNT(*) FROM delivery WHERE channel='google_wallet' AND google_serial=$1 AND google_reserved>$2 AND id<>$3")
@@ -212,9 +244,13 @@ async fn lease(c: &mut AnyConnection, worker: &str) -> Result<Value> {
         return skip(c, &id, "quota").await;
     }
     let issuer = worker.split_once('.').ok_or(invalid(STALE))?.0;
-    let object_id = format!("{issuer}.fila_{}", j.google_serial);
+    let object_id = if j.google_pass_id.is_empty() {
+        format!("{issuer}.fila_{}", j.google_serial)
+    } else {
+        format!("{issuer}.fila_live_{}", j.google_pass_id)
+    };
     Ok(
-        json!({"driver":"google_wallet","id":id,"attempt":j.tries,"object_id":object_id,"class_id":worker,"title":v.title,"body":v.body}),
+        json!({"driver":"google_wallet","id":id,"attempt":j.tries,"object_id":object_id,"class_id":worker,"qr_hash":j.google_serial,"title":v.title,"body":v.body}),
     )
 }
 async fn acknowledge(c: &mut AnyConnection, input: &Relay) -> Result<()> {
@@ -228,7 +264,7 @@ async fn acknowledge(c: &mut AnyConnection, input: &Relay) -> Result<()> {
         _ => return Err(invalid("Respuesta de Google Wallet no válida.")),
     };
     sqlx::query("UPDATE delivery SET status=CASE WHEN $3='queued' AND NOT EXISTS (SELECT 1 FROM google_opt t JOIN campaign v ON v.google_class=t.class_id
-         WHERE v.id=delivery.campaign AND v.cancelled=0 AND t.org=delivery.org AND t.uid=delivery.uid AND t.serial=delivery.google_serial) THEN 'withdrawn' ELSE $3 END,
+         WHERE v.id=delivery.campaign AND v.cancelled=0 AND t.org=delivery.org AND t.uid=delivery.uid AND t.serial=delivery.google_serial AND t.pass_id=delivery.google_pass_id) THEN 'withdrawn' ELSE $3 END,
          google_issue=$4,google_reserved=$5,retry=$6 WHERE id=$1 AND channel='google_wallet' AND status='sending' AND tries=$2")
          .bind(&input.id).bind(input.attempt).bind(state).bind(&input.issue).bind(reserve)
          .bind(stamp+input.pause.clamp(300,DAY)).execute(c).await?;
@@ -265,7 +301,7 @@ mod tests {
             "INSERT INTO roster(org,yr,id,household,fullname,minor) VALUES('fiesta',2027,1,1,'Nombre',0)",
             "INSERT INTO membership(org,uid,roles,member_id) VALUES('fiesta','u','socio',1)",
             "INSERT INTO contact_opt VALUES('fiesta','u','google_wallet','',0)",
-            "INSERT INTO google_opt VALUES('fiesta','u','serial','123.main',0)",
+            "INSERT INTO google_opt VALUES('fiesta','u','serial','123.main',0,'')",
             "INSERT INTO campaign(org,yr,id,title,body,segment,channels,due,created,google_class) VALUES('fiesta',2027,'c','Fiesta','Inicio','all','google_wallet',0,0,'123.main')",
             "INSERT INTO delivery(org,uid,campaign,id,channel,status,instant,tries,google_serial) VALUES('fiesta','u','c','d','google_wallet','sending',0,1,'serial')",
         ] {
@@ -322,7 +358,7 @@ mod tests {
     async fn no_retry_after_withdrawal() {
         let db = pending().await;
         let mut c = db.acquire().await.unwrap();
-        consent(&mut c, "fiesta", 2027, "u", false, "")
+        consent(&mut c, "fiesta", 2027, "u", false, "", "")
             .await
             .unwrap();
         acknowledge(

@@ -320,7 +320,7 @@ async function requestPass(kind: string, data: Data, m: Member, org: string) {
   });
   if (!response.ok)
     throw Error((await response.json()).error || "No se pudo emitir el pase.");
-  if (kind === "google") {
+  if (kind === "google" || kind === "google_live") {
     location.assign((await response.json()).url);
     return;
   }
@@ -346,6 +346,7 @@ export function PointTools({
     } = data,
     b = balances[m.id],
     pr = b?.profile;
+  const [issuing, setIssuing] = useState("");
   const [mode, show] = useState(""),
     [error, err] = useState(""),
     [info, tell] = useState(""),
@@ -403,6 +404,18 @@ export function PointTools({
     to("");
     pick(0);
   };
+  async function savePass(kind: string) {
+    if (issuing) return;
+    try {
+      err("");
+      setIssuing(kind);
+      await requestPass(kind, data, m, org);
+    } catch (e) {
+      err((e as Error).message);
+    } finally {
+      setIssuing("");
+    }
+  }
   const button = (key: string, text: string, icon?: React.ReactNode) => (
     <button
       type="button"
@@ -735,50 +748,63 @@ export function PointTools({
                 Google necesita credenciales del emisor. No comuniques el QR a
                 terceros.
               </p>
-              {data.messages?.apple_wallet?.eligible && r.member === m.id && (
-                <div className="note stack">
-                  <strong>Apple Wallet con saldo</strong>
-                  <small>
-                    El saldo y el estado del carnet se actualizarán en los
-                    dispositivos que guarden este pase. El saldo puede tardar en
-                    cambiar. En Comunicaciones puedes autorizar avisos de la
-                    cábila.
-                  </small>
-                  <button
-                    type="button"
-                    className="primary"
-                    onClick={async () => {
-                      try {
-                        err("");
-                        await requestPass("apple_live", data, m, org);
-                      } catch (e) {
-                        err((e as Error).message);
-                      }
-                    }}
-                  >
-                    <Smartphone size={17} />
-                    Guardar con actualizaciones
-                  </button>
-                </div>
-              )}
+              {r.member === m.id &&
+                (data.messages?.apple_wallet?.eligible ||
+                  data.messages?.google_pass?.eligible) && (
+                  <div className="note stack">
+                    <strong>Carnet con saldo</strong>
+                    <small>
+                      El saldo y el estado del carnet se actualizarán en los
+                      dispositivos que guarden este pase. Puede tardar varios
+                      minutos. Los avisos de la cábila se autorizan en
+                      Comunicaciones.
+                    </small>
+                    {data.messages.apple_wallet?.eligible && (
+                      <button
+                        type="button"
+                        disabled={!!issuing}
+                        className="primary"
+                        onClick={() => savePass("apple_live")}
+                      >
+                        <Smartphone size={17} />
+                        {issuing === "apple_live"
+                          ? "Preparando el pase…"
+                          : "Apple Wallet · Guardar con actualizaciones"}
+                      </button>
+                    )}
+                    {data.messages.google_pass?.eligible && (
+                      <>
+                        <small>
+                          Al pulsar se creará o actualizará en Google el pase
+                          personal con tu nombre, número de socio, QR, cábila y
+                          saldo. Mantén privado el enlace.
+                        </small>
+                        <button
+                          type="button"
+                          disabled={!!issuing}
+                          className="primary"
+                          onClick={() => savePass("google_live")}
+                        >
+                          <Smartphone size={17} />
+                          {issuing === "google_live"
+                            ? "Preparando el pase…"
+                            : "Google Wallet · Guardar con actualizaciones"}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
               {["apple", "google"].map((k) => (
                 <button
                   type="button"
+                  disabled={!!issuing}
                   className="secondary"
                   key={k}
-                  onClick={async () => {
-                    try {
-                      err("");
-                      await requestPass(k, data, m, org);
-                    } catch (e) {
-                      err((e as Error).message);
-                    }
-                  }}
+                  onClick={() => savePass(k)}
                 >
                   <Smartphone size={17} />
-                  {k === "apple"
-                    ? "Apple Wallet · Solo carnet"
-                    : "Google Wallet"}
+                  {k === "apple" ? "Apple Wallet" : "Google Wallet"} · Solo
+                  carnet
                 </button>
               ))}
               <button

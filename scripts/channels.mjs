@@ -147,7 +147,12 @@ async function mail(message) {
 const drivers = [
   ...(push ? ["web_push"] : []),
   ...(apple ? ["apple_wallet"] : []),
-  ...(google ? ["google_wallet"] : []),
+  ...(google
+    ? [
+        "google_wallet",
+        ...(process.env.FILA_GOOGLE_UPDATE_ORGS ? ["google_sync"] : []),
+      ]
+    : []),
   ...(resend ? ["resend"] : []),
   ...(relay ? [""] : []),
   ...(twilio ? ["twilio", "twilio_status"] : []),
@@ -159,7 +164,7 @@ for (let n = 0; n < 100 && drivers.length; n++) {
     message = await job(
       driver === "apple_wallet"
         ? { driver, reference: apple.type }
-        : driver === "google_wallet"
+        : driver === "google_wallet" || driver === "google_sync"
           ? { driver, reference: google.classId }
           : driver === "web_push"
             ? { driver, reference: push.publicKey }
@@ -180,6 +185,11 @@ for (let n = 0; n < 100 && drivers.length; n++) {
       const ack = await appleModule.exchange(message, apple);
       await job(ack);
       proceed = !!ack.accepted || ack.issue === "gone";
+    } else if (driver === "google_sync") {
+      const ack = await googleModule.synchronize(message, google);
+      await job(ack);
+      proceed = !["network", "limited", "configuration"].includes(ack.issue);
+      await delay(120);
     } else if (driver === "google_wallet") {
       const ack = await googleModule.exchange(message, google);
       await job(ack);

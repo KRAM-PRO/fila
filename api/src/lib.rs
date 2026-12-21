@@ -135,6 +135,10 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
             axum::routing::post(auth::wallet::issue),
         )
         .route(
+            "/api/pass/google/complete",
+            axum::routing::post(auth::messages::google_pass::complete),
+        )
+        .route(
             "/api/inventory/{org}/{yr}",
             axum::routing::post(auth::inventory::change),
         )

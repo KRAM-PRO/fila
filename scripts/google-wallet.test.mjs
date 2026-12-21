@@ -93,3 +93,79 @@ test("Un mensaje ya presente no se duplica", async () => {
   assert.equal(count, 1);
   assert.equal(r.accepted, true);
 });
+
+import { synchronize } from "./google-wallet.mjs";
+const passId = "e112a087-674d-445e-901e-125f162cb636";
+const current = { ...object, id: "123.fila_live_" + passId };
+const sync = {
+  driver: "google_sync",
+  id: passId,
+  reference: "lease",
+  object_id: current.id,
+  class_id: current.classId,
+  qr_hash: key,
+  retire: false,
+  fields: {
+    points: 20,
+    club: "Cábila",
+    name: "Socia",
+    number: 3,
+    year: 2027,
+    accent: "#126653",
+  },
+  attempt: 1,
+};
+test("La actualización solo toca el contenido de Filà, sin sobrescribir mensajes ni QR", async () => {
+  let received;
+  const r = await synchronize(sync, config(), async (url, params) => {
+    if (!params.method) return response(current);
+    received = params;
+    return response({ ...current, ...JSON.parse(params.body) });
+  });
+  assert.ok(r.accepted);
+  assert.equal(received.method, "PATCH");
+  const patch = JSON.parse(received.body);
+  assert.equal(patch.header.defaultValue.value, "20 puntos");
+  assert.equal(patch.barcode, undefined);
+  assert.equal(patch.messages, undefined);
+  assert.equal(patch.state, undefined);
+  let writes = 0;
+  const repeated = await synchronize(sync, config(), async (_, req) => {
+    if (req.method) writes++;
+    return response({ ...current, ...patch });
+  });
+  assert.ok(repeated.accepted);
+  assert.equal(writes, 0);
+});
+test("Solo el firmante puede crear objetos y la clase y el QR deben coincidir", async () => {
+  let writes = 0;
+  for (const obj of [
+    { ...current, classId: "123.different" },
+    { ...current, barcode: { value: "another" } },
+    { ...current, state: "INACTIVE" },
+    null,
+  ]) {
+    const ack = await synchronize(sync, config(), async (_, req) => {
+      if (req.method) writes++;
+      return obj ? response(obj) : { ok: false, status: 404 };
+    });
+    assert.ok(["missing", "mismatch", "inactive"].includes(ack.issue));
+  }
+  assert.equal(writes, 0);
+});
+test("La baja sustituye el QR por texto y no usa datos del siguiente carnet", async () => {
+  let patch;
+  const ack = await synchronize(
+    { ...sync, retire: true, fields: null },
+    config(),
+    async (_, req) => {
+      if (!req.method) return response(current);
+      patch = JSON.parse(req.body);
+      return response({ ...current, ...patch });
+    },
+  );
+  assert.equal(ack.accepted, true);
+  assert.equal(patch.state, "INACTIVE");
+  assert.equal(patch.barcode.type, "TEXT_ONLY");
+  assert.doesNotMatch(JSON.stringify(patch), /local-card|Socia|20 puntos/);
+});

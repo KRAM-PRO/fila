@@ -1134,13 +1134,20 @@ pub async fn issue(
     Path((o, y, i)): Path<(String, i64, i64)>,
 ) -> Output {
     let u = user(&pool, &h).await?;
+    if h.contains_key("x-fila-google-bridge") {
+        require(messages::google_pass::trusted(&h))?;
+        limit(&pool, &format!("google-pass:{}", u.uid), 12).await?;
+    }
     let mut c = pool.begin().await?;
     let r = team::scope(&mut c, &u, &o).await?;
     require(r.wallet && club::active(&mut c, &o).await? == y)?;
     let m = person(&mut c, &o, y, i).await?;
     require(can_manage(&r, &m))?;
     resolve(&mut c, &o, y, &m.pass).await?;
-    let result = if h.contains_key("x-fila-apple-bridge") {
+    let result = if h.contains_key("x-fila-google-bridge") {
+        require(r.member == i && m.minor == 0 && u.terminal.is_empty())?;
+        messages::google_pass::issue(&mut c, &o, y, &u.uid, &m).await?
+    } else if h.contains_key("x-fila-apple-bridge") {
         require(
             r.member == i && m.minor == 0 && u.terminal.is_empty() && messages::apple::trusted(&h),
         )?;
