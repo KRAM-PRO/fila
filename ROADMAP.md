@@ -6,11 +6,22 @@ Las próximas prioridades son **conservar los puntos al renovar una cuota**, **c
 
 Los números remiten a las [45 decisiones de producto](docs/requisitos.md). Cada apartado distingue el funcionamiento de la versión 1.0.0 del cambio pendiente.
 
+## En desarrollo después de la 1.0.0
+
+Estas mejoras aún no forman parte del [instalador de producción](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0). Las casillas se marcarán cuando la mejora esté disponible en una versión publicada.
+
+| Área | Trabajo en curso | Alcance pendiente |
+|---|---|---|
+| Puntos | Elección del saldo que se conserva al renovar, vista previa por familia y traslado por origen con su caducidad. | Incorporar las reglas de renovación individual y conjunta al instalador. |
+| Idiomas | Formatos de fecha e importe, avisos de Wallet y pantallas de administración y cobros en castellano, valenciano e inglés. | Completar mensajes del servidor, documentos e informes. |
+| Reintegros | Devoluciones totales y parciales con Stripe para cuotas, ventas y entradas. | Ampliar a las recargas de puntos y a otros medios de pago donde lo permita el proveedor. |
+| Avisos bancarios | Recepción por cuenta de rechazos `pain.002` y devoluciones `camt.054` con revisión de tesorería. | Incorporar la cola al instalador. El intercambio directo con cada entidad dependerá de su canal de entrega. |
+
 ## Próximas prioridades
 
 ### 1. Conservar puntos entre temporadas
 
-**Decisiones 02, 06, 14 y 15.** Hoy se puede dejar un saldo sin fecha de caducidad dentro de la temporada. Al [renovar una familia](docs/guia-local.md#temporadas-y-eventos), el nuevo ejercicio empieza con saldo cero.
+**Decisiones 02, 06, 14 y 15.** En la versión 1.0.0 se puede dejar un saldo sin fecha de caducidad dentro de la temporada. Al [renovar una familia](docs/guia-local.md#temporadas-y-eventos), el nuevo ejercicio empieza con saldo cero.
 
 - [ ] Permitir que cada cábila elija qué puntos conserva según su origen, ya sean de cuota, compra o promoción. Mantener el inicio a cero como opción.
 - [ ] Mostrar antes del cierre cuánto conservaría cada familia, qué parte corresponde a cada integrante y qué puntos quedan fuera por caducidad, bloqueo o restricciones del evento.
