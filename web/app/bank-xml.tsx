@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useState, FormEvent } from "react";
 import { FileCheck2 } from "lucide-react";
 import { Modal } from "./common";
@@ -31,6 +32,8 @@ type Props = {
   tell: (text: string) => void;
 };
 export function BankXml({ accounts, family, busy, submit, tell }: Props) {
+  const tr = useText();
+
   const [open, show] = useState(false),
     [review, setReview] = useState<Review>(),
     [error, fail] = useState(""),
@@ -110,11 +113,11 @@ export function BankXml({ accounts, family, busy, submit, tell }: Props) {
           show(true);
         }}
       >
-        <FileCheck2 size={17} /> Revisar XML
+        <FileCheck2 size={17} /> {tr("Revisar XML")}
       </button>
       {open && (
         <Modal
-          title={review ? "Revisar operaciones" : "Informe del banco"}
+          title={review ? tr("Revisar operaciones") : tr("Informe del banco")}
           close={() => {
             if (!locked) close();
           }}
@@ -128,18 +131,19 @@ export function BankXml({ accounts, family, busy, submit, tell }: Props) {
             {!review ? (
               <>
                 <p>
-                  Comprueba abonos y devoluciones con un extracto camt.053, un
-                  aviso camt.054 o una respuesta pain.002.
+                  {tr(
+                    "Comprueba abonos y devoluciones con un extracto camt.053, un aviso camt.054 o una respuesta pain.002.",
+                  )}
                 </p>
                 <label>
-                  Cuenta de cobro
+                  {tr("Cuenta de cobro")}
                   <select
                     name="account"
                     required
                     defaultValue={accounts.length === 1 ? accounts[0][0] : ""}
                   >
                     <option value="" disabled>
-                      Elige la cuenta del informe
+                      {tr("Elige la cuenta del informe")}
                     </option>
                     {accounts.map(([id, label, end]) => (
                       <option key={id} value={id}>
@@ -149,7 +153,7 @@ export function BankXml({ accounts, family, busy, submit, tell }: Props) {
                   </select>
                 </label>
                 <label>
-                  Informe XML · UTF-8 · máximo 1 MiB
+                  {tr("Informe XML · UTF-8 · máximo 1 MiB")}
                   <input
                     name="file"
                     type="file"
@@ -158,12 +162,12 @@ export function BankXml({ accounts, family, busy, submit, tell }: Props) {
                   />
                 </label>
                 <p className="hint">
-                  Comprueba la procedencia del fichero. La vista previa no
-                  modifica cuotas ni puntos. Filà no verifica quién emitió el
-                  informe.
+                  {tr(
+                    "Comprueba la procedencia del fichero. La vista previa no modifica cuotas ni puntos. Filà no verifica quién emitió el informe.",
+                  )}
                 </p>
                 <button className="primary" disabled={locked}>
-                  {locked ? "Revisando…" : "Ver operaciones"}
+                  {locked ? tr("Revisando…") : tr("Ver operaciones")}
                 </button>
               </>
             ) : (
@@ -177,14 +181,15 @@ export function BankXml({ accounts, family, busy, submit, tell }: Props) {
                 </div>
                 {rows.length > 0 ? (
                   <p>
-                    Revisa cada operación antes de aplicar cambios a las cuotas
-                    y los puntos. La autorización caduca a los 10 minutos o si
-                    cambian los datos.
+                    {tr(
+                      "Revisa cada operación antes de aplicar cambios a las cuotas y los puntos. La autorización caduca a los 10 minutos o si cambian los datos.",
+                    )}
                   </p>
                 ) : (
                   <p>
-                    Sin cambios aplicables. Los avisos de aceptación y los
-                    movimientos ajenos o pendientes no confirman cobros.
+                    {tr(
+                      "Sin cambios aplicables. Los avisos de aceptación y los movimientos ajenos o pendientes no confirman cobros.",
+                    )}
                   </p>
                 )}
                 <div className="stack">
@@ -207,7 +212,7 @@ export function BankXml({ accounts, family, busy, submit, tell }: Props) {
                 {review.result.approval && (
                   <>
                     <label>
-                      Motivo para el registro de actividad
+                      {tr("Motivo para el registro de actividad")}
                       <input
                         name="reason"
                         required
@@ -216,7 +221,7 @@ export function BankXml({ accounts, family, busy, submit, tell }: Props) {
                       />
                     </label>
                     <button className="primary" disabled={locked}>
-                      {locked ? "Aplicando…" : "Confirmar cambios"}
+                      {locked ? tr("Aplicando…") : tr("Confirmar cambios")}
                     </button>
                   </>
                 )}
@@ -227,7 +232,7 @@ export function BankXml({ accounts, family, busy, submit, tell }: Props) {
                   disabled={locked}
                   onClick={reset}
                 >
-                  Revisar otro archivo
+                  {tr("Revisar otro archivo")}
                 </button>
               </>
             )}

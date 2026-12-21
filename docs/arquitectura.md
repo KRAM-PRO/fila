@@ -227,4 +227,8 @@ La migración 0018 separa las definiciones de campo, las respuestas cifradas y l
 
 La confirmación con nombre y sesión conserva el texto, el momento y el identificador de registro. Sustituir o retirar la respuesta elimina su contenido anterior de la tabla activa. La purga horaria no altera las copias anteriores. El registro de actividad conserva referencias de operación. La descarga personal no exporta las credenciales de acceso. La supresión de este módulo no borra el resto del expediente.
 
+El catálogo compartido `web/lib/catalog.json` contiene una entrada por texto original, con las formas valenciana e inglesa y una sección. Un cuarto valor `system` reserva el texto a la aplicación. Rust incorpora el catálogo en la compilación, valida las claves del editor y omite personalizaciones antiguas de textos protegidos. La web consume el mismo catálogo. Distribuye juntos el servidor y la interfaz de la misma versión.
+
+La selección de idioma en las páginas públicas se guarda en `fila.public.language` en el navegador. El valor se limita a `es`, `va` o `en`. Cada pertenencia conserva su propia preferencia, con prioridad sobre el idioma de la cábila. La migración 0038 incorpora las traducciones por entidad y permite elegir un idioma de referencia. La edición utiliza la versión de la política para evitar sobrescribir cambios simultáneos.
+
 La migración 0019 permite elegir idioma del menú por pertenencia con `POST /api/menu/{org}` y conservar la configuración de un plan en `org_policy.plan_draft`. El servidor valida los importes en céntimos y los porcentajes en puntos básicos. Solo la administración central puede consultar y guardar estos borradores. Se mantienen separados de los cobros de los socios y no se generan facturas ni cargos.

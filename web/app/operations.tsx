@@ -1,5 +1,5 @@
 import { useState, ReactNode, FormEvent } from "react";
-import { useText } from "./language";
+import { TermText, useText } from "./language";
 import { Modal } from "./common";
 import { Plus } from "lucide-react";
 import type { Data, Org } from "./model";
@@ -90,7 +90,7 @@ export function tabs(
     <div className="billing-tabs ops-tabs">
       {names.map((t, i) => (
         <button key={i} aria-pressed={i === index} onClick={() => onChange(i)}>
-          {t}
+          <TermText text={t} />
         </button>
       ))}
     </div>

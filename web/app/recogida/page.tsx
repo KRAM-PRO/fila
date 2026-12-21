@@ -1,2 +1,10 @@
 "use client";
-export { Board as default } from "../pos";
+import { Board } from "../pos";
+import { PublicLanguage } from "../language";
+export default function Page() {
+  return (
+    <PublicLanguage>
+      <Board />
+    </PublicLanguage>
+  );
+}

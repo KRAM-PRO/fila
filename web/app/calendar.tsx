@@ -75,10 +75,10 @@ function Comparison({ term, terms }: { term: Term; terms: Term[] }) {
   return (
     <section className="card padding season-compare">
       <div className="line">
-        <h2>{other ? "Comparativa" : "Cifras de la temporada"}</h2>
+        <h2>{other ? tr("Comparativa") : tr("Cifras de la temporada")}</h2>
         {other && (
           <select
-            aria-label="Comparar con"
+            aria-label={tr("Comparar con")}
             value={other.yr}
             onChange={(e) => choose(+e.target.value)}
           >
@@ -91,9 +91,9 @@ function Comparison({ term, terms }: { term: Term; terms: Term[] }) {
         )}
       </div>
       <div className="line season-switch">
-        <div role="group" aria-label="Indicadores">
+        <div role="group" aria-label={tr("Indicadores")}>
           <button aria-pressed={!book} onClick={() => selectBook(false)}>
-            Actividad
+            {tr("Actividad")}
           </button>
           <button aria-pressed={book} onClick={() => selectBook(true)}>
             {tr("Tesorería")}
@@ -101,8 +101,8 @@ function Comparison({ term, terms }: { term: Term; terms: Term[] }) {
         </div>
         <button
           className="link"
-          aria-label="Descargar histórico de temporadas en CSV"
-          title="Descargar todas las temporadas en CSV"
+          aria-label={tr("Descargar histórico de temporadas en CSV")}
+          title={tr("Descargar todas las temporadas en CSV")}
           onClick={exportHistory}
         >
           <Download size={15} />
@@ -113,7 +113,7 @@ function Comparison({ term, terms }: { term: Term; terms: Term[] }) {
         <>
           <div className="year-book">
             <div className="year-row year-titles">
-              <span>Diario</span>
+              <span>{tr("Diario")}</span>
               <span>{labelYear(term.yr)}</span>
               {other && <span>{labelYear(other.yr)}</span>}
             </div>
@@ -134,7 +134,7 @@ function Comparison({ term, terms }: { term: Term; terms: Term[] }) {
                     {diff !== null && (
                       <small>
                         {diff === 0
-                          ? "Sin cambios"
+                          ? tr("Sin cambios")
                           : (diff > 0 ? "+" : "") + money(diff)}
                       </small>
                     )}
@@ -146,10 +146,11 @@ function Comparison({ term, terms }: { term: Term; terms: Term[] }) {
           </div>
           <div className="hint">
             {!currentBook || (other && !oldBook)
-              ? "La raya indica que ese diario no tiene asientos. "
+              ? tr("La raya indica que ese diario no tiene asientos. ")
               : null}
-            Solo se incluyen asientos registrados. Los movimientos pendientes de
-            integrar se consultan en Tesorería.
+            {tr(
+              "Solo se incluyen asientos registrados. Los movimientos pendientes de integrar se consultan en Tesorería.",
+            )}
           </div>
         </>
       ) : (
@@ -174,7 +175,7 @@ function Comparison({ term, terms }: { term: Term; terms: Term[] }) {
                         <ArrowDownRight size={14} />
                       ) : null}
                       {diff === 0
-                        ? "Sin cambios"
+                        ? tr("Sin cambios")
                         : (diff > 0 ? "+" : "") + format(diff)}
                     </small>
                   )}
@@ -184,9 +185,9 @@ function Comparison({ term, terms }: { term: Term; terms: Term[] }) {
           </div>
           {other && (
             <div className="hint">
-              En {labelYear(other.yr)} · {other.members} {tr("socios ·")}{" "}
-              {other.families} {tr("cuotas ·")} {money(other.paid)} ·{" "}
-              {number(other.consumed)} pt
+              {tr("En")} {labelYear(other.yr)} · {other.members}{" "}
+              {tr("socios ·")} {other.families} {tr("cuotas ·")}{" "}
+              {money(other.paid)} · {number(other.consumed)} pt
             </div>
           )}
         </>
@@ -236,23 +237,23 @@ function EventForm({
       }}
     >
       <label>
-        Nombre del evento
+        {tr("Nombre del evento")}
         <input
           name="title"
           defaultValue={meeting?.title}
-          placeholder="Cena de gala"
+          placeholder={tr("Cena de gala")}
           minLength={2}
           maxLength={90}
           required
         />
       </label>
       <label>
-        Lugar
+        {tr("Lugar")}
         <input
           name="place"
           defaultValue={meeting?.place}
           maxLength={120}
-          placeholder="Sede de la cábila"
+          placeholder={tr("Sede de la cábila")}
         />
       </label>
       <label>
@@ -278,7 +279,7 @@ function EventForm({
         />
       </label>
       <label>
-        Aforo
+        {tr("Aforo")}
         <input
           name="capacity"
           type="number"
@@ -287,10 +288,12 @@ function EventForm({
           defaultValue={meeting?.capacity ?? 0}
           required
         />
-        <small>Introduce 0 para admitir reservas sin límite de plazas.</small>
+        <small>
+          {tr("Introduce 0 para admitir reservas sin límite de plazas.")}
+        </small>
       </label>
       <button className="primary" disabled={busy}>
-        Guardar evento
+        {tr("Guardar evento")}
       </button>
     </form>
   );
@@ -312,6 +315,8 @@ function Places({
   busy: boolean;
   save: (v: object, msg: string) => void;
 }) {
+  const tr = useText();
+
   const [search, filter] = useState(""),
     [only, toggle] = useState(admin && m.taken > 0);
   const full = !!m.capacity && m.taken >= m.capacity;
@@ -328,8 +333,8 @@ function Places({
         <p>
           {day(m.begins)} · {hours(m)}
         </p>
-        {m.taken} {m.capacity ? "de " + m.capacity + " plazas" : "reservas"}
-        {full ? " · Completo" : ""}
+        {m.taken} {m.capacity ? "de " + m.capacity + " plazas" : tr("reservas")}
+        {full ? tr(" · Completo") : ""}
       </div>
       {admin && (
         <>
@@ -341,14 +346,14 @@ function Places({
                 checked={only}
                 onChange={(e) => toggle(e.target.checked)}
               />
-              Solo personas con reserva
+              {tr("Solo personas con reserva")}
             </label>
           )}
         </>
       )}
       <div className="club-scroll">
         {!list.length && (
-          <p className="hint">No hay inscripciones que mostrar.</p>
+          <p className="hint">{tr("No hay inscripciones que mostrar.")}</p>
         )}
         {list.map((p) => {
           const booked = m.booked.includes(p.id);
@@ -359,13 +364,13 @@ function Places({
                 <div>
                   {p.fullname}
                   <small>
-                    #{code(p.id)} {p.minor ? "· Menor" : ""}
+                    #{code(p.id)} {p.minor ? tr("· Menor") : ""}
                   </small>
                 </div>
               </div>
               {readOnly || (!admin && p.id === own && !!p.minor) ? (
                 <small>
-                  {booked ? "Con plaza" : "Consultar al responsable"}
+                  {booked ? tr("Con plaza") : tr("Consultar al responsable")}
                 </small>
               ) : (
                 <button
@@ -383,7 +388,11 @@ function Places({
                     )
                   }
                 >
-                  {booked ? "Liberar" : full ? "Completo" : "Reservar"}
+                  {booked
+                    ? tr("Liberar")
+                    : full
+                      ? tr("Completo")
+                      : tr("Reservar")}
                 </button>
               )}
             </div>
@@ -470,10 +479,10 @@ export function Calendar({
               <div className="row">
                 <CalendarDays size={17} />
                 {closed
-                  ? "Histórico"
+                  ? tr("Histórico")
                   : draft
                     ? tr("En preparación")
-                    : "Temporada activa"}
+                    : tr("Temporada activa")}
               </div>
               <strong>{labelYear(yr)}</strong>
               <p>
@@ -483,23 +492,23 @@ export function Calendar({
                 {!closed && (
                   <button onClick={() => show("dates")}>
                     <PenLine size={15} />
-                    Editar fechas
+                    {tr("Editar fechas")}
                   </button>
                 )}
                 {active && !next && (
                   <button onClick={() => show("next")}>
                     <CalendarPlus size={16} />
-                    Preparar siguiente
+                    {tr("Preparar siguiente")}
                   </button>
                 )}
                 {active && next && (
                   <button onClick={() => goYear(next.yr)}>
-                    Ver siguiente <ArrowRight size={16} />
+                    {tr("Ver siguiente")} <ArrowRight size={16} />
                   </button>
                 )}
                 {!active && (
                   <button onClick={() => goYear(org.active)}>
-                    Volver a la activa <ArrowRight size={16} />
+                    {tr("Volver a la activa")} <ArrowRight size={16} />
                   </button>
                 )}
               </div>
@@ -507,13 +516,14 @@ export function Calendar({
           </section>
           {draft ? (
             <section className="card padding stack">
-              <h2>Preparar la apertura</h2>
+              <h2>{tr("Preparar la apertura")}</h2>
               <p className="hint">
-                Puedes organizar eventos antes de abrir la temporada. Las cuotas
-                y las ventas siguen en la actual hasta que confirmes el cambio.
+                {tr(
+                  "Puedes organizar eventos antes de abrir la temporada. Las cuotas y las ventas siguen en la actual hasta que confirmes el cambio.",
+                )}
               </p>
               <button className="primary" onClick={() => show("activate")}>
-                Abrir temporada <ArrowRight size={16} />
+                {tr("Abrir temporada")} <ArrowRight size={16} />
               </button>
             </section>
           ) : (
@@ -528,29 +538,30 @@ export function Calendar({
       <section className="card">
         <div className="line padding agenda-title">
           <h2>
-            Agenda{" "}
+            {tr("Agenda")}{" "}
             <span className="muted">
-              · {events.length} {events.length === 1 ? "evento" : "eventos"}
+              · {events.length}{" "}
+              {events.length === 1 ? tr("evento") : tr("eventos")}
             </span>
           </h2>
           <div className="club-actions">
             {active && (
               <select
-                aria-label="Filtrar eventos"
+                aria-label={tr("Filtrar eventos")}
                 value={filter}
                 onChange={(e) => set(e.target.value)}
               >
                 <option value="">{tr("Todos")}</option>
-                <option value="open">En curso y próximos</option>
+                <option value="open">{tr("En curso y próximos")}</option>
                 <option value="booked">
-                  {admin ? "Con reservas" : "Mis reservas"}
+                  {admin ? tr("Con reservas") : tr("Mis reservas")}
                 </option>
               </select>
             )}
             {admin && !closed && (
               <button className="primary" onClick={() => show("event")}>
                 <Plus size={17} />
-                Nuevo evento
+                {tr("Nuevo evento")}
               </button>
             )}
           </div>
@@ -558,7 +569,7 @@ export function Calendar({
         {!events.length && (
           <div className="empty">
             <CalendarCheck2 />
-            <p>Sin eventos para esta selección.</p>
+            <p>{tr("Sin eventos para esta selección.")}</p>
           </div>
         )}
         {events.map((m) => {
@@ -590,17 +601,17 @@ export function Calendar({
                 <span>
                   <Users size={15} />
                   {m.taken}
-                  {m.capacity ? " / " + m.capacity : " reservas"}
+                  {m.capacity ? " / " + m.capacity : tr(" reservas")}
                 </span>
                 {!!m.capacity && <progress value={m.taken} max={m.capacity} />}
               </div>
               <div className="agenda-actions">
                 {m.cancelled ? (
-                  <span className="pill">Cancelado</span>
+                  <span className="pill">{tr("Cancelado")}</span>
                 ) : (
                   <>
                     {(m.ended || closed) && (
-                      <span className="muted">Finalizado</span>
+                      <span className="muted">{tr("Finalizado")}</span>
                     )}
                     {!draft && (
                       <button
@@ -608,16 +619,16 @@ export function Calendar({
                         onClick={() => show("places", m)}
                       >
                         {admin ? (
-                          "Inscripciones"
+                          tr("Inscripciones")
                         ) : m.booked.length ? (
                           <>
                             <Check size={16} />
-                            Mi reserva
+                            {tr("Mi reserva")}
                           </>
                         ) : m.ended || closed ? (
-                          "Ver reservas"
+                          tr("Ver reservas")
                         ) : (
-                          "Reservar"
+                          tr("Reservar")
                         )}
                       </button>
                     )}
@@ -653,11 +664,15 @@ export function Calendar({
             <form onSubmit={dates}>
               <p className="hint">
                 {modal === "next"
-                  ? "La siguiente temporada quedará en preparación. Puedes abrirla más adelante."
-                  : "Estas fechas delimitan los eventos. El plazo de pago se ajusta por separado en Configuración."}
+                  ? tr(
+                      "La siguiente temporada quedará en preparación. Puedes abrirla más adelante.",
+                    )
+                  : tr(
+                      "Estas fechas delimitan los eventos. El plazo de pago se ajusta por separado en Configuración.",
+                    )}
               </p>
               <label>
-                Inicio de temporada
+                {tr("Inicio de temporada")}
                 <input
                   name="begins"
                   type="date"
@@ -668,7 +683,7 @@ export function Calendar({
                 />
               </label>
               <label>
-                Fin de temporada
+                {tr("Fin de temporada")}
                 <input
                   name="finishes"
                   type="date"
@@ -683,7 +698,9 @@ export function Calendar({
                 />
               </label>
               <button className="primary" disabled={busy}>
-                {modal === "next" ? "Preparar temporada" : "Guardar fechas"}
+                {modal === "next"
+                  ? tr("Preparar temporada")
+                  : tr("Guardar fechas")}
               </button>
             </form>
           )}
@@ -703,29 +720,32 @@ export function Calendar({
               }}
             >
               <p className="note">
-                Se cerrará {labelYear(org.active)}. El histórico quedará
-                disponible para consulta. Se invalidarán los enlaces de alta e
-                invitaciones de socio pendientes.
+                {tr("Se cerrará")} {labelYear(org.active)}
+                {tr(
+                  ". El histórico quedará disponible para consulta. Se invalidarán los enlaces de alta e invitaciones de socio pendientes.",
+                )}
               </p>
               <label className="check">
                 <input type="checkbox" name="renew" defaultChecked />
-                Renovar socios activos y mantener importes y puntos de sus
-                cuotas
+                {tr(
+                  "Renovar socios activos y mantener importes y puntos de sus cuotas",
+                )}
               </label>
               <label className="check">
                 <input type="checkbox" name="catalog" defaultChecked />
-                Copiar catálogo con stock a cero
+                {tr("Copiar catálogo con stock a cero")}
               </label>
               <p className="hint">
-                No se trasladan pagos, saldos ni reservas. El plazo inicial de
-                pago coincidirá con la nueva temporada.
+                {tr(
+                  "No se trasladan pagos, saldos ni reservas. El plazo inicial de pago coincidirá con la nueva temporada.",
+                )}
               </p>
               <label className="check">
                 <input type="checkbox" required />
-                Confirmo el cierre definitivo de la temporada anterior
+                {tr("Confirmo el cierre definitivo de la temporada anterior")}
               </label>
               <button className="primary" disabled={busy}>
-                Abrir {labelYear(yr)}
+                {tr("Abrir")} {labelYear(yr)}
               </button>
             </form>
           )}
@@ -743,7 +763,7 @@ export function Calendar({
                   disabled={busy}
                   onClick={() => show("cancel", meeting)}
                 >
-                  Cancelar evento
+                  {tr("Cancelar evento")}
                 </button>
               )}
             </>
@@ -751,8 +771,11 @@ export function Calendar({
           {modal === "cancel" && meeting && (
             <div className="stack">
               <p>
-                Se cancelará {meeting.title} y se cerrarán las inscripciones. Se
-                conservará el registro de las {meeting.taken} reservas.
+                {tr("Se cancelará")} {meeting.title}{" "}
+                {tr(
+                  "y se cerrarán las inscripciones. Se conservará el registro de las",
+                )}{" "}
+                {meeting.taken} {tr("reservas.")}
               </p>
               <button
                 className="primary"
@@ -761,7 +784,7 @@ export function Calendar({
                   save({ action: "cancel", id: meeting.id }, "Evento cancelado")
                 }
               >
-                Confirmar cancelación
+                {tr("Confirmar cancelación")}
               </button>
             </div>
           )}

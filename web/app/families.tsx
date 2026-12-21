@@ -139,7 +139,15 @@ export function Share({
     </div>
   );
 }
-export function Apply({ token }: { token: string }) {
+export function Apply({
+  token,
+  production,
+}: {
+  token: string;
+  production: boolean;
+}) {
+  const tr = useText();
+
   const [people, set] = useState<[string, boolean][]>([["", false]]),
     [sent, done] = useState(false),
     [busy, wait] = useState(false),
@@ -178,31 +186,38 @@ export function Apply({ token }: { token: string }) {
   }
   return (
     <div className="login-card stack">
-      <h1>{sent ? "Solicitud enviada" : "Solicitar el alta"}</h1>
+      <h1>{sent ? tr("Solicitud enviada") : tr("Solicitar el alta")}</h1>
       <strong>{target}</strong>
       {!target ? (
-        <p className="hint">{error || "Comprobando enlace…"}</p>
+        <p className="hint">{error || tr("Comprobando enlace…")}</p>
       ) : sent ? (
         <p>
-          La cábila revisará tu solicitud. El acceso a Filà requiere una
-          invitación personal.
+          {tr(
+            "La cábila revisará tu solicitud. El acceso a Filà requiere una invitación personal.",
+          )}
         </p>
       ) : (
         <form onSubmit={send}>
           <p className="hint">
-            Añade a tu familia empezando por la persona adulta responsable. En
-            esta demo utiliza únicamente datos ficticios.
+            {tr(
+              "Añade a tu familia empezando por la persona adulta responsable.",
+            )}
+            {!production && (
+              <> {tr("En esta demo utiliza únicamente datos ficticios.")}</>
+            )}
           </p>
           <label>
-            Correo del responsable
+            {tr("Correo del responsable")}
             <input type="email" name="contact" required maxLength={240} />
           </label>
           {people.map(([n, minor], i) => (
             <div className="row" key={i}>
               <input
                 value={n}
-                aria-label={"Nombre " + (i + 1)}
-                placeholder={i ? "Nombre del familiar" : "Nombre y apellidos"}
+                aria-label={tr("Nombre") + " " + (i + 1)}
+                placeholder={
+                  i ? tr("Nombre del familiar") : tr("Nombre y apellidos")
+                }
                 required
                 maxLength={70}
                 onChange={(e) =>
@@ -227,11 +242,11 @@ export function Apply({ token }: { token: string }) {
                         )
                       }
                     />
-                    Menor
+                    {tr("Menor")}
                   </label>
                   <button
                     type="button"
-                    aria-label="Quitar integrante"
+                    aria-label={tr("Quitar integrante")}
                     onClick={() => set(people.filter((_, j) => i !== j))}
                   >
                     <X size={16} />
@@ -247,7 +262,7 @@ export function Apply({ token }: { token: string }) {
               onClick={() => set([...people, ["", false]])}
             >
               <Plus size={16} />
-              Añadir familiar
+              {tr("Añadir familiar")}
             </button>
           )}
           {error && (
@@ -256,12 +271,12 @@ export function Apply({ token }: { token: string }) {
             </p>
           )}
           <button className="primary" disabled={busy}>
-            Enviar solicitud
+            {tr("Enviar solicitud")}
           </button>
         </form>
       )}
       <a className="link" href="/">
-        Volver a Filà
+        {tr("Volver a Filà")}
       </a>
     </div>
   );
@@ -839,7 +854,7 @@ export function Families(
       </div>
       {(selected || form) && (
         <Modal
-          title={selected ? "Ficha familiar" : form}
+          title={selected ? tr("Ficha familiar") : form}
           close={() => {
             if (!busy) close();
           }}

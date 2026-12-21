@@ -1,4 +1,4 @@
-import { useText } from "./language";
+import { LanguagePicker, useText } from "./language";
 import { useEffect, useRef, useState, FormEvent, ReactNode } from "react";
 import { beginIdentity, providerName, type Provider } from "./identity";
 import { Privacy } from "./privacy";
@@ -80,6 +80,8 @@ function Password({
   set: (v: string) => void;
   fresh?: boolean;
 }) {
+  const tr = useText(true);
+
   const [show, reveal] = useState(false);
   return (
     <label>
@@ -91,12 +93,12 @@ function Password({
           minLength={fresh ? 12 : 1}
           value={value}
           onChange={(e) => set(e.target.value)}
-          placeholder={fresh ? "Mínimo 12 caracteres" : "Tu contraseña"}
+          placeholder={fresh ? tr("Mínimo 12 caracteres") : tr("Tu contraseña")}
           autoComplete={fresh ? "new-password" : "current-password"}
         />
         <button
           type="button"
-          aria-label={show ? "Ocultar contraseña" : "Ver contraseña"}
+          aria-label={show ? tr("Ocultar contraseña") : tr("Ver contraseña")}
           onClick={() => reveal(!show)}
         >
           {show ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -235,6 +237,8 @@ export async function logout() {
   location.reload();
 }
 export function Gate({ children }: { children: ReactNode }) {
+  const tr = useText(true);
+
   const [s, set] = useState<Status>(),
     [error, err] = useState(""),
     [invite, setInvite] = useState(""),
@@ -329,10 +333,10 @@ export function Gate({ children }: { children: ReactNode }) {
     return (
       <main className="loading">
         <img src="/fila.svg" width={52} alt="Filà" />
-        <h2>{error || "Abriendo Filà…"}</h2>
+        <h2>{error || tr("Abriendo Filà…")}</h2>
         {error && (
           <button className="primary" onClick={() => location.reload()}>
-            Reintentar
+            {tr("Reintentar")}
           </button>
         )}
       </main>
@@ -356,13 +360,13 @@ export function Gate({ children }: { children: ReactNode }) {
           Filà
         </div>
         <div className="welcome-text">
-          <span className="tagline">CÁBILAS Y COMPARSAS</span>
+          <span className="tagline">{tr("CÁBILAS Y COMPARSAS")}</span>
           <h1>
-            Tu gente.
+            {tr("Tu gente.")}
             <br />
-            Tu fiesta.
+            {tr("Tu fiesta.")}
           </h1>
-          <p>Socios, cuotas y consumiciones en un solo lugar.</p>
+          <p>{tr("Socios, cuotas y consumiciones en un solo lugar.")}</p>
         </div>
         <Scene />
       </div>
@@ -372,21 +376,24 @@ export function Gate({ children }: { children: ReactNode }) {
             <img src="/fila.svg" width={30} alt="" />
             Filà
           </span>
+          <LanguagePicker />
           <ThemeButton />
         </div>
         {application ? (
-          <Apply token={application} />
+          <Apply token={application} production={s.local} />
         ) : s.active ? (
           <div className="login-card stack">
-            <h1>Invitación a una cábila</h1>
+            <h1>{tr("Invitación a una cábila")}</h1>
             <p className="hint">
-              Acepta la invitación con la cuenta del correo al que va dirigida.
+              {tr(
+                "Acepta la invitación con la cuenta del correo al que va dirigida.",
+              )}
             </p>
             <ErrorText text={error} />
             <button className="primary" onClick={join} disabled={pending}>
-              Aceptar invitación
+              {tr("Aceptar invitación")}
             </button>
-            <button onClick={() => setInvite("")}>Volver</button>
+            <button onClick={() => setInvite("")}>{tr("Volver")}</button>
           </div>
         ) : (
           <Login
@@ -399,17 +406,19 @@ export function Gate({ children }: { children: ReactNode }) {
         <small className="auth-footer">
           <LockKeyhole size={13} />
           {s.local
-            ? "Filà · Producción"
-            : "Entorno local · Datos de demostración"}
+            ? tr("Filà · Producción")
+            : tr("Entorno local · Datos de demostración")}
         </small>
       </div>
     </div>
   );
 }
 function OneTime({ value, set }: { value: string; set: (v: string) => void }) {
+  const tr = useText(true);
+
   return (
     <label>
-      Código del correo
+      {tr("Código del correo")}
       <input
         required
         autoComplete="one-time-code"
@@ -437,6 +446,8 @@ function MailLogin({
   invite: string;
   back: () => void;
 }) {
+  const tr = useText(true);
+
   const [email, mail] = useState(initialEmail),
     [ticket, select] = useState(secret.split(".")[0] || ""),
     [proof, setProof] = useState(secret.split(".")[1] || ""),
@@ -484,24 +495,30 @@ function MailLogin({
     <form className="login-card" onSubmit={submit}>
       <div className="access-symbol">{factor ? <ShieldCheck /> : <Mail />}</div>
       <div>
-        <p className="kicker">ACCESO A FILÀ</p>
+        <p className="kicker">{tr("ACCESO A FILÀ")}</p>
         <h1>
           {factor
-            ? "Verifica tu identidad"
+            ? tr("Verifica tu identidad")
             : viaLink
-              ? "Confirma tu correo"
+              ? tr("Confirma tu correo")
               : ticket
-                ? "Revisa tu correo"
-                : "Entrar por correo"}
+                ? tr("Revisa tu correo")
+                : tr("Entrar por correo")}
         </h1>
         <p className="hint">
           {factor
-            ? "Introduce el segundo factor de tu cuenta para terminar."
+            ? tr("Introduce el segundo factor de tu cuenta para terminar.")
             : viaLink
-              ? "Continúa solo si pediste este acceso. Escribe la dirección en la que recibiste el enlace."
+              ? tr(
+                  "Continúa solo si pediste este acceso. Escribe la dirección en la que recibiste el enlace.",
+                )
               : ticket
-                ? "Si tienes el acceso por correo activado, recibirás un enlace y un código de ocho cifras. Utiliza uno de los dos en diez minutos."
-                : "Usa la dirección de tu cuenta. Para recibir un enlace, activa antes esta opción en Mi cuenta."}
+                ? tr(
+                    "Si tienes el acceso por correo activado, recibirás un enlace y un código de ocho cifras. Utiliza uno de los dos en diez minutos.",
+                  )
+                : tr(
+                    "Usa la dirección de tu cuenta. Para recibir un enlace, activa antes esta opción en Mi cuenta.",
+                  )}
         </p>
       </div>
       {factor ? (
@@ -511,13 +528,14 @@ function MailLogin({
           <strong className="mail-recipient">{email}</strong>
           <OneTime value={proof} set={setProof} />
           <small>
-            Escribe el código en esta pestaña. Si no encuentras el mensaje,
-            revisa el correo no deseado.
+            {tr(
+              "Escribe el código en esta pestaña. Si no encuentras el mensaje, revisa el correo no deseado.",
+            )}
           </small>
         </>
       ) : (
         <label>
-          Correo electrónico
+          {tr("Correo electrónico")}
           <input
             autoComplete="email"
             type="email"
@@ -532,14 +550,14 @@ function MailLogin({
       <ErrorText text={error} />
       <button className="primary" disabled={busy}>
         {busy
-          ? "Un momento…"
+          ? tr("Un momento…")
           : !ticket
-            ? "Pedir enlace y código"
+            ? tr("Pedir enlace y código")
             : factor
-              ? "Entrar"
+              ? tr("Entrar")
               : viaLink
-                ? "Confirmar acceso"
-                : "Verificar código"}{" "}
+                ? tr("Confirmar acceso")
+                : tr("Verificar código")}{" "}
         <ArrowRight size={17} />
       </button>
       {ticket && !factor && !viaLink && (
@@ -553,12 +571,12 @@ function MailLogin({
             err("");
           }}
         >
-          Cambiar correo o pedir otro código
+          {tr("Cambiar correo o pedir otro código")}
         </button>
       )}
       <button type="button" className="link" disabled={busy} onClick={back}>
         <ArrowLeft size={16} />
-        Volver al inicio de sesión
+        {tr("Volver al inicio de sesión")}
       </button>
     </form>
   );
@@ -575,6 +593,8 @@ function Login({
   secret: string;
   clearSecret: () => void;
 }) {
+  const tr = useText(true);
+
   const [viaMail, chooseMail] = useState(Boolean(secret));
   const [mode, change] = useState(
     status.first
@@ -684,30 +704,36 @@ function Login({
       </div>
       <div>
         <p className="kicker">
-          {first ? (setup ? "PASO 2 DE 2" : "PASO 1 DE 2") : "ACCESO A FILÀ"}
+          {first
+            ? setup
+              ? tr("PASO 2 DE 2")
+              : tr("PASO 1 DE 2")
+            : tr("ACCESO A FILÀ")}
         </p>
         <h1>
           {setup
-            ? "Activa el segundo factor"
+            ? tr("Activa el segundo factor")
             : first
-              ? "Crea tu cuenta de administración"
+              ? tr("Crea tu cuenta de administración")
               : factor
-                ? "Verifica tu identidad"
+                ? tr("Verifica tu identidad")
                 : register
-                  ? "Acepta tu invitación"
+                  ? tr("Acepta tu invitación")
                   : pin
-                    ? "Terminal bloqueado"
-                    : "Iniciar sesión"}
+                    ? tr("Terminal bloqueado")
+                    : tr("Iniciar sesión")}
         </h1>
         {!setup && !factor && (
           <p className="hint">
             {first
-              ? "Esta primera cuenta gestionará la plataforma. Necesitarás una aplicación de autenticación en el móvil."
+              ? tr(
+                  "Esta primera cuenta gestionará la plataforma. Necesitarás una aplicación de autenticación en el móvil.",
+                )
               : register
-                ? "Usa el correo asociado a tu invitación."
+                ? tr("Usa el correo asociado a tu invitación.")
                 : pin
-                  ? "Identifícate con tu PIN de caja o barra."
-                  : "Accede con la cuenta que utilizas en tu cábila."}
+                  ? tr("Identifícate con tu PIN de caja o barra.")
+                  : tr("Accede con la cuenta que utilizas en tu cábila.")}
           </p>
         )}
       </div>
@@ -717,20 +743,20 @@ function Login({
         <>
           {fresh && (
             <label>
-              Nombre y apellidos
+              {tr("Nombre y apellidos")}
               <input
                 autoComplete="name"
                 minLength={2}
                 maxLength={90}
                 required
-                placeholder="Tu nombre"
+                placeholder={tr("Tu nombre")}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
           )}
           <label>
-            Correo electrónico
+            {tr("Correo electrónico")}
             <input
               autoComplete="username"
               required
@@ -742,7 +768,7 @@ function Login({
           </label>
           {pin ? (
             <label>
-              PIN de turno
+              {tr("PIN de turno")}
               <input
                 type="password"
                 autoComplete="off"
@@ -761,16 +787,16 @@ function Login({
       <ErrorText text={error} />
       <button className="primary" disabled={busy}>
         {busy
-          ? "Comprobando…"
+          ? tr("Comprobando…")
           : setup
-            ? "Crear cuenta"
+            ? tr("Crear cuenta")
             : first
-              ? "Configurar segundo factor"
+              ? tr("Configurar segundo factor")
               : register
-                ? "Crear cuenta y entrar"
+                ? tr("Crear cuenta y entrar")
                 : pin
-                  ? "Entrar al turno"
-                  : "Entrar"}
+                  ? tr("Entrar al turno")
+                  : tr("Entrar")}
         <ArrowRight size={17} />
       </button>
       {mode === "login" && !factor && !!status.providers?.length && (
@@ -793,7 +819,7 @@ function Login({
                 }
               }}
             >
-              Continuar con {providerName(provider)}
+              {tr("Continuar con")} {providerName(provider)}
             </button>
           ))}
         </div>
@@ -810,7 +836,7 @@ function Login({
           }}
         >
           <Mail size={17} />
-          Entrar por correo
+          {tr("Entrar por correo")}
         </button>
       )}
       {mode === "login" && !factor && keySupport() && (
@@ -821,13 +847,13 @@ function Login({
           onClick={(e) => submit(e, true)}
         >
           <KeyRound size={17} />
-          Entrar con una llave de acceso
+          {tr("Entrar con una llave de acceso")}
         </button>
       )}
       {(setup || factor) && (
         <button type="button" className="link" onClick={back}>
           <ArrowLeft size={16} />
-          Volver
+          {tr("Volver")}
         </button>
       )}
       {invite && !factor && !first && (
@@ -839,12 +865,14 @@ function Login({
             change(register ? "login" : "register");
           }}
         >
-          {register ? "Ya tengo una cuenta" : "Crear cuenta con la invitación"}
+          {register
+            ? tr("Ya tengo una cuenta")
+            : tr("Crear cuenta con la invitación")}
         </button>
       )}
       {pin && (
         <button type="button" className="link" onClick={logout}>
-          Cerrar sesión del terminal
+          {tr("Cerrar sesión del terminal")}
         </button>
       )}
     </form>
@@ -978,22 +1006,22 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
     done("");
   }
   const options: Record<string, string> = {
-    password: "Cambiar contraseña",
-    mail_on: "Activar acceso por correo",
-    mail_off: "Desactivar acceso por correo",
-    enable: "Activar segundo factor",
-    recovery: "Renovar códigos de recuperación",
-    pin: "Configurar PIN de turno",
-    "add-key": "Registrar llave de acceso",
+    password: tr("Cambiar contraseña"),
+    mail_on: tr("Activar acceso por correo"),
+    mail_off: tr("Desactivar acceso por correo"),
+    enable: tr("Activar segundo factor"),
+    recovery: tr("Renovar códigos de recuperación"),
+    pin: tr("Configurar PIN de turno"),
+    "add-key": tr("Registrar llave de acceso"),
     ...Object.fromEntries(
       (data?.providers || [])
         .filter((p) => !data?.linked.some(([val]) => val === p))
-        .map((p) => ["link_" + p, "Vincular " + providerName(p)]),
+        .map((p) => ["link_" + p, tr("Vincular") + " " + providerName(p)]),
     ),
     ...Object.fromEntries(
       (data?.linked || []).map(([p]) => [
         "unlink_" + p,
-        "Desvincular " + providerName(p),
+        tr("Desvincular") + " " + providerName(p),
       ]),
     ),
   };
@@ -1500,12 +1528,12 @@ export function Team({
           close={() => manage("")}
           title={
             form === "invite"
-              ? "Invitar a la cábila"
+              ? tr("Invitar a la cábila")
               : form === "update"
-                ? "Editar permisos"
+                ? tr("Editar permisos")
                 : form === "remove"
-                  ? "Retirar acceso"
-                  : "Invitación creada"
+                  ? tr("Retirar acceso")
+                  : tr("Invitación creada")
           }
         >
           <ErrorText text={error} />

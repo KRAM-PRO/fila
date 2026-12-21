@@ -44,7 +44,7 @@ export function TopupPanel({
   done: (result: TopupResult) => void;
   close: () => void;
 }) {
-  const tr = useText();
+  const tr = useText(true);
 
   const { order, key, initial } = access;
   const [info, setInfo] = useState(initial),
@@ -131,12 +131,12 @@ export function TopupPanel({
         <>
           <div className="line bill-wrap">
             <b>
-              {money(r.cents)} · {channelName[r.channel]}
+              {money(r.cents)} · {tr(channelName[r.channel])}
             </b>
             <span>{r.points + r.bonus} pt</span>
           </div>
           <div className="note" role="status">
-            {topupStatus[r.status]}
+            {tr(topupStatus[r.status])}
             {r.status === "review" &&
               r.credited === 1 &&
               " · Los puntos ya se acreditaron una vez."}
@@ -250,7 +250,7 @@ export function TopupAdmin({
   archived: boolean;
   change: (v: object) => Promise<unknown>;
 }) {
-  const tr = useText();
+  const tr = useText(true);
 
   const [selected, select] = useState<Topup>(),
     [filter, search] = useState("");
@@ -346,11 +346,11 @@ export function TopupAdmin({
                       {r.member ? "Socio #" + r.member : tr("Invitado")}
                     </strong>
                     <small>
-                      {when(r.created)} · {channelName[r.channel]} ·{" "}
+                      {when(r.created)} · {tr(channelName[r.channel])} ·{" "}
                       {money(r.cents)} · {r.points + r.bonus} pt
                     </small>
                     <small>
-                      {topupStatus[r.status]}
+                      {tr(topupStatus[r.status])}
                       {r.credited ? tr(" · Acreditado") : ""}
                     </small>
                   </div>

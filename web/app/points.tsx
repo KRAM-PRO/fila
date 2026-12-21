@@ -1,4 +1,4 @@
-import { useText } from "./language";
+import { translateLabels, useText } from "./language";
 import { useState, useEffect, FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { QRCodeSVG } from "qrcode.react";
@@ -127,23 +127,23 @@ function RulesForm({
 
   return (
     <>
-      {options("Recargas", "reload", p.reload, {
+      {options(tr("Recargas"), "reload", p.reload, {
         off: "Desactivadas",
         fixed: "Euros enteros",
         packs: "Paquetes",
       })}
       <div className="fields">
-        {field("Puntos por euro", "rate", p.rate, 1)}
-        {field("Tarifa de invitado (pt/€)", "guest_rate", p.guest_rate, 1)}
+        {field(tr("Puntos por euro"), "rate", p.rate, 1)}
+        {field(tr("Tarifa de invitado (pt/€)"), "guest_rate", p.guest_rate, 1)}
       </div>
       {field(
-        "Máximo por socio y temporada (€) · 0 sin límite",
+        tr("Máximo por socio y temporada (€) · 0 sin límite"),
         "cap",
         p.cap / 100,
         0,
         0.01,
       )}
-      {options("Con la cuota pendiente", "pending", p.pending, {
+      {options(tr("Con la cuota pendiente"), "pending", p.pending, {
         block: "Bloquear recargas y consumo",
         allow: "Usar saldo adquirido",
         guest: "Usar tarifa de invitado",
@@ -179,12 +179,18 @@ function RulesForm({
             <input name={"title" + i} required defaultValue={a.title} />
           </label>
           <div className="fields">
-            {field("Precio (€)", "price" + i, a.cents / 100, 0.01, 0.01)}
-            {field("Puntos", "points" + i, a.points, 1)}
-            {field("Bonificación", "bonus" + i, a.bonus)}
-            {field("Límite del evento (€)", "max" + i, a.cap / 100, 0, 0.01)}
+            {field(tr("Precio (€)"), "price" + i, a.cents / 100, 0.01, 0.01)}
+            {field(tr("Puntos"), "points" + i, a.points, 1)}
+            {field(tr("Bonificación"), "bonus" + i, a.bonus)}
+            {field(
+              tr("Límite del evento (€)"),
+              "max" + i,
+              a.cap / 100,
+              0,
+              0.01,
+            )}
           </div>
-          {options("Evento", "meeting" + i, a.meeting, {
+          {options(tr("Evento"), "meeting" + i, a.meeting, {
             "": "General",
             ...Object.fromEntries(
               (data.club.events || [])
@@ -214,21 +220,21 @@ function RulesForm({
         )}
       </p>
       <div className="fields">
-        {field("Compras", "days", p.days)}
-        {field("Promociones", "promo_days", p.promo_days)}
+        {field(tr("Compras"), "days", p.days)}
+        {field(tr("Promociones"), "promo_days", p.promo_days)}
       </div>
-      {field("Aviso previo en el carnet", "warning", p.warning)}
+      {field(tr("Aviso previo en el carnet"), "warning", p.warning)}
       {toggle(
         "first_expiry",
         "Gastar primero los que caducan antes",
         p.first_expiry,
       )}
-      {options("Transferencias", "transfer", p.transfer, {
+      {options(tr("Transferencias"), "transfer", p.transfer, {
         off: "Desactivadas",
         family: "Dentro de la familia",
         club: "Socios de la cábila",
       })}
-      {field("Límite diario por socio (pt)", "limit", p.limit, 1)}
+      {field(tr("Límite diario por socio (pt)"), "limit", p.limit, 1)}
       {toggle("minors", "Permitir transferencias con menores", p.minors)}
       <p>{tr("Orígenes transferibles")}</p>
       <div className="club-actions">
@@ -908,7 +914,12 @@ export function PointTools({
               )}
               {mode === "family" && (
                 <>
-                  {options("Modalidad familiar", "mode", b.mode, modes)}
+                  {options(
+                    tr("Modalidad familiar"),
+                    "mode",
+                    b.mode,
+                    translateLabels(tr, modes),
+                  )}
                   <p className="hint">
                     {tr(
                       "En modo individual el titular conserva lo que queda por repartir. En mixto se gasta primero la reserva personal y después el fondo común. Al volver al modo común se liberan las reservas.",
@@ -951,12 +962,12 @@ export function PointTools({
                   <div className="stack" key={who}>
                     {b.mode !== "shared" &&
                       field(
-                        "Puntos de cuota reservados",
+                        tr("Puntos de cuota reservados"),
                         "reserved",
                         config?.reserved,
                       )}
                     {field(
-                      "Máximo diario · 0 sin límite",
+                      tr("Máximo diario · 0 sin límite"),
                       "daily",
                       config?.daily,
                     )}
@@ -1024,7 +1035,7 @@ export function PointTools({
               )}
               {mode === "offer" && (
                 <>
-                  {options("Operación", "type", "send", {
+                  {options(tr("Operación"), "type", "send", {
                     send: "Enviar",
                     request: "Solicitar",
                   })}
@@ -1062,7 +1073,7 @@ export function PointTools({
                       }}
                     />
                   )}
-                  {field("Puntos", "points", 1, 1)}
+                  {field(tr("Puntos"), "points", 1, 1)}
                   <p className="hint">
                     {tr("Máximo diario de")} {p.limit}{" "}
                     {tr(
@@ -1117,7 +1128,12 @@ export function PointTools({
                       1,
                     )
                   )}
-                  {options("Método", "method", methodNames[0], methods)}
+                  {options(
+                    tr("Método"),
+                    "method",
+                    methodNames[0],
+                    translateLabels(tr, methods),
+                  )}
                   <p className="hint">
                     {data.local
                       ? tr(

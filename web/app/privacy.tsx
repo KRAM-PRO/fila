@@ -1,3 +1,4 @@
+import { useText, translateLabels } from "./language";
 import { useState, FormEvent } from "react";
 import { FileLock2 } from "lucide-react";
 import { api, Org, when } from "./model";
@@ -28,13 +29,13 @@ type State = {
   dependants: [number, string][];
   details?: { value: string; field: string };
 };
-const kinds: Record<string, string> = {
+const baseKinds: Record<string, string> = {
   text: "Texto",
   document: "Documento PDF",
   consent: "Consentimiento",
   guardian: "Autorización de menor",
 };
-const visibility: Record<string, string> = {
+const baseVisibility: Record<string, string> = {
   self: "Solo la persona titular",
   admin: "Titular y administración",
 };
@@ -47,6 +48,10 @@ function download(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 20000);
 }
 export function Privacy({ org }: { org: Org }) {
+  const tr = useText(true);
+  const visibility = translateLabels(tr, baseVisibility);
+  const kinds = translateLabels(tr, baseKinds);
+
   const [state, set] = useState<State>(),
     [busy, wait] = useState(false),
     [error, err] = useState(""),
@@ -139,7 +144,7 @@ export function Privacy({ org }: { org: Org }) {
           run("list");
         }}
       >
-        <FileLock2 size={17} /> Privacidad y documentos
+        <FileLock2 size={17} /> {tr("Privacidad y documentos")}
       </button>
       {!state && error && (
         <div role="alert" className="note">
@@ -148,7 +153,7 @@ export function Privacy({ org }: { org: Org }) {
       )}
       {state && (
         <Modal
-          title="Privacidad y documentos"
+          title={tr("Privacidad y documentos")}
           close={() => {
             if (!busy) {
               set(undefined);
@@ -158,8 +163,10 @@ export function Privacy({ org }: { org: Org }) {
         >
           <div className="stack">
             <p className="hint">
-              {org.label} · Los campos y documentos se cifran y se eliminan al
-              vencer su plazo.
+              {org.label}{" "}
+              {tr(
+                "· Los campos y documentos se cifran y se eliminan al vencer su plazo.",
+              )}
             </p>
             {tabs(
               admin
@@ -189,10 +196,12 @@ export function Privacy({ org }: { org: Org }) {
             {index === 0 && (
               <>
                 {pending ? (
-                  <div className="note">Solicitud pendiente de revisión.</div>
+                  <div className="note">
+                    {tr("Solicitud pendiente de revisión.")}
+                  </div>
                 ) : !active?.length ? (
                   <p className="hint">
-                    La cábila aún no solicita información adicional.
+                    {tr("La cábila aún no solicita información adicional.")}
                   </p>
                 ) : (
                   active.map((field) => (
@@ -205,24 +214,25 @@ export function Privacy({ org }: { org: Org }) {
                         {field.label}
                       </strong>
                       <small>
-                        {visibility[field.audience]} · {field.days} días
+                        {visibility[field.audience]} · {field.days} {tr("días")}
                       </small>
                       {field.kind === "guardian" &&
                         (state.dependants.length ? (
                           pick(
-                            "Menor a cargo",
+                            tr("Menor a cargo"),
                             "subject",
                             Object.fromEntries(state.dependants),
                           )
                         ) : (
                           <p className="hint">
-                            Solo para responsables con menores en la temporada
-                            activa.
+                            {tr(
+                              "Solo para responsables con menores en la temporada activa.",
+                            )}
                           </p>
                         ))}
                       {field.kind === "document" ? (
                         <label>
-                          PDF de hasta 512 KiB
+                          {tr("PDF de hasta 512 KiB")}
                           <input
                             type="file"
                             name="pdf"
@@ -231,12 +241,12 @@ export function Privacy({ org }: { org: Org }) {
                           />
                         </label>
                       ) : field.kind === "text" ? (
-                        input("Respuesta", "value")
+                        input(tr("Respuesta"), "value")
                       ) : (
                         <>
                           <label className="check">
                             <input name="accepted" type="checkbox" required />
-                            Acepto la declaración indicada.
+                            {tr("Acepto la declaración indicada.")}
                           </label>
                           {input(
                             "Firma con el nombre de tu cuenta (" +
@@ -254,7 +264,7 @@ export function Privacy({ org }: { org: Org }) {
                             !state.dependants.length)
                         }
                       >
-                        Guardar o sustituir
+                        {tr("Guardar o sustituir")}
                       </button>
                     </form>
                   ))
@@ -264,12 +274,12 @@ export function Privacy({ org }: { org: Org }) {
                   className="secondary"
                   onClick={() => run("export")}
                 >
-                  Descargar mis datos en JSON
+                  {tr("Descargar mis datos en JSON")}
                 </button>
                 <small>
-                  Incluye tu ficha, tus movimientos, los dispositivos Web Push y
-                  los campos y documentos de esta sección. El archivo descargado
-                  queda sin cifrar.
+                  {tr(
+                    "Incluye tu ficha, tus movimientos, los dispositivos Web Push y los campos y documentos de esta sección. El archivo descargado queda sin cifrar.",
+                  )}
                 </small>
                 <button
                   disabled={busy}
@@ -285,19 +295,20 @@ export function Privacy({ org }: { org: Org }) {
                   }}
                 >
                   {pending
-                    ? "Cancelar solicitud"
-                    : "Solicitar supresión de campos y documentos"}
+                    ? tr("Cancelar solicitud")
+                    : tr("Solicitar supresión de campos y documentos")}
                 </button>
                 <small>
-                  Esta solicitud mantiene la cuenta, las cuotas y el historial
-                  de operaciones.
+                  {tr(
+                    "Esta solicitud mantiene la cuenta, las cuotas y el historial de operaciones.",
+                  )}
                 </small>
               </>
             )}
             {index === 1 && (
               <>
                 {!state.records.length && (
-                  <p>No hay registros vigentes que puedas consultar.</p>
+                  <p>{tr("No hay registros vigentes que puedas consultar.")}</p>
                 )}
                 {state.records.map((r) => {
                   const f = state.fields.find((v) => v.id === r.field_id);
@@ -307,11 +318,11 @@ export function Privacy({ org }: { org: Org }) {
                         {f?.label}
                       </strong>
                       <span>
-                        {r.mine ? "Mi registro" : r.owner}
+                        {r.mine ? tr("Mi registro") : r.owner}
                         {r.subject ? " · Menor nº " + r.subject : ""}
                       </span>
                       <small>
-                        Guardado el {when(r.created)} · Vence el{" "}
+                        {tr("Guardado el")} {when(r.created)} {tr("· Vence el")}{" "}
                         {new Date(r.expires * 1000).toLocaleDateString("es-ES")}
                       </small>
                       <button
@@ -321,7 +332,9 @@ export function Privacy({ org }: { org: Org }) {
                           run("read", { id: r.id }, f?.kind === "document")
                         }
                       >
-                        {f?.kind === "document" ? "Descargar PDF" : "Consultar"}
+                        {f?.kind === "document"
+                          ? tr("Descargar PDF")
+                          : tr("Consultar")}
                       </button>
                       {!!r.mine && (
                         <button
@@ -336,7 +349,7 @@ export function Privacy({ org }: { org: Org }) {
                               run("withdraw", { id: r.id });
                           }}
                         >
-                          Retirar y borrar
+                          {tr("Retirar y borrar")}
                         </button>
                       )}
                     </article>
@@ -363,7 +376,7 @@ export function Privacy({ org }: { org: Org }) {
                           run("erase", { id });
                       }}
                     >
-                      Atender solicitud de supresión
+                      {tr("Atender solicitud de supresión")}
                     </button>
                   </div>
                 ))}
@@ -384,7 +397,7 @@ export function Privacy({ org }: { org: Org }) {
                   }}
                 >
                   <label>
-                    Campo o texto de autorización
+                    {tr("Campo o texto de autorización")}
                     <input
                       name="label"
                       required
@@ -392,14 +405,14 @@ export function Privacy({ org }: { org: Org }) {
                       maxLength={240}
                     />
                   </label>
-                  {pick("Tipo", "kind", kinds)}
+                  {pick(tr("Tipo"), "kind", kinds)}
                   {pick(
-                    "Quién puede consultar la respuesta",
+                    tr("Quién puede consultar la respuesta"),
                     "audience",
                     visibility,
                   )}
                   {input(
-                    "Días de conservación (1 a 3650)",
+                    tr("Días de conservación (1 a 3650)"),
                     "days",
                     90,
                     "number",
@@ -407,7 +420,7 @@ export function Privacy({ org }: { org: Org }) {
                     1,
                   )}
                   <button className="primary" disabled={busy}>
-                    Crear campo
+                    {tr("Crear campo")}
                   </button>
                 </form>
                 {active?.map((f) => (
@@ -416,7 +429,8 @@ export function Privacy({ org }: { org: Org }) {
                       {f.label}
                     </strong>
                     <small>
-                      {kinds[f.kind]} · {visibility[f.audience]} · {f.days} días
+                      {kinds[f.kind]} · {visibility[f.audience]} · {f.days}{" "}
+                      {tr("días")}
                     </small>
                     <button
                       className="link"
@@ -430,7 +444,7 @@ export function Privacy({ org }: { org: Org }) {
                           run("retire", { id: f.id });
                       }}
                     >
-                      Cerrar campo
+                      {tr("Cerrar campo")}
                     </button>
                   </div>
                 ))}

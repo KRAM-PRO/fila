@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.21 Beta
+# Servicios de producción · Filà 0.15.22 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -25,6 +25,8 @@ En una instalación dedicada, usa el dominio de la cábila en [la configuración
 
 ## Idiomas y textos
 
+En la pantalla de acceso, la tienda de invitados, el pago de pedidos por QR y la pantalla de recogida puedes elegir castellano, valenciano o inglés sin iniciar sesión. El navegador recuerda la selección para estas páginas cuando permite el almacenamiento local. En un equipo compartido, el selector permanece accesible para la siguiente persona. Al cambiar de idioma se conserva el pedido abierto.
+
 En **Mi cuenta → Idioma**, cada persona puede elegir el idioma de la cábila o guardar una preferencia para esa entidad. La instalación incluye castellano, valenciano e inglés. La preferencia se conserva al cambiar de temporada.
 
 1. Abre **Configuración → Idiomas y textos** como administrador de la cábila. Si has cambiado los colores o las fechas, guarda o deshaz esos cambios primero. En el panel central, utiliza el icono de idiomas junto a la configuración de cada entidad.
@@ -33,7 +35,9 @@ En **Mi cuenta → Idioma**, cada persona puede elegir el idioma de la cábila o
 4. Si necesitas traducir fuera de Filà, pulsa **Exportar JSON**. Conserva las claves en castellano y edita los valores. Al importar, las claves omitidas mantienen su traducción. Un valor vacío o idéntico al de referencia recupera el original. La importación se puede revisar antes de guardar.
 5. Marca **Usar por defecto en esta cábila** si procede y pulsa **Guardar idioma**. Hay espacio para 12 idiomas adicionales por cábila. Para retirar uno, selecciona antes otro predeterminado. Las personas que usaban el idioma retirado volverán al de la cábila.
 
-El catálogo cubre la navegación, el panel, las familias, el carnet, las recargas, las cuotas y las operaciones habituales de barra. Algunos textos de administración, mensajes del servidor y documentos permanecen en castellano. El idioma de referencia se mantiene en los controles de seguridad de la cuenta. Las traducciones se aplican a etiquetas de la interfaz y conservan los datos registrados y los valores que se envían al servidor.
+El catálogo incluye textos de familias, cuotas, carnet, recargas, barra y cocina, banco, tesorería, almacén, eventos, turnos, privacidad, comunicaciones y terminales. En las instrucciones de Ruralvía se conservan los nombres de las opciones que aparecen en la banca electrónica. Algunos mensajes del servidor, informes, herramientas de administración y textos dinámicos permanecen en castellano. Los nombres, las comunicaciones redactadas por la cábila y los datos de las operaciones conservan su contenido original.
+
+Los avisos de seguridad y las confirmaciones de pago protegidos utilizan el texto de Filà en el idioma de referencia. Se omiten en la exportación del catálogo editable. Si importas una traducción de una versión anterior, el editor descarta estos campos. La configuración de un idioma propio se aplica dentro de la cábila, una vez iniciada la sesión.
 
 ### Navegación y lectura del carnet
 

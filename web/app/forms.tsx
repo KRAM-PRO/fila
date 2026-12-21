@@ -90,7 +90,7 @@ export function Payment({
   setPerson: (n: number) => void;
   season: Season;
 }) {
-  const tr = useText();
+  const tr = useText(true);
 
   const f = fees.find((x) => x.household === member.household)!;
   const people = members.filter((x) => x.household === member.household);
@@ -241,7 +241,12 @@ export function Payment({
           {deferred
             ? tr("El recibo quedará pendiente de confirmación.")
             : grant
-              ? "Se liberarán " + (f.award - q.spent) + " puntos."
+              ? tr("Se liberarán") +
+                " " +
+                (f.award - q.spent) +
+                " " +
+                tr("puntos") +
+                "."
               : tr(
                   "Los puntos seguirán bloqueados hasta confirmar toda la cuota.",
                 )}{" "}

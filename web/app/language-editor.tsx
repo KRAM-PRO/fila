@@ -3,7 +3,14 @@ import { createPortal } from "react-dom";
 import { Download, Languages, Plus, Trash2, Upload } from "lucide-react";
 import { Modal } from "./common";
 import { api, normalize, type LanguageOption } from "./model";
-import { catalog, original, sources, useText, type Base } from "./language";
+import {
+  catalog,
+  editable,
+  original,
+  sources,
+  useText,
+  type Base,
+} from "./language";
 
 type Terms = Record<string, string>;
 type Pack = LanguageOption & { terms?: Terms };
@@ -155,6 +162,7 @@ function Editor({
           /[<>\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(v)
         )
           throw Error("Revisa este texto del archivo · " + k.slice(0, 90));
+        if (!editable(k)) continue;
         if (v.trim() && v !== original(k, pack.base)) next[k] = v;
         else delete next[k];
       }
@@ -377,7 +385,9 @@ function Editor({
               </div>
               <p className="hint">
                 Deja el campo vacío para heredar el texto de referencia. Los
-                títulos globales de la plataforma tienen prioridad en el menú.
+                avisos de seguridad y las confirmaciones de pago utilizan los
+                textos de Filà. Los títulos globales de la plataforma tienen
+                prioridad en el menú.
               </p>
               <div className="language-list">
                 {!matches.length && <p>No se han encontrado textos.</p>}

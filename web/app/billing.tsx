@@ -1,4 +1,4 @@
-import { useText } from "./language";
+import { useText, translateLabels } from "./language";
 import { useState, FormEvent } from "react";
 import {
   Landmark,
@@ -47,7 +47,7 @@ type Props = {
   archived: boolean;
   pay: (m?: Member) => void;
 };
-const statuses: Record<string, string> = {
+const baseStatuses: Record<string, string> = {
   pending: "Pendiente",
   prepared: "En remesa",
   sent: "Enviado",
@@ -103,33 +103,39 @@ export function Schedule({ q }: { q: Quote }) {
       </strong>
       {q.calculation && (
         <details>
-          <summary>Cómo se calculó la cuota</summary>
+          <summary>{tr("Cómo se calculó la cuota")}</summary>
           <Breakdown value={q.calculation} />
         </details>
       )}
-      {q.pending > 0 && <p>{money(q.pending)} pendientes de confirmación</p>}
+      {q.pending > 0 && (
+        <p>
+          {money(q.pending)} {tr("pendientes de confirmación")}
+        </p>
+      )}
       {q.late > 0 && (
-        <p>Recargo incluido al pagar fuera de plazo · {money(q.late)}</p>
+        <p>
+          {tr("Recargo incluido al pagar fuera de plazo ·")} {money(q.late)}
+        </p>
       )}
       {q.recovery && (
         <p>
           {q.recovery === "reverse"
-            ? "Reversión de puntos · −" + number(q.spent) + " pt"
+            ? tr("Reversión de puntos") + " · −" + number(q.spent) + " pt"
             : q.recovery === "debt"
-              ? "Deuda pendiente · consumo bloqueado"
-              : "Puntos retenidos por devolución"}
+              ? tr("Deuda pendiente · consumo bloqueado")
+              : tr("Puntos retenidos por devolución")}
         </p>
       )}
       {q.blocked && q.left > 0 && (
-        <p>Cobro fuera de plazo. Consulta con administración.</p>
+        <p>{tr("Cobro fuera de plazo. Consulta con administración.")}</p>
       )}
       {q.schedule.length > 0 && (
         <details>
           <summary>
             {q.schedule.length === 1
-              ? "Pago único"
-              : q.schedule.length + " plazos"}
-            {q.next > 0 ? " · siguiente " + money(q.next) : ""}
+              ? tr("Pago único")
+              : q.schedule.length + " " + tr("plazos")}
+            {q.next > 0 ? " · " + tr("siguiente") + " " + money(q.next) : ""}
           </summary>
           {q.schedule.map(([s, c], i) => (
             <div className="line" key={i}>
@@ -206,17 +212,17 @@ function Settings({ v, production }: { v: Rules; production?: boolean }) {
 
   return (
     <>
-      <p className="hint">Las reglas se aplican a recibos nuevos.</p>
+      <p className="hint">{tr("Las reglas se aplican a recibos nuevos.")}</p>
       <div className="fields">
         {[
           ["cash", "Efectivo"],
           ["tpv", "TPV"],
         ].map(([k, label]) => (
           <label key={k}>
-            {label}
+            {tr(label)}
             <select name={k} defaultValue={k === "cash" ? v.cash : v.tpv}>
-              <option value="instant">Inmediato</option>
-              <option value="manual">Manual</option>
+              <option value="instant">{tr("Inmediato")}</option>
+              <option value="manual">{tr("Manual")}</option>
             </select>
           </label>
         ))}
@@ -225,27 +231,29 @@ function Settings({ v, production }: { v: Rules; production?: boolean }) {
         <input type="hidden" name="gateway" value="local" />
       ) : (
         <label>
-          Simulador TPV
+          {tr("Simulador TPV")}
           <select name="gateway" defaultValue={v.gateway}>
-            <option value="local">Local</option>
-            <option value="stripe">Stripe · simulado</option>
-            <option value="redsys">Redsys · simulado</option>
-            <option value="bizum">Bizum · simulado</option>
+            <option value="local">{tr("Local")}</option>
+            <option value="stripe">{tr("Stripe · simulado")}</option>
+            <option value="redsys">{tr("Redsys · simulado")}</option>
+            <option value="bizum">{tr("Bizum · simulado")}</option>
           </select>
         </label>
       )}
       <label>
         {tr("Domiciliación")}
         <select name="debit" defaultValue={v.debit}>
-          <option value="bank">Con confirmación bancaria</option>
-          <option value="sent">Al marcar el envío</option>
-          <option value="delay">Tras la confirmación y la espera</option>
+          <option value="bank">{tr("Con confirmación bancaria")}</option>
+          <option value="sent">{tr("Al marcar el envío")}</option>
+          <option value="delay">
+            {tr("Tras la confirmación y la espera")}
+          </option>
         </select>
       </label>
       <div className="fields">
         <Field
           type="number"
-          label="Días de espera"
+          label={tr("Días de espera")}
           name="delay"
           min={1}
           max={90}
@@ -253,28 +261,33 @@ function Settings({ v, production }: { v: Rules; production?: boolean }) {
         />
         <Field
           type="money"
-          label="Gastos de devolución (€)"
+          label={tr("Gastos de devolución (€)")}
           name="costs"
           value={v.costs / 100}
         />
       </div>
       <label>
-        Si devuelven un recibo
+        {tr("Si devuelven un recibo")}
         <select name="returns" defaultValue={v.returns}>
-          <option value="freeze">Retener puntos restantes</option>
-          <option value="reverse">Revertir y mostrar puntos consumidos</option>
-          <option value="debt">Registrar deuda y bloquear consumos</option>
+          <option value="freeze">{tr("Retener puntos restantes")}</option>
+          <option value="reverse">
+            {tr("Revertir y mostrar puntos consumidos")}
+          </option>
+          <option value="debt">
+            {tr("Registrar deuda y bloquear consumos")}
+          </option>
         </select>
       </label>
       <label className="check">
         <input type="checkbox" name="mixed" defaultChecked={v.mixed} />
-        Permitir combinar métodos en la cuota
+        {tr("Permitir combinar métodos en la cuota")}
       </label>
     </>
   );
 }
 export function Billing({ data, submit, busy, archived, pay }: Props) {
   const tr = useText();
+  const statuses = translateLabels(tr, baseStatuses);
 
   const b = data.billing,
     { receipts, accounts, mandates, batches, rates, lines } = b;
@@ -485,7 +498,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
       {tr("Responsable")}
       <select name="household" required defaultValue="">
         <option value="" disabled>
-          Elige una cuota
+          {tr("Elige una cuota")}
         </option>
         {households.map((m) => (
           <option key={m.id} value={m.id}>
@@ -496,7 +509,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
     </label>
   );
   const reason = (
-    <Field name="reason" label="Motivo para el registro de actividad" />
+    <Field name="reason" label={tr("Motivo para el registro de actividad")} />
   );
   const action = (key: string, label = labels[key]) => (
     <button
@@ -505,7 +518,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
       disabled={busy}
       onClick={() => dialog(key)}
     >
-      {label}
+      {tr(label)}
     </button>
   );
   const tabsHeader = (
@@ -523,7 +536,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
             }}
           >
             <Icon size={16} />
-            {t}
+            {tr(t)}
           </button>
         );
       })}
@@ -536,7 +549,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
       onClick={() => dialog(mode)}
     >
       <Plus size={16} />
-      {label}
+      {tr(label)}
     </button>
   );
   const byRef = new Map(receipts.map((r) => [r.reference, r]));
@@ -563,7 +576,9 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
     const review = batchReview(b, l);
     if (review === null)
       return (
-        <small>Revisar con el banco · remesa sin coincidencia única</small>
+        <small>
+          {tr("Revisar con el banco · remesa sin coincidencia única")}
+        </small>
       );
     return (
       <button
@@ -579,11 +594,11 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
           ? "Revisar remesa · " +
             review.items.length +
             (review.items.length === 1 ? " recibo" : " recibos")
-          : "Conciliar"}
+          : tr("Conciliar")}
       </button>
     );
   };
-  const empty = (text: string) => <p className="empty">{text}</p>;
+  const empty = (text: string) => <p className="empty">{tr(text)}</p>;
   return (
     <div className="stack billing">
       <div className="bill-stats">
@@ -603,7 +618,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               <Icon size={22} />
             </span>
             <div>
-              <small>{String(label)}</small>
+              <small>{tr(String(label))}</small>
               <b>{String(v)}</b>
             </div>
           </div>
@@ -627,17 +642,17 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
             <div className="line bill-head">
               <div className="club-actions">
                 <SearchBox
-                  placeholder="Responsable, método o referencia"
+                  placeholder={tr("Responsable, método o referencia")}
                   value={search}
                   set={filter}
                 />
                 <select
-                  aria-label="Estado del recibo"
+                  aria-label={tr("Estado del recibo")}
                   value={state}
                   onChange={(e) => setState(e.target.value)}
                 >
                   <option value="">{tr("Todos los estados")}</option>
-                  <option value="open">Por confirmar</option>
+                  <option value="open">{tr("Por confirmar")}</option>
                   {Object.entries(statuses).map(([v, k]) => (
                     <option value={v} key={v}>
                       {k}
@@ -652,16 +667,16 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                       <WalletCards size={17} />{" "}
                       {b.terminal
                         ? b.production
-                          ? "TPV · Producción"
+                          ? tr("TPV · Producción")
                           : b.terminal.adapter === "stripe-test"
-                            ? "Stripe · Pruebas"
-                            : "Redsys · Pruebas"
-                        : "TPV de cuotas"}
+                            ? tr("Stripe · Pruebas")
+                            : tr("Redsys · Pruebas")
+                        : tr("TPV de cuotas")}
                     </button>
                   )}
                   <button className="link" onClick={() => dialog("rules")}>
                     <Settings2 size={17} />
-                    Reglas
+                    {tr("Reglas")}
                   </button>
                   {data.rights.cash &&
                     b.quotes.some((q) => !q.blocked && q.left > 0) && (
@@ -710,7 +725,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
             {!filtered.length && empty("No hay recibos para esta selección.")}
             {filtered.length > limit && (
               <button className="more" onClick={() => more(limit + 50)}>
-                Ver más recibos
+                {tr("Ver más recibos")}
               </button>
             )}
           </>
@@ -718,7 +733,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
         {tab === 1 && (
           <div className="padding stack">
             <div className="line bill-wrap">
-              <h2>Tipos de cuota</h2>
+              <h2>{tr("Tipos de cuota")}</h2>
               {!archived && (
                 <div className="club-actions">
                   {action("extend", "Prórroga")}
@@ -727,9 +742,9 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               )}
             </div>
             <p className="hint">
-              Asigna un tipo antes del primer cobro. Se calcula según los
-              integrantes activos en ese momento. Las cuotas sin tipo usan el
-              importe de alta y el periodo de cobro de la cábila.
+              {tr(
+                "Asigna un tipo antes del primer cobro. Se calcula según los integrantes activos en ese momento. Las cuotas sin tipo usan el importe de alta y el periodo de cobro de la cábila.",
+              )}
             </p>
             {rates.map(({ code, rate: r }) => (
               <div key={code} className="bill-record">
@@ -739,18 +754,18 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     {r.bands?.some((b) => b.bonus > 0) && " + puntos por edad"}
                   </strong>
                   <small>
-                    {r.min} a {r.max} integrantes ·{" "}
+                    {r.min} {tr("a")} {r.max} {tr("integrantes ·")}{" "}
                     {r.plan === 0
-                      ? "Aportaciones libres"
+                      ? tr("Aportaciones libres")
                       : r.plan === 1
-                        ? "Pago único"
+                        ? tr("Pago único")
                         : r.plan + " plazos"}{" "}
                     · {date(r.opens)} — {date(r.closes)}
                   </small>
                   <small>
-                    {money(r.base)} de base + {money(r.adult)} por adulto +{" "}
-                    {money(r.minor)} por menor − {money(r.discount)} de
-                    descuento fijo
+                    {money(r.base)} {tr("de base +")} {money(r.adult)}{" "}
+                    {tr("por adulto +")} {money(r.minor)} {tr("por menor −")}{" "}
+                    {money(r.discount)} {tr("de descuento fijo")}
                     {r.discount_bp
                       ? " · " + number(r.discount_bp / 100) + " % adicional"
                       : ""}
@@ -758,7 +773,8 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   <OfferedPlans rate={r} />
                   {r.bands?.map((b) => (
                     <small key={b.from}>
-                      {b.from}–{b.to} años · {money(b.cents)} por persona
+                      {b.from}–{b.to} {tr("años ·")} {money(b.cents)}{" "}
+                      {tr("por persona")}
                       {b.bonus > 0 && " · +" + number(b.bonus) + " pt"}
                     </small>
                   ))}
@@ -768,12 +784,12 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     className="link"
                     onClick={() => dialog("assign", code)}
                   >
-                    Asignar <ArrowRight size={16} />
+                    {tr("Asignar")} <ArrowRight size={16} />
                   </button>
                 )}
               </div>
             ))}
-            <h2>Vencimientos</h2>
+            <h2>{tr("Vencimientos")}</h2>
             {b.quotes
               .filter((q) => q.left > 0)
               .sort((a, b) => a.due_date.localeCompare(b.due_date))
@@ -784,15 +800,15 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     <small>
                       {q.title || "General"} · {date(q.due_date)}{" "}
                       {q.blocked
-                        ? "· Fuera de plazo"
+                        ? tr("· Fuera de plazo")
                         : q.late
-                          ? "· Con recargo"
+                          ? tr("· Con recargo")
                           : ""}
                     </small>
                   </div>
                   {q.calculation && (
                     <details className="bill-schedule">
-                      <summary>Desglose inicial</summary>
+                      <summary>{tr("Desglose inicial")}</summary>
                       <Breakdown value={q.calculation} />
                     </details>
                   )}
@@ -812,7 +828,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
         {tab === 2 && (
           <div className="padding stack">
             <div className="line bill-wrap">
-              <h2>Cuentas de cobro</h2>
+              <h2>{tr("Cuentas de cobro")}</h2>
               {!archived && controls("account", "Añadir cuenta")}
             </div>
             {accounts.map(([id, label, ending, booking]) => (
@@ -836,7 +852,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     disabled={busy}
                     onClick={() => dialog("booking", id)}
                   >
-                    Cambiar apunte
+                    {tr("Cambiar apunte")}
                   </button>
                 )}
               </div>
@@ -844,26 +860,30 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
             {hasRural && b.production && (
               <details className="bill-schedule">
                 <summary>
-                  Grupo Caja Rural · Cómo presentar la remesa en Ruralvía
+                  {tr(
+                    "Grupo Caja Rural · Cómo presentar la remesa en Ruralvía",
+                  )}
                 </summary>
                 <ol>
                   <li>
-                    Selecciona la cuenta de cobro y descarga el XML SEPA Core.
-                    Confirma con tu caja que admite pain.008.001.08.
+                    {tr(
+                      "Selecciona la cuenta de cobro y descarga el XML SEPA Core. Confirma con tu caja que admite pain.008.001.08.",
+                    )}
                   </li>
                   <li>
-                    En Ruralvía Empresas abre Cobros y pagos → Cobros → Remesas
-                    de recibos (N19). Adjunta el XML y utiliza el identificador
-                    de la remesa como descripción.
+                    {tr(
+                      "En Ruralvía Empresas abre Cobros y pagos → Cobros → Remesas de recibos (N19). Adjunta el XML y utiliza el identificador de la remesa como descripción.",
+                    )}
                   </li>
                   <li>
-                    Revisa cuenta, fecha, número de recibos e importe antes de
-                    firmar. Conserva el justificante y elige Registrar
-                    presentación en Filà.
+                    {tr(
+                      "Revisa cuenta, fecha, número de recibos e importe antes de firmar. Conserva el justificante y elige Registrar presentación en Filà.",
+                    )}
                   </li>
                   <li>
-                    En Banco y XML importa el extracto Norma 43 de la misma
-                    cuenta y revisa los abonos y devoluciones.
+                    {tr(
+                      "En Banco y XML importa el extracto Norma 43 de la misma cuenta y revisa los abonos y devoluciones.",
+                    )}
                   </li>
                 </ol>
                 <a
@@ -872,18 +892,19 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Manual de Ruralvía Empresas · PDF
+                  {tr("Manual de Ruralvía Empresas · PDF")}
                 </a>
               </details>
             )}
             {!accounts.length && (
               <p className="hint">
-                Registra una cuenta española para generar remesas y conciliar
-                extractos.
+                {tr(
+                  "Registra una cuenta española para generar remesas y conciliar extractos.",
+                )}
               </p>
             )}
             <div className="line bill-wrap">
-              <h2>Mandatos</h2>
+              <h2>{tr("Mandatos")}</h2>
               {!archived &&
                 controls("mandate", "Registrar mandato", !data.rights.debit)}
             </div>
@@ -896,21 +917,21 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   </small>
                 </div>
                 {revoked ? (
-                  <small>Revocado</small>
+                  <small>{tr("Revocado")}</small>
                 ) : (
                   !archived && (
                     <button
                       className="link"
                       onClick={() => dialog("revoke", id)}
                     >
-                      Revocar
+                      {tr("Revocar")}
                     </button>
                   )
                 )}
               </div>
             ))}
             <div className="line bill-wrap">
-              <h2>Remesas SEPA</h2>
+              <h2>{tr("Remesas SEPA")}</h2>
               {!archived &&
                 controls(
                   "batch",
@@ -919,28 +940,33 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                 )}
             </div>
             <p className="hint">
-              {actionable.length} recibos pendientes con mandato activo.{" "}
+              {actionable.length} {tr("recibos pendientes con mandato activo.")}{" "}
               {b.production
-                ? "Presenta el fichero en tu banca electrónica y registra aquí el justificante."
-                : "Los archivos de prueba contienen datos de cuentas. No los presentes al banco."}
+                ? tr(
+                    "Presenta el fichero en tu banca electrónica y registra aquí el justificante.",
+                  )
+                : tr(
+                    "Los archivos de prueba contienen datos de cuentas. No los presentes al banco.",
+                  )}
             </p>
             {batches.map(([id, account, d, amount, qty, sent]) => (
               <div className="bill-record" key={id}>
                 <div>
                   <strong>
-                    {money(amount)} · {qty} {qty === 1 ? "recibo" : "recibos"}
+                    {money(amount)} · {qty}{" "}
+                    {qty === 1 ? tr("recibo") : tr("recibos")}
                   </strong>
                   <small>
                     {id} · {date(d)} ·{" "}
                     {accounts.find((a) => a[0] === account)?.[1]} ·{" "}
                     {rural(account) && "Ruralvía · N19 · "}
                     {sent < 0
-                      ? "Anulada"
+                      ? tr("Anulada")
                       : sent
                         ? b.submissions?.[id]
                           ? "Presentada · " + b.submissions[id].reference
-                          : "Envío simulado"
-                        : "Preparada"}
+                          : tr("Envío simulado")
+                        : tr("Preparada")}
                   </small>
                 </div>
                 <div className="club-actions">
@@ -968,8 +994,8 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                         onClick={() => dialog("send", id)}
                       >
                         {b.production
-                          ? "Registrar presentación"
-                          : "Simular envío"}
+                          ? tr("Registrar presentación")
+                          : tr("Simular envío")}
                       </button>
                     </>
                   )}
@@ -981,7 +1007,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
         {tab === 3 && (
           <div className="padding stack">
             <div className="line bill-wrap">
-              <h2>Movimientos bancarios</h2>
+              <h2>{tr("Movimientos bancarios")}</h2>
               {!archived && (
                 <div className="club-actions">
                   <BankXml
@@ -997,28 +1023,30 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     onClick={() => dialog("statement")}
                   >
                     <FileUp size={17} />
-                    Importar Norma 43
+                    {tr("Importar Norma 43")}
                   </button>
                 </div>
               )}
             </div>
             <p className="hint">
               {!accounts.length
-                ? "Primero añade una cuenta en Domiciliaciones. "
+                ? tr("Primero añade una cuenta en Domiciliaciones. ")
                 : ""}
-              Los cargos y abonos se comprueban por separado. Los movimientos ya
-              importados se omiten.
+              {tr(
+                "Los cargos y abonos se comprueban por separado. Los movimientos ya importados se omiten.",
+              )}
             </p>
             {b.incidents.length > 0 && (
               <details className="bill-schedule">
                 <summary>
-                  Rechazos y devoluciones pain.002 · {b.incidents.length}
+                  {tr("Rechazos y devoluciones pain.002 ·")}{" "}
+                  {b.incidents.length}
                 </summary>
                 {b.incidents.map(([ref, kind, reason, instant]) => (
                   <div key={ref} className="bill-record">
                     <div>
                       <strong>
-                        {kind === "return" ? "Devolución" : "Rechazo"} ·{" "}
+                        {kind === "return" ? tr("Devolución") : tr("Rechazo")} ·{" "}
                         {reason}
                       </strong>
                       <small>
@@ -1044,7 +1072,9 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                 </div>
                 {l[5] ? (
                   <details className="bill-schedule">
-                    <summary>Conciliado · {l[5]}</summary>
+                    <summary>
+                      {tr("Conciliado ·")} {l[5]}
+                    </summary>
                     {receiptList(allocations.get(l[0]) ?? [])}
                   </details>
                 ) : (
@@ -1057,7 +1087,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
       </section>
       {form && (
         <Modal
-          title={labels[form]}
+          title={tr(labels[form])}
           close={() => {
             if (!busy) dialog("");
           }}
@@ -1095,13 +1125,15 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               </div>
               {order && (
                 <p>
-                  {channelName[order.channel]} · {order.code} ·{" "}
+                  {tr(channelName[order.channel])} · {order.code} ·{" "}
                   {paymentStatus(order)}
                 </p>
               )}
               {selected.reason && <p>{selected.reason}</p>}
               {selected.release_at > 0 && (
-                <p>Fin de la espera · {when(selected.release_at)}</p>
+                <p>
+                  {tr("Fin de la espera ·")} {when(selected.release_at)}
+                </p>
               )}
               <Schedule
                 q={b.quotes.find((q) => q.household === selected.household)!}
@@ -1139,11 +1171,11 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   {b.terminal && (
                     <p className="note">
                       {b.production
-                        ? "TPV de producción."
-                        : "El TPV de pruebas está activo."}{" "}
-                      El ajuste inmediato confirma el recibo al recibir una
-                      autorización válida. El ajuste manual requiere además la
-                      aprobación de tesorería.
+                        ? tr("TPV de producción.")
+                        : tr("El TPV de pruebas está activo.")}{" "}
+                      {tr(
+                        "El ajuste inmediato confirma el recibo al recibir una autorización válida. El ajuste manual requiere además la aprobación de tesorería.",
+                      )}
                     </p>
                   )}
                   <Settings v={b.rules} production={b.production} />
@@ -1151,14 +1183,14 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               )}
               {form === "return" && order && (
                 <p className="note">
-                  Comprueba este pedido en el terminal antes de continuar. Esta
-                  acción modifica el saldo local de Filà. No ordena una
-                  anulación ni una devolución al proveedor.
+                  {tr(
+                    "Comprueba este pedido en el terminal antes de continuar. Esta acción modifica el saldo local de Filà. No ordena una anulación ni una devolución al proveedor.",
+                  )}
                 </p>
               )}
               {form === "rate" && (
                 <>
-                  <Field name="title" label="Nombre de la cuota" />
+                  <Field name="title" label={tr("Nombre de la cuota")} />
                   <div className="fields">
                     {(
                       [
@@ -1172,13 +1204,13 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                         type="money"
                         key={name}
                         name={name}
-                        label={label}
+                        label={tr(label)}
                         value={v}
                       />
                     ))}
                     <Field
                       name="min"
-                      label="Mínimo de personas"
+                      label={tr("Mínimo de personas")}
                       type="number"
                       min={1}
                       max={12}
@@ -1186,7 +1218,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     />
                     <Field
                       name="max"
-                      label="Máximo de personas"
+                      label={tr("Máximo de personas")}
                       type="number"
                       min={1}
                       max={12}
@@ -1200,7 +1232,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     />
                   </div>
                   <label>
-                    Descuento adicional (%)
+                    {tr("Descuento adicional (%)")}
                     <input
                       type="number"
                       step="0.01"
@@ -1212,12 +1244,13 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     />
                   </label>
                   <small>
-                    El porcentaje se aplica después del descuento fijo sobre el
-                    total familiar.
+                    {tr(
+                      "El porcentaje se aplica después del descuento fijo sobre el total familiar.",
+                    )}
                   </small>
                   <AgeEditor />
                   <label>
-                    Saldo de puntos
+                    {tr("Saldo de puntos")}
                     <select name="balance_mode">
                       <option value="shared">{tr("Común")}</option>
                       <option value="individual">{tr("Individual")}</option>
@@ -1228,43 +1261,48 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   <div className="fields">
                     <Field
                       name="opens"
-                      label="Desde"
+                      label={tr("Desde")}
                       type="date"
                       value={data.season.starts}
                     />
                     <Field
                       name="closes"
-                      label="Hasta"
+                      label={tr("Hasta")}
                       type="date"
                       value={data.season.ends}
                     />
                     <Field
                       name="grace"
-                      label="Días de gracia"
+                      label={tr("Días de gracia")}
                       type="number"
                       value={0}
                     />
                     <Field
                       name="penalty"
-                      label="Recargo (€ o %)"
+                      label={tr("Recargo (€ o %)")}
                       type="money"
                       value={0}
                     />
                   </div>
                   <label className="check">
                     <input type="checkbox" name="percent" />
-                    Aplicar el recargo como porcentaje
+                    {tr("Aplicar el recargo como porcentaje")}
                   </label>
                   <p className="hint">
-                    Sin recargo, el cobro se bloquea después del periodo de
-                    gracia. Si hay recargo se aplica una sola vez.
+                    {tr(
+                      "Sin recargo, el cobro se bloquea después del periodo de gracia. Si hay recargo se aplica una sola vez.",
+                    )}
                   </p>
                 </>
               )}
               {form === "extend" && (
                 <>
                   {householdSelect}
-                  <Field name="until" label="Nueva fecha límite" type="date" />
+                  <Field
+                    name="until"
+                    label={tr("Nueva fecha límite")}
+                    type="date"
+                  />
                   {reason}
                 </>
               )}
@@ -1282,14 +1320,15 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                         name="force"
                         required={selected.status === "waiting"}
                       />
-                      Autorizar el cobro sin esperar los {selected.delay_days}{" "}
-                      días
+                      {tr("Autorizar el cobro sin esperar los")}{" "}
+                      {selected.delay_days} {tr("días")}
                     </label>
                   )}
                   {form === "return" && (
                     <p className="hint">
-                      Si la cuota se completó se retirará el saldo de cuota
-                      disponible. Las consumiciones anteriores se conservan.
+                      {tr(
+                        "Si la cuota se completó se retirará el saldo de cuota disponible. Las consumiciones anteriores se conservan.",
+                      )}
                     </p>
                   )}
                 </>
@@ -1297,7 +1336,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               {(form === "booking" || form === "account") && (
                 <>
                   <label>
-                    Apuntes para nuevas remesas
+                    {tr("Apuntes para nuevas remesas")}
                     <select
                       name="booking"
                       defaultValue={
@@ -1312,17 +1351,18 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     </select>
                   </label>
                   <p className="hint">
-                    La preferencia se incluye en el XML de las próximas remesas.
-                    El banco decide cómo refleja el cobro según el contrato.
+                    {tr(
+                      "La preferencia se incluye en el XML de las próximas remesas. El banco decide cómo refleja el cobro según el contrato.",
+                    )}
                   </p>
                 </>
               )}
               {form === "account" && (
                 <>
-                  <Field name="label" label="Alias de la cuenta" />
+                  <Field name="label" label={tr("Alias de la cuenta")} />
                   <Field
                     name="identifier"
-                    label="Identificador de acreedor SEPA"
+                    label={tr("Identificador de acreedor SEPA")}
                   />
                 </>
               )}
@@ -1331,36 +1371,45 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   {householdSelect}
                   <Field
                     name="reference"
-                    label="Referencia de mandato recurrente"
+                    label={tr("Referencia de mandato recurrente")}
                   />
-                  <Field name="signed" label="Fecha de firma" type="date" />
+                  <Field
+                    name="signed"
+                    label={tr("Fecha de firma")}
+                    type="date"
+                  />
                   <Field
                     name="evidence"
-                    label="Referencia al documento firmado"
+                    label={tr("Referencia al documento firmado")}
                   />
                   <p className="hint">
-                    Conserva el original firmado. Este registro sustituye al
-                    mandato activo.
+                    {tr(
+                      "Conserva el original firmado. Este registro sustituye al mandato activo.",
+                    )}
                   </p>
                 </>
               )}
               {["account", "mandate"].includes(form) && (
                 <>
-                  <Field name="holder" label="Titular" />
+                  <Field name="holder" label={tr("Titular")} />
                   <BankField creditor={form === "account"} />
                   <p className="hint">
                     {b.production
                       ? form === "account"
-                        ? "Comprueba que el identificador de acreedor corresponde a esta cuenta."
-                        : "Comprueba la firma y conserva el mandato original."
-                      : "Introduce únicamente datos de prueba."}
+                        ? tr(
+                            "Comprueba que el identificador de acreedor corresponde a esta cuenta.",
+                          )
+                        : tr(
+                            "Comprueba la firma y conserva el mandato original.",
+                          )
+                      : tr("Introduce únicamente datos de prueba.")}
                   </p>
                 </>
               )}
               {form === "batch" && (
                 <>
                   <label>
-                    Cuenta
+                    {tr("Cuenta")}
                     <select name="account" required>
                       {accounts.map(([id, label, end]) => (
                         <option value={id} key={id}>
@@ -1370,7 +1419,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                       ))}
                     </select>
                   </label>
-                  <Field name="date" label="Fecha de cobro" type="date" />
+                  <Field name="date" label={tr("Fecha de cobro")} type="date" />
                   <div className="club-scroll">
                     {actionable.map((v) => (
                       <label key={v.reference} className="line check">
@@ -1385,9 +1434,11 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   </div>
                   <p className="hint">
                     {b.production
-                      ? "Se descargará el XML SEPA Core para presentar en el banco."
-                      : "Se descargará un XML SEPA Core de prueba."}{" "}
-                    Filà no lo enviará automáticamente.
+                      ? tr(
+                          "Se descargará el XML SEPA Core para presentar en el banco.",
+                        )
+                      : tr("Se descargará un XML SEPA Core de prueba.")}{" "}
+                    {tr("Filà no lo enviará automáticamente.")}
                   </p>
                 </>
               )}
@@ -1398,23 +1449,27 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                       <div className="note">
                         <strong>{rural(presenting[1])} · Ruralvía</strong>
                         <p>
-                          {date(presenting[2])} · {presenting[4]} recibos ·{" "}
-                          {money(presenting[3])}
+                          {date(presenting[2])} · {presenting[4]}{" "}
+                          {tr("recibos ·")} {money(presenting[3])}
                         </p>
                         <p>
-                          Consulta las remesas enviadas en N19. Si queda alguna
-                          firma pendiente, completa la firma antes de registrar
-                          el justificante.
+                          {tr(
+                            "Consulta las remesas enviadas en N19. Si queda alguna firma pendiente, completa la firma antes de registrar el justificante.",
+                          )}
                         </p>
                       </div>
                     )}
                     <p>
-                      Registra la referencia que te ha entregado el banco por la
-                      presentación de {target}. Los recibos configurados para
-                      confirmarse al envío se aplicarán ahora.
+                      {tr(
+                        "Registra la referencia que te ha entregado el banco por la presentación de",
+                      )}{" "}
+                      {target}
+                      {tr(
+                        ". Los recibos configurados para confirmarse al envío se aplicarán ahora.",
+                      )}
                     </p>
                     <label>
-                      Referencia del justificante bancario
+                      {tr("Referencia del justificante bancario")}
                       <input
                         required
                         minLength={4}
@@ -1424,30 +1479,35 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     </label>
                     <label className="check">
                       <input type="checkbox" required />
-                      He presentado esta remesa y he revisado sus importes.
+                      {tr(
+                        "He presentado esta remesa y he revisado sus importes.",
+                      )}
                     </label>
                   </>
                 ) : (
                   <p>
-                    Se marcará la remesa como enviada y se aplicará la regla de
-                    cada recibo. La simulación no transmite datos a ninguna
-                    entidad.
+                    {tr(
+                      "Se marcará la remesa como enviada y se aplicará la regla de cada recibo. La simulación no transmite datos a ninguna entidad.",
+                    )}
                   </p>
                 ))}
               {form === "cancel" && (
                 <p>
-                  Los recibos volverán a estar pendientes para una nueva remesa.
+                  {tr(
+                    "Los recibos volverán a estar pendientes para una nueva remesa.",
+                  )}
                 </p>
               )}
               {form === "revoke" && (
                 <p>
-                  El mandato {target} no se podrá incluir en nuevas remesas.
+                  {tr("El mandato")} {target}{" "}
+                  {tr("no se podrá incluir en nuevas remesas.")}
                 </p>
               )}
               {form === "statement" && (
                 <>
                   <label>
-                    Cuenta del extracto
+                    {tr("Cuenta del extracto")}
                     <select
                       name="account"
                       required
@@ -1455,7 +1515,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     >
                       {accounts.length > 1 && (
                         <option value="" disabled>
-                          Elige una cuenta o la opción multicuenta
+                          {tr("Elige una cuenta o la opción multicuenta")}
                         </option>
                       )}
                       {accounts.map(([id, label, ending]) => (
@@ -1466,33 +1526,37 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                       ))}
                       {accounts.length > 1 && (
                         <option value="all">
-                          Multicuenta · Todas las registradas
+                          {tr("Multicuenta · Todas las registradas")}
                         </option>
                       )}
                     </select>
                   </label>
                   {hasRural && b.production && (
                     <p className="hint">
-                      En Ruralvía solicita el extracto normalizado de la cuenta
-                      en Norma 43. Conserva el fichero original, sin convertirlo
-                      a Excel o PDF.
+                      {tr(
+                        "En Ruralvía solicita el extracto normalizado de la cuenta en Norma 43. Conserva el fichero original, sin convertirlo a Excel o PDF.",
+                      )}
                     </p>
                   )}
                   <label>
-                    Cuaderno 43 · euros
+                    {tr("Cuaderno 43 · euros")}
                     <input name="statement" type="file" required />
                   </label>
                   <label className="check">
                     <input name="auto" type="checkbox" />
-                    Conciliar automáticamente referencias únicas e importes
-                    exactos
+                    {tr(
+                      "Conciliar automáticamente referencias únicas e importes exactos",
+                    )}
                   </label>
                   <p className="hint">
-                    Esta opción puede confirmar recibos y registrar
-                    devoluciones.{" "}
+                    {tr(
+                      "Esta opción puede confirmar recibos y registrar devoluciones.",
+                    )}{" "}
                     {b.production
-                      ? "Revisa la cuenta y el periodo antes de importar."
-                      : "Utiliza solo extractos ficticios de cuentas registradas."}
+                      ? tr("Revisa la cuenta y el periodo antes de importar.")
+                      : tr(
+                          "Utiliza solo extractos ficticios de cuentas registradas.",
+                        )}
                   </p>
                 </>
               )}
@@ -1507,9 +1571,9 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     </p>
                   </div>
                   <p>
-                    Se vinculará el apunte a todos estos recibos. Los pendientes
-                    se confirmarán según sus reglas de espera y liberación de
-                    puntos.
+                    {tr(
+                      "Se vinculará el apunte a todos estos recibos. Los pendientes se confirmarán según sus reglas de espera y liberación de puntos.",
+                    )}
                   </p>
                   {receiptList(receipts.filter((r) => r.batch === target))}
                   {reason}
@@ -1521,9 +1585,9 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     {line[4]} · {money(line[3])}
                   </p>
                   <label>
-                    Recibo del mismo importe
+                    {tr("Recibo del mismo importe")}
                     <select name="ref" required defaultValue="">
-                      <option value="">Selecciona un recibo</option>
+                      <option value="">{tr("Selecciona un recibo")}</option>
                       {receipts
                         .filter(
                           (r) =>
@@ -1554,10 +1618,10 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                 {busy
                   ? tr("Guardando…")
                   : form === "batch"
-                    ? "Generar y descargar XML"
+                    ? tr("Generar y descargar XML")
                     : form === "rules"
-                      ? "Guardar reglas"
-                      : labels[form]}
+                      ? tr("Guardar reglas")
+                      : tr(labels[form])}
               </button>
             </form>
           )}

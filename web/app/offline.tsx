@@ -1,4 +1,4 @@
-import { useText } from "./language";
+import { useText, translateLabels } from "./language";
 import { useEffect, useState, FormEvent } from "react";
 import { ScanLine, Wifi, WifiOff, Download } from "lucide-react";
 import { Items, Scanner } from "./forms";
@@ -15,7 +15,7 @@ import {
 import { api, id, when, money } from "./model";
 import { checkSale, Sale } from "./offline-model";
 import type { Line } from "./pos-model";
-const modes = {
+const baseModes = {
   block: "Bloqueado",
   risk: "Riesgo limitado",
   reserve: "Reserva exclusiva",
@@ -44,6 +44,7 @@ async function fingerprint(pass: string) {
 }
 export function OfflinePanel(props: PanelProps) {
   const tr = useText();
+  const modes = translateLabels(tr, baseModes);
 
   const {
     data: { offline: s, rights: r, inventory: inv, items, pos, season },
@@ -112,7 +113,7 @@ export function OfflinePanel(props: PanelProps) {
       </label>
       <button type="button" className="link" onClick={() => scan(!camera)}>
         <ScanLine size={17} />
-        {camera ? tr("Cerrar cámara") : "Usar cámara"}
+        {camera ? tr("Cerrar cámara") : tr("Usar cámara")}
       </button>
       {camera && (
         <Scanner
@@ -200,7 +201,7 @@ export function OfflinePanel(props: PanelProps) {
         {tabs(
           [
             "Terminal aislado",
-            "Pendientes · " + pending.length,
+            tr("Pendientes") + " · " + pending.length,
             "Reservas",
             "Equipos",
           ],
@@ -212,10 +213,12 @@ export function OfflinePanel(props: PanelProps) {
             <div className="row">
               {available ? <Wifi size={18} /> : <WifiOff size={18} />}
               <strong>
-                {available ? "Servidor disponible" : "Sin conexión"}
+                {available ? tr("Servidor disponible") : tr("Sin conexión")}
               </strong>
             </div>
-            <small>Dispositivo · {device.slice(0, 8)}</small>
+            <small>
+              {tr("Dispositivo ·")} {device.slice(0, 8)}
+            </small>
           </div>
           {tab === 0 && (
             <>
@@ -230,7 +233,7 @@ export function OfflinePanel(props: PanelProps) {
                       basket({});
                     }}
                   >
-                    <option value="">General</option>
+                    <option value="">{tr("General")}</option>
                     {s.events.map(([k, t]) => (
                       <option key={k} value={k}>
                         {t}
@@ -265,16 +268,16 @@ export function OfflinePanel(props: PanelProps) {
               </div>
               {rule.mode === "block" ? (
                 <p className="hint">
-                  No se permiten canjes aislados. Usa el terminal de barra
-                  conectado al servidor.
+                  {tr(
+                    "No se permiten canjes aislados. Usa el terminal de barra conectado al servidor.",
+                  )}
                 </p>
               ) : (
                 <>
                   <p className="hint">
-                    Mantén esta pantalla abierta. Solo para socios adultos con
-                    carnet fijo sin PIN y artículos sin alcohol. Comprueba la
-                    identidad antes de servir. La sincronización puede detectar
-                    conflictos de precio, permisos, saldo o stock.
+                    {tr(
+                      "Mantén esta pantalla abierta. Solo para socios adultos con carnet fijo sin PIN y artículos sin alcohol. Comprueba la identidad antes de servir. La sincronización puede detectar conflictos de precio, permisos, saldo o stock.",
+                    )}
                   </p>
                   {r.bar && !!device && !archived && (
                     <>
@@ -311,7 +314,7 @@ export function OfflinePanel(props: PanelProps) {
                             className="primary"
                             disabled={working || busy}
                           >
-                            Guardar para sincronizar
+                            {tr("Guardar para sincronizar")}
                           </button>
                         </form>
                       )}
@@ -323,8 +326,10 @@ export function OfflinePanel(props: PanelProps) {
           )}
           {tab === 1 && (
             <>
-              <h2>Canjes guardados en el dispositivo</h2>
-              {!pending.length && <p className="empty">Todo sincronizado.</p>}
+              <h2>{tr("Canjes guardados en el dispositivo")}</h2>
+              {!pending.length && (
+                <p className="empty">{tr("Todo sincronizado.")}</p>
+              )}
               {pending.map((a) => (
                 <div key={a.id} className="bill-record stack">
                   <strong>
@@ -346,7 +351,7 @@ export function OfflinePanel(props: PanelProps) {
                       disabled={!available || archived || busy}
                       onClick={() => sync(a)}
                     >
-                      Sincronizar
+                      {tr("Sincronizar")}
                     </button>
                     <button
                       className="link"
@@ -362,7 +367,7 @@ export function OfflinePanel(props: PanelProps) {
                         }
                       }}
                     >
-                      Descartar
+                      {tr("Descartar")}
                     </button>
                   </div>
                 </div>
@@ -371,10 +376,11 @@ export function OfflinePanel(props: PanelProps) {
           )}
           {tab === 2 && (
             <>
-              <h2>Saldo reservado</h2>
+              <h2>{tr("Saldo reservado")}</h2>
               <p className="hint">
-                Cada reserva admite una venta. El sobrante vuelve a su origen al
-                confirmar. Libera las reservas no utilizadas antes del cierre.
+                {tr(
+                  "Cada reserva admite una venta. El sobrante vuelve a su origen al confirmar. Libera las reservas no utilizadas antes del cierre.",
+                )}
               </p>
               {s.holds.map((h) => (
                 <div className="bill-record" key={h.id}>
@@ -412,22 +418,31 @@ export function OfflinePanel(props: PanelProps) {
                 modes,
                 rule.mode,
               )}
-              {input("Máximo de puntos", "cap", rule.cap, "number", false, 1)}
+              {input(
+                tr("Máximo de puntos"),
+                "cap",
+                rule.cap,
+                "number",
+                false,
+                1,
+              )}
               <p className="hint">
-                En modo riesgo se acumulan por operador y evento durante 24
-                horas. En modo reserva el límite se aplica a cada autorización
-                previa.
+                {tr(
+                  "En modo riesgo se acumulan por operador y evento durante 24 horas. En modo reserva el límite se aplica a cada autorización previa.",
+                )}
               </p>
             </>
           )}
           {mode === "release" && (
-            <p>Confirma que no hay una venta pendiente para esta reserva.</p>
+            <p>
+              {tr("Confirma que no hay una venta pendiente para esta reserva.")}
+            </p>
           )}
           {mode === "reserve" && (
             <>
               {scanner}
               {input(
-                "Puntos que se dejarán de poder usar en otros terminales",
+                tr("Puntos que se dejarán de poder usar en otros terminales"),
                 "points",
                 rule.cap,
                 "number",
@@ -489,15 +504,15 @@ function Jobs({ org, data: { pos, rights: r } }: PanelProps) {
   }
   return (
     <>
-      <h2>Agente de equipos</h2>
+      <h2>{tr("Agente de equipos")}</h2>
       <p className="hint">
-        Descarga el trabajo para el agente Rust de la cábila. El agente genera
-        una vista previa hasta que el operador elija un dispositivo local. La
-        descarga no abre el cajón ni envía datos a una impresora.
+        {tr(
+          "Descarga el trabajo para el agente Rust de la cábila. El agente genera una vista previa hasta que el operador elija un dispositivo local. La descarga no abre el cajón ni envía datos a una impresora.",
+        )}
       </p>
       <div className="club-actions">
         <label>
-          Ancho
+          {tr("Ancho")}
           <select value={width} onChange={(e) => size(+e.target.value)}>
             <option value={58}>58 mm</option>
             <option value={80}>80 mm</option>
@@ -509,8 +524,8 @@ function Jobs({ org, data: { pos, rights: r } }: PanelProps) {
             <select value={t.id} onChange={(e) => choose(e.target.value)}>
               {pos.tickets.map((v) => (
                 <option key={v.id} value={v.id}>
-                  N.º {v.number}
-                  {v.voided ? " · Anulado" : ""}
+                  {tr("N.º")} {v.number}
+                  {v.voided ? tr(" · Anulado") : ""}
                 </option>
               ))}
             </select>
@@ -534,20 +549,21 @@ function Jobs({ org, data: { pos, rights: r } }: PanelProps) {
                 className="secondary"
                 onClick={() => exportJob("display")}
               >
-                Visor
+                {tr("Visor")}
               </button>
             )}
           </>
         )}
         {r.cash && (
           <button className="secondary" onClick={() => exportJob("drawer")}>
-            Cajón
+            {tr("Cajón")}
           </button>
         )}
       </div>
       <p className="hint">
-        Los lectores que emulan un teclado escriben en el campo QR. Este
-        programa no procesa pagos de datáfono.
+        {tr(
+          "Los lectores que emulan un teclado escriben en el campo QR. Este programa no procesa pagos de datáfono.",
+        )}
       </p>
     </>
   );

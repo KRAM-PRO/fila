@@ -1,4 +1,4 @@
-import { useText } from "./language";
+import { useText, translateLabels } from "./language";
 import { FormEvent, useState, useEffect } from "react";
 import { Mail, Check, Bell } from "lucide-react";
 import { api, Data, when } from "./model";
@@ -14,7 +14,7 @@ import {
   tabs,
   usePanel,
 } from "./operations";
-const channels: Record<string, string> = {
+const baseChannels: Record<string, string> = {
   inbox: "Buzón interno",
   web: "Aviso del navegador",
   email: "Correo electrónico",
@@ -24,7 +24,7 @@ const channels: Record<string, string> = {
   google_wallet: "Mensaje directo en Google Wallet",
   apple_wallet: "Avisos en Apple Wallet",
 };
-const groups: Record<string, string> = {
+const baseGroups: Record<string, string> = {
   all: "Todas las cuentas",
   admin: "Administración",
   camarero: "Barra",
@@ -37,7 +37,7 @@ const groups: Record<string, string> = {
   expiry: "Puntos que caducan en siete días",
   shift: "Turno en las próximas 24 horas",
 };
-const statuses: Record<string, string> = {
+const baseStatuses: Record<string, string> = {
   current: "Al día en Google",
   retired: "Desactivados",
   published: "Disponibles para descargar",
@@ -134,6 +134,8 @@ export function InboxWatcher({
   open: () => void;
   update: (s: Letter[]) => void;
 }) {
+  const tr = useText();
+
   const initial = data.messages?.inbox;
   useEffect(() => {
     if (!initial) return;
@@ -194,13 +196,16 @@ export function InboxWatcher({
     <button className="note row" onClick={open}>
       <Mail size={17} />
       {unread === 1
-        ? "Tienes un comunicado sin leer"
-        : unread + " comunicados sin leer"}
+        ? tr("Tienes un comunicado sin leer")
+        : unread + " " + tr("comunicados sin leer")}
     </button>
   ) : null;
 }
 export function MessagesPanel(props: PanelProps) {
   const tr = useText();
+  const channels = translateLabels(tr, baseChannels);
+  const groups = translateLabels(tr, baseGroups);
+  const statuses = translateLabels(tr, baseStatuses);
 
   const {
     data: {
@@ -304,7 +309,7 @@ export function MessagesPanel(props: PanelProps) {
         {seen ? (
           <small className="row">
             <Check size={16} />
-            Leído · {when(seen)}
+            {tr("Leído ·")} {when(seen)}
           </small>
         ) : (
           !archived && (
@@ -313,7 +318,7 @@ export function MessagesPanel(props: PanelProps) {
               disabled={busy}
               onClick={() => send({ action: "seen", id }, "Marcado como leído")}
             >
-              Marcar como leído
+              {tr("Marcar como leído")}
             </button>
           )
         )}
@@ -337,11 +342,11 @@ export function MessagesPanel(props: PanelProps) {
           {tab === 0 && (
             <>
               <div className="line bill-wrap">
-                <h2>Buzón de la cábila</h2>
+                <h2>{tr("Buzón de la cábila")}</h2>
                 {admin && button("publish", "", "Redactar", "primary")}
               </div>
               {!box.length && !web.length && (
-                <p className="empty">Todavía no tienes comunicados.</p>
+                <p className="empty">{tr("Todavía no tienes comunicados.")}</p>
               )}
               {pane(box)}
               {!!web.length && (
@@ -351,7 +356,9 @@ export function MessagesPanel(props: PanelProps) {
                     !box.length
                   }
                 >
-                  <summary>Avisos del navegador · {web.length}</summary>
+                  <summary>
+                    {tr("Avisos del navegador ·")} {web.length}
+                  </summary>
                   {pane(web)}
                 </details>
               )}
@@ -360,7 +367,7 @@ export function MessagesPanel(props: PanelProps) {
           {tab === 1 && (
             <>
               <div className="line bill-wrap">
-                <h2>Mis canales</h2>
+                <h2>{tr("Mis canales")}</h2>
                 {button("preferences", "", "Editar")}
               </div>
               {Object.entries(channels)
@@ -373,7 +380,7 @@ export function MessagesPanel(props: PanelProps) {
                   <div key={k} className="bill-record">
                     <strong>{label}</strong>
                     <small>
-                      {pref.includes(k) ? "Activado" : "Desactivado"}
+                      {pref.includes(k) ? tr("Activado") : tr("Desactivado")}
                     </small>
                   </div>
                 ))}
@@ -382,29 +389,37 @@ export function MessagesPanel(props: PanelProps) {
                   <strong>
                     Apple Wallet · {s.apple_wallet.devices}{" "}
                     {s.apple_wallet.devices === 1
-                      ? "dispositivo"
-                      : "dispositivos"}
+                      ? tr("dispositivo")
+                      : tr("dispositivos")}
                   </strong>
                   <small>
                     {!s.apple_wallet.eligible
-                      ? "Las actualizaciones requieren un carnet propio de socio adulto."
+                      ? tr(
+                          "Las actualizaciones requieren un carnet propio de socio adulto.",
+                        )
                       : s.apple_wallet.devices
-                        ? "En Editar puedes elegir si la cábila puede publicar avisos en tu pase. El saldo se actualiza por separado."
-                        : "Desde tu carnet, elige Guardar con actualizaciones y añade el pase a Apple Wallet. Vuelve a abrir Preferencias para activar los avisos."}
+                        ? tr(
+                            "En Editar puedes elegir si la cábila puede publicar avisos en tu pase. El saldo se actualiza por separado.",
+                          )
+                        : tr(
+                            "Desde tu carnet, elige Guardar con actualizaciones y añade el pase a Apple Wallet. Vuelve a abrir Preferencias para activar los avisos.",
+                          )}
                   </small>
                 </div>
               )}
               {!!s.google_pass?.closing && (
                 <p className="note">
-                  Bajas de pases pendientes en Google Wallet ·{" "}
-                  {s.google_pass.closing}. Si has perdido el teléfono, bloquea
-                  el carnet y regenera el QR.
+                  {tr("Bajas de pases pendientes en Google Wallet ·")}{" "}
+                  {s.google_pass.closing}
+                  {tr(
+                    ". Si has perdido el teléfono, bloquea el carnet y regenera el QR.",
+                  )}
                 </p>
               )}
               {s.google_pass &&
                 (s.google_pass.eligible || s.google_pass.id) && (
                   <div className="note stack">
-                    <strong>Google Wallet · Carnet con saldo</strong>
+                    <strong>{tr("Google Wallet · Carnet con saldo")}</strong>
                     {s.google_pass.id ? (
                       <>
                         <span>
@@ -412,7 +427,7 @@ export function MessagesPanel(props: PanelProps) {
                         </span>
                         {!!s.google_pass.synced && (
                           <small>
-                            Última actualización aceptada por Google el{" "}
+                            {tr("Última actualización aceptada por Google el")}{" "}
                             {when(s.google_pass.synced)}
                           </small>
                         )}
@@ -423,8 +438,9 @@ export function MessagesPanel(props: PanelProps) {
                           </small>
                         )}
                         <small>
-                          Desactiva aquí el pase con saldo si dejas de usarlo,
-                          aunque lo hayas borrado del teléfono.
+                          {tr(
+                            "Desactiva aquí el pase con saldo si dejas de usarlo, aunque lo hayas borrado del teléfono.",
+                          )}
                         </small>
                         {button(
                           "stop_google_pass",
@@ -434,9 +450,9 @@ export function MessagesPanel(props: PanelProps) {
                       </>
                     ) : (
                       <small>
-                        Desde tu carnet, elige Google Wallet · Guardar con
-                        actualizaciones. Puedes utilizar el saldo sin recibir
-                        comunicados.
+                        {tr(
+                          "Desde tu carnet, elige Google Wallet · Guardar con actualizaciones. Puedes utilizar el saldo sin recibir comunicados.",
+                        )}
                       </small>
                     )}
                   </div>
@@ -444,12 +460,18 @@ export function MessagesPanel(props: PanelProps) {
               {s.google_wallet?.class_id && (
                 <p className="hint">
                   {s.google_wallet.eligible
-                    ? "Guarda primero el carnet en Google Wallet. El permiso de envío está vinculado a ese carnet. Si lo sustituyes, vuelve a autorizarlo en Editar."
-                    : "Los mensajes de Google Wallet necesitan un carnet de socio activo para una persona adulta."}
+                    ? tr(
+                        "Guarda primero el carnet en Google Wallet. El permiso de envío está vinculado a ese carnet. Si lo sustituyes, vuelve a autorizarlo en Editar.",
+                      )
+                    : tr(
+                        "Los mensajes de Google Wallet necesitan un carnet de socio activo para una persona adulta.",
+                      )}
                 </p>
               )}
               {!!s.changed && (
-                <small>Preferencias actualizadas el {when(s.changed)}</small>
+                <small>
+                  {tr("Preferencias actualizadas el")} {when(s.changed)}
+                </small>
               )}
               {s.push && (
                 <PushDevices
@@ -483,32 +505,38 @@ export function MessagesPanel(props: PanelProps) {
                 >
                   <Bell size={16} />
                   {s.push
-                    ? "Permitir avisos con Filà abierta en esta pestaña"
-                    : "Autorizar en este navegador"}
+                    ? tr("Permitir avisos con Filà abierta en esta pestaña")
+                    : tr("Autorizar en este navegador")}
                 </button>
               )}
               {info && <p className="note">{info}</p>}
               <p className="hint">
                 {s.push?.key
-                  ? "En iPhone y iPad, instala Filà en la pantalla de inicio y ábrela desde el icono."
-                  : "Los avisos web en primer plano requieren permiso y la aplicación abierta."}{" "}
-                Los demás canales externos necesitan un proveedor configurado.
+                  ? tr(
+                      "En iPhone y iPad, instala Filà en la pantalla de inicio y ábrela desde el icono.",
+                    )
+                  : tr(
+                      "Los avisos web en primer plano requieren permiso y la aplicación abierta.",
+                    )}{" "}
+                {tr(
+                  "Los demás canales externos necesitan un proveedor configurado.",
+                )}
               </p>
             </>
           )}
           {tab === 2 && admin && (
             <>
               <div className="line bill-wrap">
-                <h2>Envíos y programación</h2>
+                <h2>{tr("Envíos y programación")}</h2>
                 {button("publish", "", "Redactar", "primary")}
               </div>
               {s.apple_wallet && (
                 <div className="bill-record stack">
                   <strong>
-                    Apple Wallet · Actualizaciones de los dispositivos
+                    {tr("Apple Wallet · Actualizaciones de los dispositivos")}
                   </strong>
                   {!s.apple_stats?.length && (
-                    <span>Sin pases vinculados esta temporada.</span>
+                    <span>{tr("Sin pases vinculados esta temporada.")}</span>
                   )}
                   {s.apple_stats?.map(([state, count]) => (
                     <span key={state}>
@@ -516,23 +544,26 @@ export function MessagesPanel(props: PanelProps) {
                     </span>
                   ))}
                   <small>
-                    El estado corresponde al último cambio de cada dispositivo,
-                    incluido el saldo. Apple puede aceptar una actualización
-                    aunque el teléfono aún no la haya descargado.
+                    {tr(
+                      "El estado corresponde al último cambio de cada dispositivo, incluido el saldo. Apple puede aceptar una actualización aunque el teléfono aún no la haya descargado.",
+                    )}
                   </small>
                   {s.apple_stats?.some(([state]) => state === "review") && (
                     <small>
-                      Revisa el certificado y el servicio de envíos. El próximo
-                      cambio del pase generará un nuevo aviso.
+                      {tr(
+                        "Revisa el certificado y el servicio de envíos. El próximo cambio del pase generará un nuevo aviso.",
+                      )}
                     </small>
                   )}
                 </div>
               )}
               {s.google_pass_stats && (
                 <div className="bill-record stack">
-                  <strong>Google Wallet · Estado de los pases con saldo</strong>
+                  <strong>
+                    {tr("Google Wallet · Estado de los pases con saldo")}
+                  </strong>
                   {!s.google_pass_stats.length && (
-                    <span>Sin pases con saldo esta temporada.</span>
+                    <span>{tr("Sin pases con saldo esta temporada.")}</span>
                   )}
                   {s.google_pass_stats.map(([state, issue, n]) => (
                     <div key={state + "-" + issue} className="stack">
@@ -543,9 +574,9 @@ export function MessagesPanel(props: PanelProps) {
                     </div>
                   ))}
                   <small>
-                    Incluye las bajas pendientes de temporadas anteriores. El
-                    estado refleja la respuesta de Google y el teléfono puede
-                    tardar en mostrar los cambios.
+                    {tr(
+                      "Incluye las bajas pendientes de temporadas anteriores. El estado refleja la respuesta de Google y el teléfono puede tardar en mostrar los cambios.",
+                    )}
                   </small>
                   {s.google_pass_stats.some(([state]) => state === "review") &&
                     button(
@@ -557,26 +588,29 @@ export function MessagesPanel(props: PanelProps) {
               )}
               {s.google_wallet?.class_id && (
                 <div className="bill-record stack">
-                  <strong>Google Wallet · Mensajes en el pase</strong>
-                  <span>Clase {s.google_wallet.class_id}</span>
+                  <strong>{tr("Google Wallet · Mensajes en el pase")}</strong>
+                  <span>
+                    {tr("Clase")} {s.google_wallet.class_id}
+                  </span>
                   <small>
-                    Elige el canal al redactar. Cada persona debe autorizarlo
-                    para su carnet. El contenido se muestra a todos los que
-                    hayan guardado el mismo pase.
+                    {tr(
+                      "Elige el canal al redactar. Cada persona debe autorizarlo para su carnet. El contenido se muestra a todos los que hayan guardado el mismo pase.",
+                    )}
                   </small>
                 </div>
               )}
               {s.sender && (
                 <div className="bill-record stack">
-                  <strong>Correo directo · Resend</strong>
+                  <strong>{tr("Correo directo · Resend")}</strong>
                   <span>{s.sender}</span>
                   <small>
-                    Selecciona el envío directo al redactar. Cada persona debe
-                    activar el correo en Preferencias.
+                    {tr(
+                      "Selecciona el envío directo al redactar. Cada persona debe activar el correo en Preferencias.",
+                    )}
                   </small>
                   {!!s.mail_pause && (
                     <p className="note">
-                      Envío directo en pausa hasta {when(s.mail_pause)}.
+                      {tr("Envío directo en pausa hasta")} {when(s.mail_pause)}.
                     </p>
                   )}
                 </div>
@@ -593,8 +627,8 @@ export function MessagesPanel(props: PanelProps) {
                       .join(" y ")}
                   </strong>
                   <small>
-                    Prefijos permitidos · {s.twilio.prefixes.join(", ")}. Elige
-                    el proveedor al redactar cada comunicado.
+                    {tr("Prefijos permitidos ·")} {s.twilio.prefixes.join(", ")}
+                    {tr(". Elige el proveedor al redactar cada comunicado.")}
                   </small>
                 </div>
               )}
@@ -604,12 +638,12 @@ export function MessagesPanel(props: PanelProps) {
                     <strong>{c.title}</strong>
                     <b>
                       {c.cancelled
-                        ? "Retirado"
+                        ? tr("Retirado")
                         : c.automatic === "done"
-                          ? "Procesado"
+                          ? tr("Procesado")
                           : c.automatic === "watch"
-                            ? "Automático"
-                            : "Programado"}
+                            ? tr("Automático")
+                            : tr("Programado")}
                     </b>
                   </div>
                   <span>
@@ -622,19 +656,21 @@ export function MessagesPanel(props: PanelProps) {
                       .join(" · ")}
                   </small>
                   {c.channels.split(",").includes("sms") && (
-                    <small>SMS · {c.sms_route ? "Twilio" : "Relé HTTPS"}</small>
+                    <small>
+                      SMS · {c.sms_route ? "Twilio" : tr("Relé HTTPS")}
+                    </small>
                   )}
                   {c.channels.split(",").includes("whatsapp") && (
                     <small>
                       WhatsApp Business ·{" "}
-                      {c.whatsapp_route ? "Twilio" : "Relé HTTPS"}
+                      {c.whatsapp_route ? "Twilio" : tr("Relé HTTPS")}
                     </small>
                   )}
                   {c.channels.split(",").includes("email") && (
                     <small>
                       {c.sender
                         ? "Resend · " + c.sender
-                        : "Correo por relé HTTPS"}
+                        : tr("Correo por relé HTTPS")}
                     </small>
                   )}
                   <p
@@ -656,7 +692,7 @@ export function MessagesPanel(props: PanelProps) {
                   {!!c.google_class &&
                     s.google_deliveries?.some((row) => row[0] === c.id) && (
                       <details>
-                        <summary>Seguimiento de Google Wallet</summary>
+                        <summary>{tr("Seguimiento de Google Wallet")}</summary>
                         {s.google_deliveries
                           .filter((row) => row[0] === c.id)
                           .map(([, id, state, issue, name]) => (
@@ -665,7 +701,8 @@ export function MessagesPanel(props: PanelProps) {
                                 {name} · {statuses[state] || state}
                               </strong>
                               <small style={{ overflowWrap: "anywhere" }}>
-                                Mensaje fila_{id}
+                                {tr("Mensaje fila_")}
+                                {id}
                               </small>
                               {issue && (
                                 <small>{googleIssues[issue] || issue}</small>
@@ -683,7 +720,7 @@ export function MessagesPanel(props: PanelProps) {
                     )}
                   {!!c.sender && s.mail?.some((a) => a[0] === c.id) && (
                     <details>
-                      <summary>Seguimiento del correo</summary>
+                      <summary>{tr("Seguimiento del correo")}</summary>
                       {s.mail
                         .filter((a) => a[0] === c.id)
                         .map(
@@ -706,11 +743,11 @@ export function MessagesPanel(props: PanelProps) {
                                 {name} · {statuses[state]}
                               </strong>
                               <small>
-                                Intentos {tries} · Envío {id}
+                                {tr("Intentos")} {tries} {tr("· Envío")} {id}
                               </small>
                               {!!reference && (
                                 <small>
-                                  Referencia de Resend · {reference}
+                                  {tr("Referencia de Resend ·")} {reference}
                                 </small>
                               )}
                               {!!issue && (
@@ -720,7 +757,8 @@ export function MessagesPanel(props: PanelProps) {
                               )}
                               {state === "queued" && !!retry && (
                                 <small>
-                                  Próximo intento a partir de {when(retry)}
+                                  {tr("Próximo intento a partir de")}{" "}
+                                  {when(retry)}
                                 </small>
                               )}
                               {state === "review" &&
@@ -737,7 +775,7 @@ export function MessagesPanel(props: PanelProps) {
                   )}
                   {s.phone_deliveries?.some((a) => a[0] === c.id) && (
                     <details>
-                      <summary>Seguimiento de SMS y WhatsApp</summary>
+                      <summary>{tr("Seguimiento de SMS y WhatsApp")}</summary>
                       {s.phone_deliveries
                         .filter((a) => a[0] === c.id)
                         .map(([, id, ch, state, issue, reference, name]) => (
@@ -746,9 +784,13 @@ export function MessagesPanel(props: PanelProps) {
                               {name} · {channels[ch]} · {statuses[state]}
                             </strong>
                             {reference ? (
-                              <small>Referencia de Twilio · {reference}</small>
+                              <small>
+                                {tr("Referencia de Twilio ·")} {reference}
+                              </small>
                             ) : (
-                              <small>Envío de Filà · {id}</small>
+                              <small>
+                                {tr("Envío de Filà ·")} {id}
+                              </small>
                             )}
                             {!!issue && (
                               <span>
@@ -771,18 +813,16 @@ export function MessagesPanel(props: PanelProps) {
                 </article>
               ))}
               <p className="hint">
-                Los totales incluyen todos los envíos. El detalle muestra hasta
-                150 registros por proveedor y temporada, con prioridad para las
-                incidencias. La aceptación del proveedor es el primer paso. Las
-                confirmaciones de entrega y lectura dependen del operador y del
-                dispositivo.
+                {tr(
+                  "Los totales incluyen todos los envíos. El detalle muestra hasta 150 registros por proveedor y temporada, con prioridad para las incidencias. La aceptación del proveedor es el primer paso. Las confirmaciones de entrega y lectura dependen del operador y del dispositivo.",
+                )}
               </p>
             </>
           )}
           {tab === 3 && admin && (
             <>
               <div className="line bill-wrap">
-                <h2>Plantillas</h2>
+                <h2>{tr("Plantillas")}</h2>
                 {button("template", "", "Crear plantilla", "primary")}
               </div>
               {Object.entries(s.templates).map(([id, t]) => (
@@ -812,9 +852,9 @@ export function MessagesPanel(props: PanelProps) {
           )}
           {mode === "publish" && (
             <>
-              {pick("Destinatarios", "segment", groups)}
+              {pick(tr("Destinatarios"), "segment", groups)}
               {pick(
-                "Correo electrónico",
+                tr("Correo electrónico"),
                 "mail",
                 {
                   none: "Sin correo electrónico",
@@ -825,22 +865,23 @@ export function MessagesPanel(props: PanelProps) {
               )}
               {s.sender && (
                 <small>
-                  Resend enviará un correo individual a cada destinatario que lo
-                  haya autorizado. Se aplican las condiciones de tu proveedor.
+                  {tr(
+                    "Resend enviará un correo individual a cada destinatario que lo haya autorizado. Se aplican las condiciones de tu proveedor.",
+                  )}
                 </small>
               )}
               {input(
-                "Programar para · vacío para ahora",
+                tr("Programar para · vacío para ahora"),
                 "due",
                 "",
                 "datetime-local",
                 true,
               )}
-              {check("Automatizar al cumplir la condición", "automatic")}
+              {check(tr("Automatizar al cumplir la condición"), "automatic")}
               <p className="hint">
-                Automatización para cuota pendiente, caducidad de puntos o turno
-                próximo. Se avisa una sola vez por persona y canal en esta
-                campaña.
+                {tr(
+                  "Automatización para cuota pendiente, caducidad de puntos o turno próximo. Se avisa una sola vez por persona y canal en esta campaña.",
+                )}
               </p>
             </>
           )}
@@ -867,16 +908,20 @@ export function MessagesPanel(props: PanelProps) {
                   <div className="note stack">
                     {check(
                       mode === "publish"
-                        ? "Actualizar el aviso de Apple Wallet"
-                        : "Autorizo avisos en mi pase de Apple Wallet",
+                        ? tr("Actualizar el aviso de Apple Wallet")
+                        : tr("Autorizo avisos en mi pase de Apple Wallet"),
                       "channels",
                       mode === "preferences" && s.apple_wallet.active,
                       "apple_wallet",
                     )}
                     <small>
                       {mode === "publish"
-                        ? "Solo para cambios relacionados con el carnet. El último aviso sustituye al anterior. Evita promociones y datos personales. No combines el envío directo con el relé."
-                        : "El aviso será visible en todos los dispositivos que hayan guardado el pase. Si retiras el permiso se borrará en la siguiente actualización."}
+                        ? tr(
+                            "Solo para cambios relacionados con el carnet. El último aviso sustituye al anterior. Evita promociones y datos personales. No combines el envío directo con el relé.",
+                          )
+                        : tr(
+                            "El aviso será visible en todos los dispositivos que hayan guardado el pase. Si retiras el permiso se borrará en la siguiente actualización.",
+                          )}
                     </small>
                   </div>
                 )}
@@ -885,8 +930,10 @@ export function MessagesPanel(props: PanelProps) {
                   <div className="note stack">
                     {check(
                       mode === "publish"
-                        ? "Publicar en Google Wallet y solicitar notificación"
-                        : "Autorizo mensajes en mi pase de Google Wallet",
+                        ? tr(
+                            "Publicar en Google Wallet y solicitar notificación",
+                          )
+                        : tr("Autorizo mensajes en mi pase de Google Wallet"),
                       "channels",
                       mode === "preferences" && s.google_wallet.active,
                       "google_wallet",
@@ -894,7 +941,7 @@ export function MessagesPanel(props: PanelProps) {
                     {mode === "preferences" &&
                       s.google_pass?.live &&
                       pick(
-                        "Pase que recibirá los mensajes",
+                        tr("Pase que recibirá los mensajes"),
                         "google_pass_id",
                         {
                           "": "Solo carnet",
@@ -905,35 +952,44 @@ export function MessagesPanel(props: PanelProps) {
                           : s.google_pass.id,
                       )}
                     <small>
-                      Todos los que hayan guardado el pase podrán leer el aviso.{" "}
+                      {tr(
+                        "Todos los que hayan guardado el pase podrán leer el aviso.",
+                      )}{" "}
                       {mode === "publish"
-                        ? "Usa solo información relacionada con el carnet y evita datos personales. Evita combinar el envío directo con el relé. Se admiten tres avisos en 24 horas y diez mensajes en el pase."
-                        : "Si desactivas este canal, los mensajes ya publicados permanecerán en el pase."}
+                        ? tr(
+                            "Usa solo información relacionada con el carnet y evita datos personales. Evita combinar el envío directo con el relé. Se admiten tres avisos en 24 horas y diez mensajes en el pase.",
+                          )
+                        : tr(
+                            "Si desactivas este canal, los mensajes ya publicados permanecerán en el pase.",
+                          )}
                     </small>
                   </div>
                 )}
               {s.push && (
                 <p className="hint">
                   {mode === "publish"
-                    ? "Aviso del navegador envía también una notificación a cada dispositivo vinculado."
-                    : "Si desmarcas Aviso del navegador se desvincularán todos tus dispositivos de esta cábila."}
+                    ? tr(
+                        "Aviso del navegador envía también una notificación a cada dispositivo vinculado.",
+                      )
+                    : tr(
+                        "Si desmarcas Aviso del navegador se desvincularán todos tus dispositivos de esta cábila.",
+                      )}
                 </p>
               )}
               {mode === "preferences" && (
                 <>
                   {input(
-                    "Teléfono para SMS o WhatsApp",
+                    tr("Teléfono para SMS o WhatsApp"),
                     "phone",
                     s.phone,
                     "tel",
                     true,
                   )}
                   <p className="hint">
-                    Autorizo a {props.org.label} a enviarme avisos por los
-                    canales seleccionados. Para SMS y WhatsApp Business indico
-                    mi número con prefijo internacional. Puedo retirar cada
-                    permiso desmarcándolo. Si cambio de número, se retiran los
-                    mensajes pendientes al anterior.
+                    {tr("Autorizo a")} {props.org.label}{" "}
+                    {tr(
+                      "a enviarme avisos por los canales seleccionados. Para SMS y WhatsApp Business indico mi número con prefijo internacional. Puedo retirar cada permiso desmarcándolo. Si cambio de número, se retiran los mensajes pendientes al anterior.",
+                    )}
                   </p>
                 </>
               )}
@@ -944,18 +1000,19 @@ export function MessagesPanel(props: PanelProps) {
             mode === "resolve_google") && (
             <>
               <p>
-                Revisa el envío en{" "}
+                {tr("Revisa el envío en")}{" "}
                 {mode === "resolve_google"
                   ? "Google Wallet"
                   : mode === "resolve_mail"
                     ? "Resend"
                     : "Twilio"}{" "}
-                antes de cerrar la incidencia. El cierre queda registrado y
-                conserva el historial sin reenviar el mensaje.
+                {tr(
+                  "antes de cerrar la incidencia. El cierre queda registrado y conserva el historial sin reenviar el mensaje.",
+                )}
               </p>
               <small style={{ overflowWrap: "anywhere" }}>{key}</small>
               <label>
-                Resolución
+                {tr("Resolución")}
                 <input
                   name="note"
                   minLength={5}
@@ -968,27 +1025,31 @@ export function MessagesPanel(props: PanelProps) {
           )}
           {mode === "stop_google_pass" && (
             <p>
-              Se retirarán el saldo y el QR del pase con actualizaciones. Filà
-              dejará de enviarle avisos. Tu cuenta, el carnet web y tus puntos
-              se conservarán. Si has perdido el dispositivo, bloquea el carnet y
-              regenera el QR.
+              {tr(
+                "Se retirarán el saldo y el QR del pase con actualizaciones. Filà dejará de enviarle avisos. Tu cuenta, el carnet web y tus puntos se conservarán. Si has perdido el dispositivo, bloquea el carnet y regenera el QR.",
+              )}
             </p>
           )}
           {mode === "retry_google_passes" && (
             <p>
-              Se volverá a solicitar a Google la actualización de los pases en
-              revisión de esta cábila para la clase configurada. Los comunicados
-              quedan fuera de este reintento.
+              {tr(
+                "Se volverá a solicitar a Google la actualización de los pases en revisión de esta cábila para la clase configurada. Los comunicados quedan fuera de este reintento.",
+              )}
             </p>
           )}
           {mode === "cancel" && (
             <p>
-              Se retirará del buzón y se cancelarán los envíos pendientes. Las
-              entregas en curso o procesadas no se pueden recuperar.
+              {tr(
+                "Se retirará del buzón y se cancelarán los envíos pendientes. Las entregas en curso o procesadas no se pueden recuperar.",
+              )}
             </p>
           )}
           {mode === "remove" && (
-            <p>Se eliminará esta plantilla. Se conservarán sus comunicados.</p>
+            <p>
+              {tr(
+                "Se eliminará esta plantilla. Se conservarán sus comunicados.",
+              )}
+            </p>
           )}
         </>,
         mode === "stop_google_pass"

@@ -1,4 +1,4 @@
-import { useText } from "./language";
+import { useText, translateLabels } from "./language";
 import { useState, FormEvent } from "react";
 import {
   Boxes,
@@ -37,7 +37,7 @@ const titles = {
   settle: "Liquidación de pedido",
   attach: "Adjuntar documento",
 };
-const states: Record<string, string> = {
+const baseStates: Record<string, string> = {
   open: "Pedido",
   received: "Recibido",
   closed: "Liquidado",
@@ -49,6 +49,7 @@ const euros = (label: string, name: string, value = 0) =>
   input(label + " (€)", name, value / 100, "money");
 export function InventoryPanel(props: PanelProps) {
   const tr = useText();
+  const states = translateLabels(tr, baseStates);
 
   const { data, org, archived } = props;
   const inv = data.inventory,
@@ -91,8 +92,8 @@ export function InventoryPanel(props: PanelProps) {
   const admin = data.rights.admin;
   const batch = (
     <div className="fields">
-      {input("Lote", "code", "", "text", true)}
-      {input("Caducidad", "until", "", "date", true)}
+      {input(tr("Lote"), "code", "", "text", true)}
+      {input(tr("Caducidad"), "until", "", "date", true)}
     </div>
   );
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -307,7 +308,7 @@ export function InventoryPanel(props: PanelProps) {
             <>
               <div className="line bill-wrap">
                 <SearchBox
-                  placeholder="Buscar artículo o ingrediente"
+                  placeholder={tr("Buscar artículo o ingrediente")}
                   value={filter}
                   set={setFilter}
                 />
@@ -316,18 +317,21 @@ export function InventoryPanel(props: PanelProps) {
                   aria-pressed={alert}
                   onClick={() => alerts(!alert)}
                 >
-                  {alert ? tr("Ver todos") : "Solo bajo mínimos"}
+                  {alert ? tr("Ver todos") : tr("Solo bajo mínimos")}
                 </button>
               </div>
               {tab === 0 && !!soon.length && (
                 <button className="note row" onClick={() => show(2)}>
                   <TriangleAlert size={18} />
-                  {soon.length} lotes caducados o a siete días de caducar
+                  {soon.length}{" "}
+                  {tr("lotes caducados o a siete días de caducar")}
                   <ChevronRight size={16} />
                 </button>
               )}
               {!rows.length && (
-                <p className="empty">No hay referencias para esta selección.</p>
+                <p className="empty">
+                  {tr("No hay referencias para esta selección.")}
+                </p>
               )}
               {rows.map(([k, a]) => {
                 const qty = stock[k],
@@ -360,28 +364,28 @@ export function InventoryPanel(props: PanelProps) {
                           <b className={low ? "inv-low" : ""}>
                             {a.controlled
                               ? number(qty) + " " + a.unit
-                              : "Sin control"}
+                              : tr("Sin control")}
                           </b>
                           <small>
                             {low
-                              ? "Bajo mínimos"
+                              ? tr("Bajo mínimos")
                               : a.controlled
                                 ? "Mínimo " + a.minimum
-                                : "Venta libre"}
+                                : tr("Venta libre")}
                           </small>
                         </div>
                         <div>
                           <strong>
                             {recipe
-                              ? "Preparación"
+                              ? tr("Preparación")
                               : need
                                 ? "Pedir " + need + " env."
-                                : "Cubierto"}
+                                : tr("Cubierto")}
                           </strong>
                           <small>
                             {recipe
-                              ? "Según ingredientes"
-                              : "Previsión · 7 días"}
+                              ? tr("Según ingredientes")
+                              : tr("Previsión · 7 días")}
                           </small>
                         </div>
                       </>
@@ -389,7 +393,9 @@ export function InventoryPanel(props: PanelProps) {
                       <>
                         <div>
                           <strong>{money(costs[k])}</strong>
-                          <small>Coste por {a.unit}</small>
+                          <small>
+                            {tr("Coste por")} {a.unit}
+                          </small>
                         </div>
                         <div>
                           <b>
@@ -399,8 +405,8 @@ export function InventoryPanel(props: PanelProps) {
                           </b>
                           <small>
                             {k.startsWith("mat-")
-                              ? "Por envase"
-                              : "Margen por venta"}
+                              ? tr("Por envase")
+                              : tr("Margen por venta")}
                           </small>
                         </div>
                       </>
@@ -413,7 +419,7 @@ export function InventoryPanel(props: PanelProps) {
                           open(tab === 0 && materials[k] ? "move" : "spec", k);
                         }}
                       >
-                        {tab === 0 && materials[k] ? "Mover" : "Ficha"}
+                        {tab === 0 && materials[k] ? tr("Mover") : tr("Ficha")}
                         <ChevronRight size={16} />
                       </button>
                     )}
@@ -425,8 +431,9 @@ export function InventoryPanel(props: PanelProps) {
           {tab === 2 && (
             <>
               <p className="hint">
-                Los lotes caducados solo se incluyen en el recuento físico y en
-                las mermas. Se consumen primero los más próximos a vencer.
+                {tr(
+                  "Los lotes caducados solo se incluyen en el recuento físico y en las mermas. Se consumen primero los más próximos a vencer.",
+                )}
               </p>
               {lots
                 .filter((a) => a.site === site)
@@ -447,12 +454,12 @@ export function InventoryPanel(props: PanelProps) {
                         ? (a.expires <= Date.now() / 1000
                             ? "Caducado · "
                             : "Hasta ") + date(a.expires)
-                        : "Sin fecha"}
+                        : tr("Sin fecha")}
                     </span>
                   </div>
                 ))}
               {!lots.some((a) => a.site === site) && (
-                <p className="empty">Aquí todavía no hay lotes.</p>
+                <p className="empty">{tr("Aquí todavía no hay lotes.")}</p>
               )}
             </>
           )}
@@ -478,7 +485,7 @@ export function InventoryPanel(props: PanelProps) {
                 ))}
               {!events.some((a) => a.site === site) && (
                 <p className="empty">
-                  No hay movimientos recientes en esta ubicación.
+                  {tr("No hay movimientos recientes en esta ubicación.")}
                 </p>
               )}
             </>
@@ -486,7 +493,7 @@ export function InventoryPanel(props: PanelProps) {
           {tab === 4 && admin && (
             <>
               <div className="line bill-wrap">
-                <h2>Compras de la temporada</h2>
+                <h2>{tr("Compras de la temporada")}</h2>
                 <strong>
                   {money(availableOrders.reduce((a, b) => a + due(b), 0))}{" "}
                   {tr("pendientes")}
@@ -494,14 +501,14 @@ export function InventoryPanel(props: PanelProps) {
               </div>
               {!Object.keys(vendors).length && (
                 <p className="note">
-                  Añade un proveedor para preparar el primer pedido.
+                  {tr("Añade un proveedor para preparar el primer pedido.")}
                 </p>
               )}
               {Object.entries(vendors).map(([k, t]) => (
                 <details key={k}>
                   <summary>
                     {t} · {orders.filter((v) => v.supplier === k).length}{" "}
-                    pedidos
+                    {tr("pedidos")}
                   </summary>
                   {all.map(([id, item]) => {
                     const prices = orders.filter(
@@ -521,7 +528,7 @@ export function InventoryPanel(props: PanelProps) {
                           {item.unit}
                         </span>
                         <b>
-                          Mejor precio equivalente ·{" "}
+                          {tr("Mejor precio equivalente ·")}{" "}
                           {money(Math.round(best * last.size))}
                         </b>
                       </div>
@@ -531,7 +538,9 @@ export function InventoryPanel(props: PanelProps) {
               ))}
               {text && (
                 <section className="note stack">
-                  <strong>Texto detectado · revisa antes de registrar</strong>
+                  <strong>
+                    {tr("Texto detectado · revisa antes de registrar")}
+                  </strong>
                   <pre className="ops-text">{text}</pre>
                   <button className="link" onClick={() => result("")}>
                     {tr("Cerrar")}
@@ -558,18 +567,21 @@ export function InventoryPanel(props: PanelProps) {
                       </b>
                     </div>
                     <details>
-                      <summary>Desglose y documentos</summary>
+                      <summary>{tr("Desglose y documentos")}</summary>
                       <p>
-                        {tr("Total")} {money(v.total)} · Fianza{" "}
-                        {money(v.deposit)} · Transporte {money(v.shipping)} ·
-                        Impuestos {money(v.tax)} · Descuento {money(v.discount)}
+                        {tr("Total")} {money(v.total)} {tr("· Fianza")}{" "}
+                        {money(v.deposit)} {tr("· Transporte")}{" "}
+                        {money(v.shipping)} {tr("· Impuestos")} {money(v.tax)}{" "}
+                        {tr("· Descuento")} {money(v.discount)}
                       </p>
                       <p>
-                        {tr("Pagado")} {money(v.paid)} · Fianza recuperada{" "}
-                        {money(v.credit)} · Sobrantes {v.returned}
+                        {tr("Pagado")} {money(v.paid)}{" "}
+                        {tr("· Fianza recuperada")} {money(v.credit)}{" "}
+                        {tr("· Sobrantes")} {v.returned}
                       </p>
                       <p>
-                        Albarán {v.note || "—"} · Factura {v.invoice || "—"}
+                        {tr("Albarán")} {v.note || "—"} {tr("· Factura")}{" "}
+                        {v.invoice || "—"}
                       </p>
                       {v.docs.map((k, i) => (
                         <div key={k} className="club-actions">
@@ -578,14 +590,14 @@ export function InventoryPanel(props: PanelProps) {
                             onClick={() => file(k, false)}
                           >
                             <Download size={15} />
-                            Documento {i + 1}
+                            {tr("Documento")} {i + 1}
                           </button>
                           <button
                             className="link"
                             onClick={() => file(k, true)}
                           >
                             <ScanText size={15} />
-                            Leer texto
+                            {tr("Leer texto")}
                           </button>
                         </div>
                       ))}
@@ -601,7 +613,7 @@ export function InventoryPanel(props: PanelProps) {
                           onClick={() => open("attach", v.id)}
                         >
                           <Paperclip size={15} />
-                          Adjuntar
+                          {tr("Adjuntar")}
                         </button>
                       )}
                     </div>
@@ -618,14 +630,14 @@ export function InventoryPanel(props: PanelProps) {
             input(tr("Nombre"), "label")}
           {mode === "material" && (
             <>
-              {pick("Unidad base", "unit", {
+              {pick(tr("Unidad base"), "unit", {
                 ud: "Unidad",
                 ml: "Mililitro",
                 g: "Gramo",
               })}
-              {input("Contenido del envase", "pack", 1, "number", false, 1)}
-              {euros("Coste del envase", "cost")}
-              {check("Contiene alcohol", "alcohol")}
+              {input(tr("Contenido del envase"), "pack", 1, "number", false, 1)}
+              {euros(tr("Coste del envase"), "cost")}
+              {check(tr("Contiene alcohol"), "alcohol")}
             </>
           )}
           {mode === "spec" && sku && (
@@ -646,19 +658,26 @@ export function InventoryPanel(props: PanelProps) {
                   false,
                   1,
                 )}
-                {euros("Coste del envase", "cost", sku.cost)}
+                {euros(tr("Coste del envase"), "cost", sku.cost)}
                 {!key.startsWith("mat-") &&
-                  euros("Precio de venta", "price", sku.price)}
+                  euros(tr("Precio de venta"), "price", sku.price)}
               </div>
-              {check("Controlar stock", "controlled", sku.controlled)}
+              {check(tr("Controlar stock"), "controlled", sku.controlled)}
               {!key.startsWith("mat-") && (
                 <>
-                  {input("Zona de preparación", "zone", sku.zone)}
-                  {input("Alérgenos", "allergens", sku.allergens, "text", true)}
-                  <h3>Receta</h3>
+                  {input(tr("Zona de preparación"), "zone", sku.zone)}
+                  {input(
+                    tr("Alérgenos"),
+                    "allergens",
+                    sku.allergens,
+                    "text",
+                    true,
+                  )}
+                  <h3>{tr("Receta")}</h3>
                   <p className="hint">
-                    Introduce las cantidades para una ración. Deja todas a cero
-                    para descontar el propio producto.
+                    {tr(
+                      "Introduce las cantidades para una ración. Deja todas a cero para descontar el propio producto.",
+                    )}
                   </p>
                   <div className="club-scroll fields">
                     {Object.entries(materials)
@@ -674,42 +693,44 @@ export function InventoryPanel(props: PanelProps) {
           {mode === "move" && (
             <>
               <strong>{sites[site]}</strong>
-              {pick("Referencia", "sku", materials, key || undefined)}
+              {pick(tr("Referencia"), "sku", materials, key || undefined)}
               <label>
-                Operación
+                {tr("Operación")}
                 <select value={kind} onChange={(e) => move(e.target.value)}>
-                  <option value="in">Entrada</option>
-                  <option value="move">Traspaso</option>
-                  <option value="count">Recuento físico</option>
-                  <option value="waste">Merma</option>
+                  <option value="in">{tr("Entrada")}</option>
+                  <option value="move">{tr("Traspaso")}</option>
+                  <option value="count">{tr("Recuento físico")}</option>
+                  <option value="waste">{tr("Merma")}</option>
                 </select>
               </label>
               {kind === "move" &&
                 pick(
-                  "Destino",
+                  tr("Destino"),
                   "to",
                   names(Object.entries(sites).filter(([k]) => k !== site)),
                 )}
               {input(
                 kind === "count"
-                  ? "Existencias físicas totales"
-                  : "Cantidad en unidades base",
+                  ? tr("Existencias físicas totales")
+                  : tr("Cantidad en unidades base"),
                 "quantity",
                 1,
                 "number",
                 false,
                 kind === "count" ? 0 : 1,
               )}
-              {input("Motivo", "reason")}
+              {input(tr("Motivo"), "reason")}
               {["in", "count"].includes(kind) && batch}
             </>
           )}
           {mode === "order" && (
             <>
-              <p className="note">Destino · {sites[site]}</p>
-              {pick("Proveedor", "supplier", vendors)}
+              <p className="note">
+                {tr("Destino ·")} {sites[site]}
+              </p>
+              {pick(tr("Proveedor"), "supplier", vendors)}
               {pick(
-                "Artículo",
+                tr("Artículo"),
                 "sku",
                 names(
                   Object.keys(materials).map((k) => [
@@ -719,12 +740,12 @@ export function InventoryPanel(props: PanelProps) {
                 ),
               )}
               <div className="fields">
-                {input("Envases", "units", 1, "number", false, 1)}
-                {euros("Precio por envase", "price")}
-                {euros("Fianza", "deposit")}
-                {euros("Descuento", "discount")}
-                {euros("Transporte", "shipping")}
-                {euros("Impuestos", "tax")}
+                {input(tr("Envases"), "units", 1, "number", false, 1)}
+                {euros(tr("Precio por envase"), "price")}
+                {euros(tr("Fianza"), "deposit")}
+                {euros(tr("Descuento"), "discount")}
+                {euros(tr("Transporte"), "shipping")}
+                {euros(tr("Impuestos"), "tax")}
               </div>
             </>
           )}
@@ -736,35 +757,37 @@ export function InventoryPanel(props: PanelProps) {
           )}
           {mode === "receive" && (
             <>
-              {input("Referencia de albarán", "note")}
+              {input(tr("Referencia de albarán"), "note")}
               {batch}
               <p className="hint">
-                Se dará entrada al pedido completo en el almacén elegido.
+                {tr(
+                  "Se dará entrada al pedido completo en el almacén elegido.",
+                )}
               </p>
             </>
           )}
           {mode === "settle" && order && (
             <>
               {input(
-                "Referencia de factura",
+                tr("Referencia de factura"),
                 "invoice",
                 order.invoice,
                 "text",
                 true,
               )}
               {input(
-                "Envases sobrantes que se devuelven ahora",
+                tr("Envases sobrantes que se devuelven ahora"),
                 "returned",
                 0,
                 "number",
               )}
-              {euros("Fianza recuperada ahora", "credit")}
-              {euros("Nuevo pago", "paid")}
+              {euros(tr("Fianza recuperada ahora"), "credit")}
+              {euros(tr("Nuevo pago"), "paid")}
             </>
           )}
           {mode === "attach" && (
             <label>
-              PDF o imagen de hasta 1,4 MB
+              {tr("PDF o imagen de hasta 1,4 MB")}
               <input
                 name="file"
                 type="file"

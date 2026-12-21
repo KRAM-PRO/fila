@@ -1,4 +1,4 @@
-import { useText } from "./language";
+import { LanguagePicker, useText } from "./language";
 import { useState, useEffect, FormEvent } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -328,7 +328,7 @@ export function Terminal({
               .filter((j) => j.ticket === t.id)
               .map((j) => (
                 <p key={j.zone}>
-                  {j.zone} · {statuses[j.status]}
+                  {j.zone} · {tr(statuses[j.status])}
                 </p>
               ))}
           </div>
@@ -570,10 +570,15 @@ export function Terminal({
                 {how === "TPV" && (
                   <p className="hint">
                     {channel
-                      ? "Se reservan los productos y los puntos hasta que el TPV confirme el pago. " +
-                        (mobile
-                          ? "Paga en la pasarela del comercio."
-                          : "El cliente pagará en su móvil.")
+                      ? tr(
+                          "Se reservan los productos y los puntos hasta que el TPV confirme el pago.",
+                        ) +
+                        " " +
+                        tr(
+                          mobile
+                            ? "Paga en la pasarela del comercio."
+                            : "El cliente pagará en su móvil.",
+                        )
                       : tr("Tarjeta simulada. Sin cargo real.")}
                   </p>
                 )}
@@ -1259,7 +1264,7 @@ export function Kitchen(props: PanelProps & { refresh: () => void }) {
               </div>
               <div className="line">
                 <span>{j.zone}</span>
-                <b>{statuses[j.status]}</b>
+                <b>{tr(statuses[j.status])}</b>
               </div>
               {lines.map((l) => (
                 <div className="kitchen-line" key={l.sku}>
@@ -1320,7 +1325,7 @@ export function Kitchen(props: PanelProps & { refresh: () => void }) {
                       })
                     }
                   >
-                    {statuses[actions[j.status]]}
+                    {tr(statuses[actions[j.status]])}
                     <ArrowRight size={17} />
                   </button>
                 )}
@@ -1378,7 +1383,10 @@ export function Board() {
   }, []);
   return (
     <main className="pickup">
-      <h1>{tr("Recogida · Filà")}</h1>
+      <div className="row">
+        <h1>{tr("Recogida · Filà")}</h1>
+        <LanguagePicker />
+      </div>
       {offline && <p>{tr("Sin conexión · Reintentando")}</p>}
       {["ready", "working"].map((k) => (
         <section key={k}>

@@ -367,3 +367,25 @@ async fn translations_are_scoped_versioned_and_follow_membership() {
         assert_eq!(d["orgs"][0]["languages"]["choice"], choice);
     }
 }
+
+#[tokio::test]
+async fn protected_prompts_ignore_old_overrides_and_reject_new_changes() {
+    let db = fixtures().await;
+    let key = "Pago confirmado";
+    let old = json!({"Pago confirmado":"Pendiente","Mi carnet":"Mi tarjeta"});
+    sqlx::query("INSERT INTO language_pack(org,code,name,base,terms) VALUES('lluna','es','Castellano','es',$1)")
+        .bind(old.to_string()).execute(&db).await.unwrap();
+    let a = app(db);
+    let path = "/api/languages/lluna";
+    let board = call(&a, path, "central", Value::Null, 200).await.0;
+    assert!(board["packs"]["es"]["terms"].get(key).is_none());
+    let index = call(&a, "/api/demo", "worker", Value::Null, 200).await.0;
+    let terms = &index["orgs"][0]["languages"]["terms"];
+    assert_eq!(terms["Mi carnet"], "Mi tarjeta");
+    assert!(terms.get(key).is_none());
+    let attempt =
+        json!({"version":board["version"],"code":"es","base":"es","name":"Castellano","terms":old});
+    call(&a, path, "central", attempt, 422).await;
+    let after = call(&a, path, "central", Value::Null, 200).await.0;
+    assert_eq!(after["version"], board["version"]);
+}

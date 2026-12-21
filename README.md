@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.21/Fila-0.15.21-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.22/Fila-0.15.22-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.21 · BETA</strong>
+  <strong>Filà 0.15.22 · BETA</strong>
   <br>
-  <sub>63,8 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.21/Fila-0.15.21-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.21">Notas de versión</a></sub>
+  <sub>63,9 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.22/Fila-0.15.22-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.22">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 
 **Filà Beta** reúne el censo, las cuotas familiares, el carnet digital y las ventas de barra. Cada cábila tiene su propio escudo, colores, equipo, calendario y tesorería. Una persona puede pertenecer a varias entidades y mantener saldos y permisos independientes.
 
-La cábila gestiona su propia instalación. Socios y personal acceden desde el móvil o el ordenador con el navegador. Cada persona puede [elegir su idioma](docs/produccion.md#idiomas-y-textos) y la administración puede adaptar términos como «Socios» o «Cuotas» a su asociación.
+La cábila gestiona su propia instalación. Socios y personal acceden desde el móvil o el ordenador con el navegador. El acceso, la tienda de invitados, el pago de pedidos y la pantalla de recogida ofrecen castellano, valenciano e inglés. Cada persona puede [elegir su idioma](docs/produccion.md#idiomas-y-textos) por cábila. La administración puede añadir idiomas y adaptar términos como «Socios» o «Mi carnet».
 
 ## Despliegue en producción
 

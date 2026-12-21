@@ -24,7 +24,7 @@ function LiveTerminal({
   busy: boolean;
   change: (v: object) => Promise<unknown>;
 }) {
-  const tr = useText();
+  const tr = useText(true);
 
   const t = b.terminal,
     m = b.merchant;
@@ -50,16 +50,18 @@ function LiveTerminal({
           {t
             ? (t.adapter === "stripe-live" ? "Stripe Checkout" : "Redsys") +
               " · Producción"
-            : "TPV de cuotas desactivado"}
+            : tr("TPV de cuotas desactivado")}
         </strong>
         <p>
           {t
-            ? "Los pedidos emitidos mantienen su configuración original."
-            : "El administrador del servidor debe proporcionar el comercio de esta cábila."}
+            ? tr("Los pedidos emitidos mantienen su configuración original.")
+            : tr(
+                "El administrador del servidor debe proporcionar el comercio de esta cábila.",
+              )}
         </p>
         {t?.webhookUrl && (
           <label>
-            Notificaciones de Stripe
+            {tr("Notificaciones de Stripe")}
             <input
               readOnly
               value={t.webhookUrl}
@@ -70,14 +72,15 @@ function LiveTerminal({
       </div>
       {disable ? (
         <p>
-          Se bloquearán los nuevos pagos con tarjeta y Bizum. Los pedidos
-          emitidos pueden seguir recibiendo avisos.
+          {tr(
+            "Se bloquearán los nuevos pagos con tarjeta y Bizum. Los pedidos emitidos pueden seguir recibiendo avisos.",
+          )}
         </p>
       ) : m ? (
         <div className="stack">
           <strong>
             {m.adapter === "stripe-live"
-              ? "Stripe Checkout · Tarjeta"
+              ? tr("Stripe Checkout · Tarjeta")
               : "Redsys · " +
                 m.fuc +
                 " · Terminal " +
@@ -86,8 +89,8 @@ function LiveTerminal({
           </strong>
           <label>
             {m.adapter === "stripe-live"
-              ? "URL de notificaciones"
-              : "Origen de notificaciones"}
+              ? tr("URL de notificaciones")
+              : tr("Origen de notificaciones")}
             <input
               readOnly
               value={
@@ -99,8 +102,9 @@ function LiveTerminal({
             />
           </label>
           <p className="hint">
-            Este comercio admite cargos reales. Tras conectarlo, selecciona TPV
-            en los métodos de pago de la temporada.{" "}
+            {tr(
+              "Este comercio admite cargos reales. Tras conectarlo, selecciona TPV en los métodos de pago de la temporada.",
+            )}{" "}
             {m.topups &&
               "Las recargas requieren autorización adicional en Recibos. "}
             {m.orders &&
@@ -112,8 +116,9 @@ function LiveTerminal({
         </div>
       ) : (
         <p className="hint">
-          Falta la configuración privada del servidor o no se puede leer. Los
-          nuevos pedidos están bloqueados.
+          {tr(
+            "Falta la configuración privada del servidor o no se puede leer. Los nuevos pedidos están bloqueados.",
+          )}
         </p>
       )}
       {target && (!current || disable) && (
@@ -121,15 +126,17 @@ function LiveTerminal({
           <label key={String(disable) + target} className="check">
             <input type="checkbox" required />
             {disable
-              ? "Confirmo la desconexión del TPV."
-              : "Confirmo que el comercio pertenece a la cábila y autorizo el uso del TPV para cobros reales."}
+              ? tr("Confirmo la desconexión del TPV.")
+              : tr(
+                  "Confirmo que el comercio pertenece a la cábila y autorizo el uso del TPV para cobros reales.",
+                )}
           </label>
           <button className="primary" disabled={busy}>
             {disable
-              ? "Desconectar TPV"
+              ? tr("Desconectar TPV")
               : t
-                ? "Cambiar comercio"
-                : "Activar TPV de cuotas"}
+                ? tr("Cambiar comercio")
+                : tr("Activar TPV de cuotas")}
           </button>
         </>
       )}
@@ -140,7 +147,7 @@ function LiveTerminal({
           disabled={busy}
           onClick={() => toggle(!disable)}
         >
-          {disable ? tr("Volver") : "Desconectar el comercio"}
+          {disable ? tr("Volver") : tr("Desconectar el comercio")}
         </button>
       )}
     </form>
@@ -156,6 +163,8 @@ export function Terminal({
   busy: boolean;
   change: (v: object) => Promise<unknown>;
 }) {
+  const tr = useText(true);
+
   const [edit, show] = useState(false);
   const t = b.terminal;
   const [adapter, setAdapter] = useState(t?.adapter ?? "redsys-test");
@@ -192,27 +201,27 @@ export function Terminal({
         <strong>
           {t
             ? activeStripe
-              ? "Stripe · entorno de pruebas"
-              : "Redsys · entorno de pruebas"
-            : "Simulador local"}
+              ? tr("Stripe · entorno de pruebas")
+              : tr("Redsys · entorno de pruebas")
+            : tr("Simulador local")}
         </strong>
         <p>
           {t
             ? activeStripe
-              ? "Tarjeta mediante Stripe Checkout"
+              ? tr("Tarjeta mediante Stripe Checkout")
               : "Comercio " +
                 t.fuc +
                 " · Terminal " +
                 t.terminal +
                 (t.bizum ? " · Tarjeta y Bizum" : " · Tarjeta")
-            : "El TPV de cuotas funciona sin contactar con un proveedor."}
+            : tr("El TPV de cuotas funciona sin contactar con un proveedor.")}
         </p>
       </div>
       {t && !edit && !disable ? (
         <>
           {activeStripe && (
             <label>
-              URL de notificaciones
+              {tr("URL de notificaciones")}
               <input
                 readOnly
                 value={t.webhookUrl || ""}
@@ -221,36 +230,36 @@ export function Terminal({
             </label>
           )}
           <p>
-            El servicio de pruebas notificará el resultado a{" "}
-            <strong>{t.origin}</strong>. Los cambios de clave solo afectan a
-            pedidos nuevos.
+            {tr("El servicio de pruebas notificará el resultado a")}{" "}
+            <strong>{t.origin}</strong>
+            {tr(". Los cambios de clave solo afectan a pedidos nuevos.")}
           </p>
           <button
             type="button"
             className="secondary"
             onClick={() => show(true)}
           >
-            Cambiar configuración
+            {tr("Cambiar configuración")}
           </button>
           <button type="button" className="link" onClick={() => toggle(true)}>
-            Volver al simulador local
+            {tr("Volver al simulador local")}
           </button>
         </>
       ) : disable ? (
         <>
           <p>
-            Los nuevos TPV de cuota se simularán en este equipo. Las respuestas
-            a pedidos anteriores seguirán verificándose con su configuración
-            original.
+            {tr(
+              "Los nuevos TPV de cuota se simularán en este equipo. Las respuestas a pedidos anteriores seguirán verificándose con su configuración original.",
+            )}
           </p>
           <button className="primary" disabled={busy}>
-            Confirmar cambio al simulador
+            {tr("Confirmar cambio al simulador")}
           </button>
         </>
       ) : (
         <>
           <label>
-            Proveedor de pruebas
+            {tr("Proveedor de pruebas")}
             <select
               value={adapter}
               onChange={(e) =>
@@ -261,17 +270,23 @@ export function Terminal({
                 )
               }
             >
-              <option value="redsys-test">Redsys · Tarjeta y Bizum</option>
-              <option value="stripe-test">Stripe Checkout · Tarjeta</option>
+              <option value="redsys-test">
+                {tr("Redsys · Tarjeta y Bizum")}
+              </option>
+              <option value="stripe-test">
+                {tr("Stripe Checkout · Tarjeta")}
+              </option>
             </select>
           </label>
           <p className="hint">
-            Usa exclusivamente datos de un comercio de pruebas. Para recibir
-            notificaciones necesitas un servidor HTTPS accesible desde{" "}
-            {stripe ? "Stripe" : "Redsys"}. No se realizará un cargo real.
+            {tr(
+              "Usa exclusivamente datos de un comercio de pruebas. Para recibir notificaciones necesitas un servidor HTTPS accesible desde",
+            )}{" "}
+            {stripe ? "Stripe" : "Redsys"}
+            {tr(". No se realizará un cargo real.")}
           </p>
           <label>
-            Origen HTTPS de notificaciones
+            {tr("Origen HTTPS de notificaciones")}
             <input
               type="url"
               name="origin"
@@ -284,21 +299,21 @@ export function Terminal({
           {stripe ? (
             <div className="stack" key="stripe">
               <label>
-                URL para registrar en Stripe
+                {tr("URL para registrar en Stripe")}
                 <input
                   readOnly
                   value={origin.trim() ? webhook : ""}
-                  placeholder="Introduce el origen HTTPS"
+                  placeholder={tr("Introduce el origen HTTPS")}
                   onFocus={(e) => e.target.select()}
                 />
               </label>
               <p className="hint">
-                Registra esta dirección en el entorno de pruebas para los
-                eventos de Checkout de sesión completada, caducada y de pago
-                asíncrono aprobado o fallido. Copia aquí el secreto de firma.
+                {tr(
+                  "Registra esta dirección en el entorno de pruebas para los eventos de Checkout de sesión completada, caducada y de pago asíncrono aprobado o fallido. Copia aquí el secreto de firma.",
+                )}
               </p>
               <label>
-                Secreto de firma del webhook
+                {tr("Secreto de firma del webhook")}
                 <input
                   name="webhook"
                   type="password"
@@ -310,11 +325,11 @@ export function Terminal({
                 />
               </label>
               <label>
-                Clave de API de pruebas
+                {tr("Clave de API de pruebas")}
                 <input
                   name="key"
                   type="password"
-                  placeholder="rk_test_… o sk_test_…"
+                  placeholder={tr("rk_test_… o sk_test_…")}
                   required
                   minLength={16}
                   maxLength={128}
@@ -326,7 +341,7 @@ export function Terminal({
             <div className="stack" key="redsys">
               <div className="fields">
                 <label>
-                  Comercio (FUC)
+                  {tr("Comercio (FUC)")}
                   <input
                     name="fuc"
                     inputMode="numeric"
@@ -349,7 +364,7 @@ export function Terminal({
                 </label>
               </div>
               <label>
-                Clave de firma de pruebas
+                {tr("Clave de firma de pruebas")}
                 <input
                   name="key"
                   type="password"
@@ -361,20 +376,21 @@ export function Terminal({
               </label>
               <label className="check">
                 <input name="bizum" type="checkbox" defaultChecked={t?.bizum} />
-                Ofrecer Bizum en este terminal
+                {tr("Ofrecer Bizum en este terminal")}
               </label>
             </div>
           )}
           <p className="hint">
-            Las claves se guardan cifradas en el servidor. Esta configuración
-            solo afecta al pago de cuotas por TPV.
+            {tr(
+              "Las claves se guardan cifradas en el servidor. Esta configuración solo afecta al pago de cuotas por TPV.",
+            )}
           </p>
           <button className="primary" disabled={busy}>
             {t
-              ? "Actualizar TPV de pruebas"
+              ? tr("Actualizar TPV de pruebas")
               : stripe
-                ? "Activar Stripe de pruebas"
-                : "Activar Redsys de pruebas"}
+                ? tr("Activar Stripe de pruebas")
+                : tr("Activar Redsys de pruebas")}
           </button>
         </>
       )}
@@ -391,6 +407,8 @@ function StripeSession({
   body?: object;
   production: boolean;
 }) {
+  const tr = useText(true);
+
   const [link, setLink] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -421,15 +439,15 @@ function StripeSession({
         rel="noopener noreferrer"
       >
         <ExternalLink size={16} />{" "}
-        {production ? "Pagar en Stripe" : "Abrir Stripe de pruebas"}
+        {production ? tr("Pagar en Stripe") : tr("Abrir Stripe de pruebas")}
       </a>
     );
   return (
     <>
       <p className="hint">
-        Al crear la sesión se enviarán a Stripe el importe, la referencia del
-        pedido y la dirección de retorno. Si ya hay un enlace, se recuperará el
-        mismo.
+        {tr(
+          "Al crear la sesión se enviarán a Stripe el importe, la referencia del pedido y la dirección de retorno. Si ya hay un enlace, se recuperará el mismo.",
+        )}
       </p>
       {error && (
         <p className="error" role="alert">
@@ -443,10 +461,10 @@ function StripeSession({
         onClick={create}
       >
         {busy
-          ? "Consultando Stripe…"
+          ? tr("Consultando Stripe…")
           : production
-            ? "Obtener enlace de pago"
-            : "Obtener enlace de prueba"}
+            ? tr("Obtener enlace de pago")
+            : tr("Obtener enlace de prueba")}
       </button>
     </>
   );
@@ -481,7 +499,7 @@ export function CheckoutDialog({
   path: string;
   close: () => void;
 }) {
-  const tr = useText();
+  const tr = useText(true);
 
   const { fields, sale, order } = checkout;
   const [receipt, update] = useState<SaleResponse>();
@@ -522,22 +540,26 @@ export function CheckoutDialog({
   return (
     <Modal
       title={
-        sale ? "Pago del pedido" : topup ? "Recarga de puntos" : "Pago de cuota"
+        sale
+          ? tr("Pago del pedido")
+          : topup
+            ? tr("Recarga de puntos")
+            : tr("Pago de cuota")
       }
       close={close}
     >
       <div className="stack">
         <div className="note">
           <strong>
-            {channelName[checkout.channel]} · {money(checkout.cents)}
+            {tr(channelName[checkout.channel])} · {money(checkout.cents)}
           </strong>
           <p>
             {production
-              ? "Pago real"
+              ? tr("Pago real")
               : stripe
-                ? "Entorno de pruebas"
+                ? tr("Entorno de pruebas")
                 : tr("Redsys de pruebas")}{" "}
-            · Pedido {checkout.order}
+            {tr("· Pedido")} {checkout.order}
           </p>
         </div>
         {sale && (
@@ -545,13 +567,15 @@ export function CheckoutDialog({
             {finished && receipt ? (
               <>
                 <h2>
-                  {saleStatus[receipt.status]}
+                  {tr(saleStatus[receipt.status])}
                   {receipt.ticket > 0 ? " · Ticket #" + receipt.ticket : ""}
                 </h2>
                 <p>
                   {receipt.status === "authorized"
-                    ? "Pedido registrado. Puedes cerrar esta ventana."
-                    : "Si ves un cargo, consulta a la barra antes de volver a pagar."}
+                    ? tr("Pedido registrado. Puedes cerrar esta ventana.")
+                    : tr(
+                        "Si ves un cargo, consulta a la barra antes de volver a pagar.",
+                      )}
                 </p>
               </>
             ) : (
@@ -562,19 +586,25 @@ export function CheckoutDialog({
                 </strong>
                 <p>
                   {!sale.mobile && !buyer
-                    ? "Pide al cliente que escanee este QR con su móvil. Espera la confirmación antes de servir."
-                    : "Comprueba el importe y paga una sola vez. Vuelve aquí para ver tu ticket."}
+                    ? tr(
+                        "Pide al cliente que escanee este QR con su móvil. Espera la confirmación antes de servir.",
+                      )
+                    : tr(
+                        "Comprueba el importe y paga una sola vez. Vuelve aquí para ver tu ticket.",
+                      )}
                 </p>
                 {stripe && (
                   <small>
-                    Abre la sesión de Stripe en los primeros 7 minutos. Una
-                    sesión creada se puede recuperar hasta su caducidad.
+                    {tr(
+                      "Abre la sesión de Stripe en los primeros 7 minutos. Una sesión creada se puede recuperar hasta su caducidad.",
+                    )}
                   </small>
                 )}
                 {issue && (
                   <p className="error">
-                    No llega la respuesta del TPV. Consulta el estado antes de
-                    cobrar de nuevo.
+                    {tr(
+                      "No llega la respuesta del TPV. Consulta el estado antes de cobrar de nuevo.",
+                    )}
                   </p>
                 )}
               </>
@@ -587,11 +617,13 @@ export function CheckoutDialog({
               ? "Se añadirán " +
                 topup.points +
                 " puntos cuando el TPV confirme el pago."
-              : "El importe queda reservado hasta que llegue la respuesta del TPV."}
-            Vuelve aquí para consultar el resultado.{" "}
+              : tr(
+                  "El importe queda reservado hasta que llegue la respuesta del TPV.",
+                )}
+            {tr("Vuelve aquí para consultar el resultado.")}{" "}
             {production
-              ? "Comprueba el importe antes de autorizar el cargo."
-              : "Utiliza únicamente datos de prueba."}
+              ? tr("Comprueba el importe antes de autorizar el cargo.")
+              : tr("Utiliza únicamente datos de prueba.")}
           </p>
         )}
         {sale && (finished || issue) ? null : sale && !sale.mobile && !buyer ? (
@@ -608,7 +640,7 @@ export function CheckoutDialog({
               value={location.origin + "/pedido#" + order + "." + sale.key}
               size={210}
               level="M"
-              title="Pagar este pedido en el móvil"
+              title={tr("Pagar este pedido en el móvil")}
             />
           </div>
         ) : stripe ? (
@@ -650,18 +682,20 @@ export function CheckoutDialog({
             />
             <button className="primary">
               <ExternalLink size={16} />{" "}
-              {production ? tr("Continuar al pago") : "Abrir TPV de pruebas"}
+              {production
+                ? tr("Continuar al pago")
+                : tr("Abrir TPV de pruebas")}
             </button>
           </form>
         ) : (
           <p className="error" role="alert">
-            No se pudo verificar el destino del TPV.
+            {tr("No se pudo verificar el destino del TPV.")}
           </p>
         )}
         <button type="button" className="link" onClick={close}>
           {sale && (buyer || finished)
             ? tr("Cerrar")
-            : "Cerrar y consultar el estado"}
+            : tr("Cerrar y consultar el estado")}
         </button>
       </div>
     </Modal>
@@ -678,7 +712,7 @@ export function Orders({
   resume: (v: object, msg: string) => Promise<boolean>;
   refresh: () => void;
 }) {
-  const tr = useText();
+  const tr = useText(true);
 
   const [all, more] = useState(false);
   if (!orders.length) return null;
@@ -691,8 +725,10 @@ export function Orders({
     <section className="card padding stack">
       <div className="line bill-wrap">
         <h2 className="row">
-          <CreditCard size={18} /> TPV de cuotas ·{" "}
-          {orders[0].channel.includes("_live_") ? tr("Producción") : "Pruebas"}
+          <CreditCard size={18} /> {tr("TPV de cuotas ·")}{" "}
+          {orders[0].channel.includes("_live_")
+            ? tr("Producción")
+            : tr("Pruebas")}
         </h2>
         <button className="link" disabled={busy} onClick={refresh}>
           <RefreshCw size={15} /> {tr("Actualizar")}
@@ -705,7 +741,7 @@ export function Orders({
         <div className="bill-record" key={o.reference}>
           <div>
             <strong>
-              {channelName[o.channel]} · {money(o.cents)}
+              {tr(channelName[o.channel])} · {money(o.cents)}
             </strong>
             <small>
               {o.code} · {when(o.created)} · {o.reference}

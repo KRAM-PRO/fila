@@ -1,5 +1,5 @@
 "use client";
-import { translator, LanguageScope } from "./language";
+import { translator, LanguageScope, PublicLanguage } from "./language";
 import { navigate } from "./motion";
 import { Showcase } from "./showcase";
 import { ShiftsPanel } from "./shifts";
@@ -134,9 +134,11 @@ const blankItem: Item = {
 };
 export default function App() {
   return (
-    <Gate>
-      <Workspace />
-    </Gate>
+    <PublicLanguage>
+      <Gate>
+        <Workspace />
+      </Gate>
+    </PublicLanguage>
   );
 }
 function Workspace() {
@@ -296,7 +298,7 @@ function Workspace() {
     return (
       <main className="loading">
         <img src="/fila.svg" width={52} alt="Filà" />
-        <h2>{alert || "Abriendo Filà…"}</h2>
+        <h2>{alert || tr("Abriendo Filà…")}</h2>
         {alert && (
           <button className="primary" onClick={() => changeContext(org, year)}>
             {tr("Reintentar")}

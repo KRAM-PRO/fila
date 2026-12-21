@@ -55,6 +55,7 @@ Las operaciones modifican la base ficticia. La identidad de las comunicaciones y
 
 ## Mi cuenta y privacidad
 
+- El selector de la pantalla de acceso también está disponible en la tienda de invitados, el pedido por QR y la recogida de comandas. La preferencia pública se guarda en el navegador.
 - **Mi cuenta → Idioma** guarda una preferencia por cuenta y cábila. En [Idiomas y textos](produccion.md#idiomas-y-textos) la administración puede añadir idiomas y adaptar el vocabulario de la interfaz.
 - En **Mi carnet**, toca el QR para ampliarlo. Vuelve a tocarlo o pulsa Escape para cerrarlo.
 - Dentro de una cábila, abre **Mi cuenta → Privacidad y documentos**. En **Administrar**, el administrador puede pedir texto, PDF de hasta 512 KiB, consentimiento o autorización de un menor. Cada campo tiene un plazo de 1 a 3650 días y visibilidad privada o compartida con administración. Cerrar el campo impide nuevas respuestas.

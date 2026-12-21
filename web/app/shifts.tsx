@@ -1,4 +1,4 @@
-import { useText } from "./language";
+import { useText, translateLabels } from "./language";
 import { FormEvent, useState } from "react";
 import { CalendarClock, Clock, Download } from "lucide-react";
 import { when } from "./model";
@@ -12,7 +12,7 @@ import {
   download,
   names,
 } from "./operations";
-const roles: Record<string, string> = {
+const baseRoles: Record<string, string> = {
   cajero: "Caja",
   camarero: "Barra",
   cocina: "Cocina",
@@ -32,6 +32,7 @@ const hours = (s: number) =>
   Math.floor(s / 3600) + " h " + Math.floor((s % 3600) / 60) + " min";
 export function ShiftsPanel(props: PanelProps) {
   const tr = useText();
+  const roles = translateLabels(tr, baseRoles);
 
   const {
     data: {
@@ -115,7 +116,7 @@ export function ShiftsPanel(props: PanelProps) {
       {soon && (
         <div className="note row">
           <Clock size={18} />
-          {soon.begins <= now ? "En turno" : "Próximo turno"} ·{" "}
+          {soon.begins <= now ? tr("En turno") : tr("Próximo turno")} ·{" "}
           {roles[soon.duty_role]} · {when(soon.begins)} – {when(soon.ends)}
         </div>
       )}
@@ -134,20 +135,20 @@ export function ShiftsPanel(props: PanelProps) {
           {tab === 0 && (
             <>
               <div className="line bill-wrap">
-                <h2>Turnos del equipo</h2>
+                <h2>{tr("Turnos del equipo")}</h2>
                 {admin && button("create", "", "Nuevo turno", "primary")}
               </div>
               <div className="club-actions">
                 <input
                   className="ops-select"
-                  aria-label="Día"
+                  aria-label={tr("Día")}
                   type="date"
                   value={day}
                   onChange={(e) => filter(e.target.value)}
                 />
                 {day && (
                   <button className="link" onClick={() => filter("")}>
-                    Todas las fechas
+                    {tr("Todas las fechas")}
                   </button>
                 )}
                 <label className="check">
@@ -156,11 +157,13 @@ export function ShiftsPanel(props: PanelProps) {
                     checked={mine}
                     onChange={(e) => only(e.target.checked)}
                   />
-                  Solo mis turnos
+                  {tr("Solo mis turnos")}
                 </label>
               </div>
               {!filtered.length && (
-                <p className="empty">No hay turnos para esta selección.</p>
+                <p className="empty">
+                  {tr("No hay turnos para esta selección.")}
+                </p>
               )}
               {filtered.map((d) => {
                 const me = d.assignee === s.me,
@@ -172,24 +175,24 @@ export function ShiftsPanel(props: PanelProps) {
                     <div className="line bill-wrap">
                       <strong>
                         {roles[d.duty_role]} ·{" "}
-                        {d.site ? s.sites[d.site] : "Todas las ubicaciones"}
+                        {d.site ? s.sites[d.site] : tr("Todas las ubicaciones")}
                       </strong>
                       <b>
                         {d.cancelled
-                          ? "Anulado"
+                          ? tr("Anulado")
                           : d.stopped
-                            ? "Finalizado"
+                            ? tr("Finalizado")
                             : d.started
-                              ? "Fichado"
+                              ? tr("Fichado")
                               : d.ends <= now
-                                ? "Pasado"
+                                ? tr("Pasado")
                                 : d.offered
-                                  ? "Busca relevo"
+                                  ? tr("Busca relevo")
                                   : me
-                                    ? "Mi turno"
+                                    ? tr("Mi turno")
                                     : d.assignee
-                                      ? "Asignado"
-                                      : "Vacante"}
+                                      ? tr("Asignado")
+                                      : tr("Vacante")}
                       </b>
                     </div>
                     <div className="row">
@@ -207,17 +210,17 @@ export function ShiftsPanel(props: PanelProps) {
                         {admin
                           ? people[d.candidate]
                           : applied
-                            ? "Tu solicitud"
-                            : "Otra solicitud"}{" "}
-                        · Pendiente de aprobación
+                            ? tr("Tu solicitud")
+                            : tr("Otra solicitud")}{" "}
+                        {tr("· Pendiente de aprobación")}
                       </p>
                     )}
                     {!!d.started && (
                       <small>
-                        Entrada {when(d.started)} ·{" "}
+                        {tr("Entrada")} {when(d.started)} ·{" "}
                         {d.stopped
                           ? "Salida " + when(d.stopped)
-                          : "Salida pendiente"}
+                          : tr("Salida pendiente")}
                       </small>
                     )}
                     <div className="club-actions">
@@ -262,18 +265,20 @@ export function ShiftsPanel(props: PanelProps) {
           {tab === 1 && (
             <>
               <div className="line bill-wrap">
-                <h2>Disponibilidad</h2>
+                <h2>{tr("Disponibilidad")}</h2>
                 {button("availability", "", "Añadir horario", "primary")}
               </div>
               <p className="hint">
-                Los periodos no disponibles impiden asignar un turno que
-                coincida con ellos.
+                {tr(
+                  "Los periodos no disponibles impiden asignar un turno que coincida con ellos.",
+                )}
               </p>
               {s.availability.map(([id, uid, a, b, ok]) => (
                 <div key={id} className="bill-record">
                   <div>
                     <strong>
-                      {people[uid]} · {ok ? tr("Disponible") : "No disponible"}
+                      {people[uid]} ·{" "}
+                      {ok ? tr("Disponible") : tr("No disponible")}
                     </strong>
                     <small>
                       {when(a)} – {when(b)}
@@ -287,7 +292,7 @@ export function ShiftsPanel(props: PanelProps) {
           {tab === 2 && (
             <>
               <div className="line bill-wrap">
-                <h2>Horas por persona</h2>
+                <h2>{tr("Horas por persona")}</h2>
                 <button
                   className="secondary"
                   onClick={() =>
@@ -324,15 +329,19 @@ export function ShiftsPanel(props: PanelProps) {
                 </button>
               </div>
               <p className="hint">
-                Solo se suman los fichajes con entrada y salida registradas.
+                {tr(
+                  "Solo se suman los fichajes con entrada y salida registradas.",
+                )}
               </p>
               {stats.map(([name, count, scheduled, actual], i) => (
                 <div className="bill-record" key={i}>
                   <div>
                     <strong>
-                      {name} · {count} turnos
+                      {name} · {count} {tr("turnos")}
                     </strong>
-                    <small>Previstas · {scheduled}</small>
+                    <small>
+                      {tr("Previstas ·")} {scheduled}
+                    </small>
                   </div>
                   <b>{actual}</b>
                 </div>
@@ -342,13 +351,13 @@ export function ShiftsPanel(props: PanelProps) {
           {tab === 3 && admin && (
             <>
               <div className="line bill-wrap">
-                <h2>Solo en turno</h2>
+                <h2>{tr("Solo en turno")}</h2>
                 {button("limit", "", "Configurar")}
               </div>
               <p className="hint">
-                Limita una función permanente al horario aprobado. Se conserva
-                el acceso de administración. Una asignación también concede esa
-                función temporalmente a quien no la tuviera.
+                {tr(
+                  "Limita una función permanente al horario aprobado. Se conserva el acceso de administración. Una asignación también concede esa función temporalmente a quien no la tuviera.",
+                )}
               </p>
               {s.limits.map(([uid, r]) => (
                 <div className="bill-record" key={uid + r}>
@@ -365,9 +374,9 @@ export function ShiftsPanel(props: PanelProps) {
         <>
           {(mode === "create" || mode === "limit") && (
             <>
-              {pick("Función", "role", roles)}
+              {pick(tr("Función"), "role", roles)}
               {pick(
-                "Persona",
+                tr("Persona"),
                 "uid",
                 mode === "create"
                   ? { "": "Vacante · inscripción voluntaria", ...people }
@@ -378,13 +387,13 @@ export function ShiftsPanel(props: PanelProps) {
           {(mode === "create" || mode === "availability") && (
             <>
               {input(
-                "Desde",
+                tr("Desde"),
                 "begins",
                 local(Math.ceil(now / 3600) * 3600),
                 "datetime-local",
               )}
               {input(
-                "Hasta",
+                tr("Hasta"),
                 "ends",
                 local(Math.ceil(now / 3600) * 3600 + 7200),
                 "datetime-local",
@@ -393,7 +402,7 @@ export function ShiftsPanel(props: PanelProps) {
           )}
           {mode === "create" && (
             <>
-              {pick("Barra o caja", "site", {
+              {pick(tr("Barra o caja"), "site", {
                 "": "Todas las ubicaciones",
                 ...s.sites,
               })}
@@ -401,7 +410,7 @@ export function ShiftsPanel(props: PanelProps) {
             </>
           )}
           {mode === "limit" &&
-            pick("Acceso", "limited", {
+            pick(tr("Acceso"), "limited", {
               yes: "Solo en turnos aprobados",
               no: "Según el rol habitual",
             })}
@@ -411,7 +420,9 @@ export function ShiftsPanel(props: PanelProps) {
               no: "No disponible",
             })}
           {mode === "cancel" && (
-            <p>Al anular el turno se retiran sus permisos temporales.</p>
+            <p>
+              {tr("Al anular el turno se retiran sus permisos temporales.")}
+            </p>
           )}
         </>,
       )}

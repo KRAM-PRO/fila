@@ -6,10 +6,10 @@ import { money } from "./model";
 import type { Quote, Rate } from "./billing-model";
 
 const values = Array.from({ length: 25 }, (_, i) => i);
-export function planName(plan: number) {
-  if (plan === 0) return "Aportaciones libres";
-  if (plan === 1) return "Pago único";
-  return plan + " plazos";
+function planName(plan: number, tr: (key: string) => string) {
+  if (plan === 0) return tr("Aportaciones libres");
+  if (plan === 1) return tr("Pago único");
+  return plan + " " + tr("plazos");
 }
 
 export function OfferedPlans({ rate }: { rate: Rate }) {
@@ -20,7 +20,7 @@ export function OfferedPlans({ rate }: { rate: Rate }) {
   return (
     <small>
       {tr("El titular también puede elegir ·")}{" "}
-      {others.map(planName).join(" · ")}
+      {others.map((p) => planName(p, tr)).join(" · ")}
     </small>
   );
 }
@@ -48,7 +48,7 @@ export function PlanEditor() {
         >
           {values.map((p) => (
             <option key={p} value={p}>
-              {planName(p)}
+              {planName(p, tr)}
             </option>
           ))}
         </select>
@@ -61,7 +61,7 @@ export function PlanEditor() {
               <option value="">{tr("Elige otro plan")}</option>
               {available.map((p) => (
                 <option value={p} key={p}>
-                  {planName(p)}
+                  {planName(p, tr)}
                 </option>
               ))}
             </select>
@@ -87,10 +87,10 @@ export function PlanEditor() {
               <button
                 type="button"
                 className="secondary"
-                aria-label={"Quitar " + planName(p)}
+                aria-label={tr("Quitar") + " " + planName(p, tr)}
                 onClick={() => setOptions((old) => old.filter((n) => n !== p))}
               >
-                {planName(p)}
+                {planName(p, tr)}
                 <X size={14} />
               </button>
             </div>
@@ -144,7 +144,7 @@ export function PlanChoice({
         plan: choice.plan,
       });
       show(false);
-      tell("Plan guardado · " + planName(choice.plan));
+      tell(tr("Plan guardado") + " · " + planName(choice.plan, tr));
     } catch (e) {
       warn((e as Error).message);
     }
@@ -178,7 +178,7 @@ export function PlanChoice({
                 {name} · {money(q.left)}
               </strong>
               <p>
-                {tr("Plan actual ·")} {planName(q.plan)}
+                {tr("Plan actual ·")} {planName(q.plan, tr)}
               </p>
               <small>
                 {q.title} {tr("· hasta el")} {display(q.due_date)}
@@ -196,7 +196,7 @@ export function PlanChoice({
               >
                 {q.choices.map(({ plan }) => (
                   <option value={plan} key={plan}>
-                    {planName(plan)}
+                    {planName(plan, tr)}
                   </option>
                 ))}
               </select>

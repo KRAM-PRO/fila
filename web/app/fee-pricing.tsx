@@ -21,26 +21,28 @@ export function AgeEditor() {
   return (
     <div className="stack fee-bands">
       <div className="line bill-wrap">
-        <strong>Tramos de edad</strong>
+        <strong>{tr("Tramos de edad")}</strong>
         <button
           className="secondary"
           type="button"
           disabled={rows.length >= 24}
           onClick={() => setRows((prev) => [...prev, Math.max(0, ...prev) + 1])}
         >
-          <Plus size={16} /> Añadir tramo
+          <Plus size={16} /> {tr("Añadir tramo")}
         </button>
       </div>
       <p className="hint">
-        Cada tramo sustituye el suplemento por adulto o menor y añade puntos por
-        persona. Las edades de inicio y fin están incluidas. Fuera de los tramos
-        se aplica la tarifa general.
+        {tr(
+          "Cada tramo sustituye el suplemento por adulto o menor y añade puntos por persona. Las edades de inicio y fin están incluidas. Fuera de los tramos se aplica la tarifa general.",
+        )}
       </p>
       {rows.map((id, i) => (
         <div className="fee-band stack" key={id}>
           <input type="hidden" name="band" value={id} />
           <div className="line">
-            <b>Tramo {i + 1}</b>
+            <b>
+              {tr("Tramo")} {i + 1}
+            </b>
             <button
               type="button"
               className="link"
@@ -53,7 +55,7 @@ export function AgeEditor() {
           </div>
           <div className="fields">
             <label>
-              Desde (años)
+              {tr("Desde (años)")}
               <input
                 type="number"
                 min={0}
@@ -64,7 +66,7 @@ export function AgeEditor() {
               />
             </label>
             <label>
-              Hasta (años)
+              {tr("Hasta (años)")}
               <input
                 type="number"
                 min={0}
@@ -75,7 +77,7 @@ export function AgeEditor() {
               />
             </label>
             <label>
-              Por persona (€)
+              {tr("Por persona (€)")}
               <input
                 type="number"
                 min={0}
@@ -86,7 +88,7 @@ export function AgeEditor() {
               />
             </label>
             <label>
-              Puntos extra
+              {tr("Puntos extra")}
               <input
                 type="number"
                 min={0}
@@ -105,10 +107,14 @@ export function AgeEditor() {
 }
 
 export function Breakdown({ value: c }: { value: Calculation }) {
+  const tr = useText();
+
   return (
     <div className="fee-lines stack">
       <div className="line">
-        <span>Base · {number(c.base_award)} pt</span>
+        <span>
+          {tr("Base ·")} {number(c.base_award)} pt
+        </span>
         <strong>{money(c.base)}</strong>
       </div>
       {c.lines.map((line) => (
@@ -126,18 +132,22 @@ export function Breakdown({ value: c }: { value: Calculation }) {
       ))}
       {c.discount > 0 && (
         <div className="line">
-          <span>Descuento fijo</span>
+          <span>{tr("Descuento fijo")}</span>
           <strong>−{money(c.discount)}</strong>
         </div>
       )}
       {c.discount_bp > 0 && (
         <div className="line">
-          <span>Descuento · {number(c.discount_bp / 100)} %</span>
+          <span>
+            {tr("Descuento ·")} {number(c.discount_bp / 100)} %
+          </span>
           <strong>−{money(c.reduction)}</strong>
         </div>
       )}
       <div className="line fee-result">
-        <b>Cuota inicial · {number(c.award)} pt</b>
+        <b>
+          {tr("Cuota inicial ·")} {number(c.award)} pt
+        </b>
         <strong>{money(c.due)}</strong>
       </div>
     </div>
@@ -168,7 +178,7 @@ export function AssignFee({
   const rate: Rate | undefined = data.billing.rates.find(
     (v) => v.code === target,
   )?.rate;
-  if (!rate) return <p>Este tipo de cuota ya no está disponible.</p>;
+  if (!rate) return <p>{tr("Este tipo de cuota ya no está disponible.")}</p>;
   const booked = new Set(data.billing.receipts.map((r) => r.household));
   const options = data.members.filter(
     (m) =>
@@ -222,17 +232,17 @@ export function AssignFee({
       <div>
         <h3>{rate.title}</h3>
         <small>
-          De {rate.min} a {rate.max} integrantes ·{" "}
+          {tr("De")} {rate.min} {tr("a")} {rate.max} {tr("integrantes ·")}{" "}
           {rate.plan === 0
-            ? "Aportaciones libres"
+            ? tr("Aportaciones libres")
             : rate.plan === 1
-              ? "Pago único"
+              ? tr("Pago único")
               : rate.plan + " plazos"}
         </small>
         <OfferedPlans rate={rate} />
       </div>
       {!options.length ? (
-        <p className="hint">No quedan familias activas sin recibos.</p>
+        <p className="hint">{tr("No quedan familias activas sin recibos.")}</p>
       ) : (
         <>
           <label>
@@ -245,7 +255,7 @@ export function AssignFee({
               onChange={(e) => select(Number(e.target.value))}
             >
               <option value="" disabled>
-                Elige una cuota sin cobros
+                {tr("Elige una cuota sin cobros")}
               </option>
               {options.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -256,27 +266,29 @@ export function AssignFee({
           </label>
           {original && (
             <p className="hint">
-              Cuota actual · {money(original.due)} · {number(original.award)} pt
-              · {people.length} integrantes activos
+              {tr("Cuota actual ·")} {money(original.due)} ·{" "}
+              {number(original.award)} pt · {people.length}{" "}
+              {tr("integrantes activos")}
             </p>
           )}
           {!!household && !countOk && (
             <p className="note">
-              La cantidad de integrantes queda fuera de los límites de esta
-              tarifa.
+              {tr(
+                "La cantidad de integrantes queda fuera de los límites de esta tarifa.",
+              )}
             </p>
           )}
           {countOk && required.length > 0 && (
             <>
               <p className="hint">
-                Indica los años cumplidos hoy. Solo se piden edades cuando
-                pueden cambiar la tarifa. El desglose conserva importes por
-                tramo sin guardar las edades exactas.
+                {tr(
+                  "Indica los años cumplidos hoy. Solo se piden edades cuando pueden cambiar la tarifa. El desglose conserva importes por tramo sin guardar las edades exactas.",
+                )}
               </p>
               <div className="fields">
                 {required.map((m) => (
                   <label key={m.id}>
-                    {m.fullname} · {m.minor ? "menor" : "adulto"}
+                    {m.fullname} · {m.minor ? tr("menor") : tr("adulto")}
                     <input
                       type="number"
                       inputMode="numeric"
@@ -286,7 +298,7 @@ export function AssignFee({
                       step={1}
                       min={m.minor ? 0 : 18}
                       max={m.minor ? 17 : 130}
-                      placeholder="Edad en años"
+                      placeholder={tr("Edad en años")}
                       autoComplete="off"
                     />
                   </label>
@@ -303,19 +315,19 @@ export function AssignFee({
             <div aria-live="polite">
               <Breakdown value={preview.calculation} />
               <p className="hint">
-                Al confirmar se sustituyen el importe, los puntos y el
-                calendario. Los puntos de cuota se habilitan cuando se completa
-                el pago.
+                {tr(
+                  "Al confirmar se sustituyen el importe, los puntos y el calendario. Los puntos de cuota se habilitan cuando se completa el pago.",
+                )}
               </p>
             </div>
           )}
           <button className="primary" type="submit" disabled={busy || !countOk}>
             {preview ? <Check size={17} /> : <Calculator size={17} />}
             {busy
-              ? "Procesando…"
+              ? tr("Procesando…")
               : preview
                 ? "Confirmar cuota de " + money(preview.calculation.due)
-                : "Calcular cuota"}
+                : tr("Calcular cuota")}
           </button>
         </>
       )}

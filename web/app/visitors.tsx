@@ -1,4 +1,4 @@
-import { useText } from "./language";
+import { LanguagePicker, useText, translateLabels } from "./language";
 import { FormEvent, useState, useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -36,20 +36,29 @@ import { Modal } from "./common";
 import { Scanner } from "./forms";
 import { identity } from "./branding";
 
-function paper(card: GuestCard, name: string, org: string, footer: string) {
+function paper(
+  card: GuestCard,
+  name: string,
+  org: string,
+  footer: string,
+  tr: (s: string) => string,
+) {
   const event = card.pass.startsWith("E-");
   return (
     <div className="ticket-copy visitor-print">
       <strong>{name}</strong>
-      <p>{event ? "Entrada · " + card.name : "Monedero de invitado"}</p>
+      <p>
+        {event ? tr("Entrada") + " · " + card.name : tr("Monedero de invitado")}
+      </p>
       <QRCodeSVG value={card.pass} size={146} level="M" />
       <b>{event ? card.label : card.balance + " pt"}</b>
       <small>
-        {event ? money(card.cents || 0) : "#" + (card.code || "")} · Uso interno
+        {event ? money(card.cents || 0) : "#" + (card.code || "")} ·{" "}
+        {tr("Uso interno")}
       </small>
       {!event && (
         <>
-          <small>Consulta de saldo</small>
+          <small>{tr("Consulta de saldo")}</small>
           <QRCodeSVG
             value={
               location.origin + "/invitado?cabila=" + org + "#" + card.pass
@@ -83,7 +92,7 @@ function GuestPass({
   return (
     <div className="stack">
       <div className={width === 58 ? "thermal-small" : "thermal-wide"}>
-        {paper(card, name, org, footer)}
+        {paper(card, name, org, footer, tr)}
       </div>
       <div className="club-actions">
         <button
@@ -98,10 +107,10 @@ function GuestPass({
           }}
         >
           <Copy size={16} />
-          {copied ? tr("Copiado") : "Copiar código"}
+          {copied ? tr("Copiado") : tr("Copiar código")}
         </button>
         <select
-          aria-label="Ancho del ticket"
+          aria-label={tr("Ancho del ticket")}
           className="ops-select"
           value={width}
           onChange={(e) => size(+e.target.value)}
@@ -142,7 +151,7 @@ function GuestPass({
               );
             }}
           >
-            Exportar ESC/POS
+            {tr("Exportar ESC/POS")}
           </button>
         )}
         <button className="secondary" onClick={() => window.print()}>
@@ -152,14 +161,16 @@ function GuestPass({
       </div>
       {ticket && (
         <small>
-          El archivo de impresión incluye el QR privado. Entrégalo solo al
-          agente local y retíralo después de imprimir.
+          {tr(
+            "El archivo de impresión incluye el QR privado. Entrégalo solo al agente local y retíralo después de imprimir.",
+          )}
         </small>
       )}
       {!event && (
         <p className="hint">
-          El primer QR sirve para consumir. El segundo abre este mismo saldo.
-          Guarda ambos en privado.
+          {tr(
+            "El primer QR sirve para consumir. El segundo abre este mismo saldo. Guarda ambos en privado.",
+          )}
         </p>
       )}
       {card.history?.length > 0 && (
@@ -255,7 +266,7 @@ export function GuestShop() {
     const o = new URLSearchParams(location.search).get("cabila") || "";
     choose(o);
     if (!o) {
-      err("Abre el enlace de tu cábila.");
+      err(tr("Abre el enlace de tu cábila."));
       return;
     }
     if (new URLSearchParams(location.search).has("retorno")) {
@@ -268,7 +279,9 @@ export function GuestShop() {
       const order = params.get("pedido") || "",
         key = params.get("clave") || "";
       if (!/^[a-zA-Z0-9]{11}$/.test(order) || !/^[a-f0-9]{64}$/.test(key)) {
-        err("Enlace de pedido incompleto. Abre tu enlace privado original.");
+        err(
+          tr("Enlace de pedido incompleto. Abre tu enlace privado original."),
+        );
         return;
       }
       selectOrder({ order, key });
@@ -287,6 +300,7 @@ export function GuestShop() {
         <div className="row">
           <img alt="" src={data?.icon || "/fila.svg"} width={34} height={34} />
           <h1>{data?.name || "Filà"}</h1>
+          <LanguagePicker />
         </div>
         <h2>{tr("Invitados")}</h2>
         {data?.kit?.welcome && (
@@ -294,8 +308,9 @@ export function GuestShop() {
         )}
         {returning && (
           <p className="note">
-            Vuelve a la pestaña del pedido o abre tu enlace privado. Allí verás
-            el estado del pago y el QR cuando el comercio confirme el cobro.
+            {tr(
+              "Vuelve a la pestaña del pedido o abre tu enlace privado. Allí verás el estado del pago y el QR cuando el comercio confirme el cobro.",
+            )}
           </p>
         )}
         {recovery && (
@@ -324,16 +339,18 @@ export function GuestShop() {
                   onClick={() => load(org, data.pass)}
                   disabled={busy}
                 >
-                  Actualizar saldo
+                  {tr("Actualizar saldo")}
                 </button>
               </>
             ) : (
-              <p>Compra puntos de invitado y utiliza tu QR en la barra.</p>
+              <p>
+                {tr("Compra puntos de invitado y utiliza tu QR en la barra.")}
+              </p>
             )}
             {data.web ? (
               <form className="stack" onSubmit={order}>
                 <label>
-                  Importe (€) · {data.rate} pt por euro
+                  {tr("Importe (€) ·")} {data.rate} {tr("pt por euro")}
                   <input
                     type="number"
                     min={1}
@@ -348,16 +365,16 @@ export function GuestShop() {
                 {data.online && (
                   <>
                     {pick(
-                      "Método de pago",
+                      tr("Método de pago"),
                       "channel",
-                      topupMethods(data.online),
+                      translateLabels(tr, topupMethods(data.online)),
                     )}
                     {Number.isInteger(amount) &&
                       amount > 0 &&
                       amount <= 10000 && (
                         <div className="note">
                           <strong>
-                            {amount * (data.rate || 0)} puntos ·{" "}
+                            {amount * (data.rate || 0)} {tr("puntos ·")}{" "}
                             {money(amount * 100)}
                           </strong>
                         </div>
@@ -365,23 +382,27 @@ export function GuestShop() {
                   </>
                 )}
                 {!data.pass &&
-                  input("Correo opcional", "contact", "", "email", true)}
+                  input(tr("Correo opcional"), "contact", "", "email", true)}
                 <p className="hint">
                   {data.online
-                    ? "Revisarás el importe y guardarás tu enlace privado antes de ir al proveedor de pago."
-                    : "TPV simulado. No se realizará ningún cargo. Conserva el enlace de esta página después de comprar."}
+                    ? tr(
+                        "Revisarás el importe y guardarás tu enlace privado antes de ir al proveedor de pago.",
+                      )
+                    : tr(
+                        "TPV simulado. No se realizará ningún cargo. Conserva el enlace de esta página después de comprar.",
+                      )}
                 </p>
                 <button className="primary" disabled={busy}>
                   {data.online
-                    ? "Preparar pago"
+                    ? tr("Preparar pago")
                     : data.pass
                       ? tr("Recargar")
-                      : "Comprar puntos"}
+                      : tr("Comprar puntos")}
                 </button>
               </form>
             ) : (
               <p className="hint">
-                Las compras por web están desactivadas. Acude a caja.
+                {tr("Las compras por web están desactivadas. Acude a caja.")}
               </p>
             )}
           </>
@@ -447,15 +468,15 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
           required={mode !== "purchase"}
           placeholder={
             mode === "purchase"
-              ? "Vacío para crear otro monedero"
-              : "Escanea o pega el código"
+              ? tr("Vacío para crear otro monedero")
+              : tr("Escanea o pega el código")
           }
           onChange={(e) => identify(e.target.value.trim())}
         />
       </label>
       <button type="button" className="link" onClick={() => scan(!camera)}>
         <ScanLine size={17} />
-        {camera ? tr("Cerrar cámara") : "Usar cámara"}
+        {camera ? tr("Cerrar cámara") : tr("Usar cámara")}
       </button>
       {camera && (
         <Scanner
@@ -555,29 +576,29 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
       {(gate || r.admin || r.cash) && (
         <div className="visit-stats">
           <div>
-            <small>Dentro</small>
+            <small>{tr("Dentro")}</small>
             <b>
               {selected.inside} / {selected.capacity || "∞"}
             </b>
           </div>
           <div>
-            <small>Accesos</small>
+            <small>{tr("Accesos")}</small>
             <b>{selected.visits}</b>
           </div>
           <div>
-            <small>Emitidas</small>
+            <small>{tr("Emitidas")}</small>
             <b>{selected.issued}</b>
           </div>
         </div>
       )}
     </div>
   ) : (
-    <p className="empty">No hay eventos con acceso disponible.</p>
+    <p className="empty">{tr("No hay eventos con acceso disponible.")}</p>
   );
   if (gate)
     return (
       <section className="card padding stack gate-visit">
-        <h2>Control de aforo</h2>
+        <h2>{tr("Control de aforo")}</h2>
         {eventPicker}
         {door && !archived && (
           <form
@@ -618,13 +639,13 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                   }}
                 >
                   {t ? <LogIn size={16} /> : <LogOut size={16} />}
-                  {t ? "Entrada" : "Salida"}
+                  {t ? tr("Entrada") : tr("Salida")}
                 </button>
               ))}
             </div>
             {scanner}
             <button className="primary" disabled={!pass || busy}>
-              Registrar {enter ? "entrada" : "salida"}
+              {tr("Registrar")} {enter ? tr("entrada") : tr("salida")}
             </button>
             {alert}
             {feedback && (
@@ -636,7 +657,9 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
           </form>
         )}
         {selected && !door && (
-          <p className="hint">Activa el acceso en Invitados y entradas.</p>
+          <p className="hint">
+            {tr("Activa el acceso en Invitados y entradas.")}
+          </p>
         )}
       </section>
     );
@@ -653,17 +676,19 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
           {guests ? (
             <>
               <div className="line bill-wrap">
-                <h2>Monederos de invitado</h2>
+                <h2>{tr("Monederos de invitado")}</h2>
                 {r.admin && button("policy", "", "Reglas")}
               </div>
               <p className="hint">
-                Un euro equivale a {p.rate} pt.{" "}
+                {tr("Un euro equivale a")} {p.rate} pt.{" "}
                 {v.online || (p.web && r.tpv)
-                  ? "Compra web habilitada."
-                  : "Compra web desactivada."}{" "}
+                  ? tr("Compra web habilitada.")
+                  : tr("Compra web desactivada.")}{" "}
                 {data.local
-                  ? "Registra el importe recibido en caja antes de entregar el QR."
-                  : "Los cobros son simulados."}
+                  ? tr(
+                      "Registra el importe recibido en caja antes de entregar el QR.",
+                    )
+                  : tr("Los cobros son simulados.")}
               </p>
               <div className="club-actions">
                 {(r.cash || (r.guest && r.tpv && p.web)) &&
@@ -689,7 +714,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                       if (result) set(result);
                     }}
                   >
-                    Ver QR
+                    {tr("Ver QR")}
                   </button>
                   {v.online && (
                     <a
@@ -698,7 +723,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Recargar por TPV
+                      {tr("Recargar por TPV")}
                     </a>
                   )}
                 </div>
@@ -707,11 +732,15 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                 <div className="guest-link">
                   <QRCodeSVG size={110} value={external} />
                   <div>
-                    <strong>Compra sin cuenta</strong>
+                    <strong>{tr("Compra sin cuenta")}</strong>
                     <p className="hint">
                       {v.online
-                        ? "Comparte este QR para comprar puntos. Cada invitado recibirá su propio enlace privado."
-                        : "Este QR abre la tienda en el equipo de la demostración."}
+                        ? tr(
+                            "Comparte este QR para comprar puntos. Cada invitado recibirá su propio enlace privado.",
+                          )
+                        : tr(
+                            "Este QR abre la tienda en el equipo de la demostración.",
+                          )}
                     </p>
                     <a
                       className="link"
@@ -719,7 +748,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                       rel="noreferrer"
                       href={external}
                     >
-                      Abrir tienda de invitados
+                      {tr("Abrir tienda de invitados")}
                     </a>
                   </div>
                 </div>
@@ -739,8 +768,8 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
               {door && (
                 <p className="hint">
                   {money(door.price)} ·{" "}
-                  {door.pass_only ? "Exige entrada" : "Admite carnet"} ·{" "}
-                  {door.reentry ? "Con reentrada" : "Un solo acceso"}
+                  {door.pass_only ? tr("Exige entrada") : tr("Admite carnet")} ·{" "}
+                  {door.reentry ? tr("Con reentrada") : tr("Un solo acceso")}
                 </p>
               )}
               {v.tickets
@@ -754,7 +783,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                       </small>
                     </div>
                     {a.revoked ? (
-                      <small>Anulada</small>
+                      <small>{tr("Anulada")}</small>
                     ) : (
                       <div className="club-actions">
                         {!!a.pass && (
@@ -770,7 +799,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                               })
                             }
                           >
-                            Ver QR
+                            {tr("Ver QR")}
                           </button>
                         )}
                         {r.admin && button("revoke", a.id, "Anular", "link")}
@@ -785,7 +814,9 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
       {card && (
         <Modal
           title={
-            card.pass.startsWith("E-") ? "Entrada" : "Monedero de invitado"
+            card.pass.startsWith("E-")
+              ? tr("Entrada")
+              : tr("Monedero de invitado")
           }
           close={() => set(undefined)}
         >
@@ -803,8 +834,13 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
         <>
           {mode === "policy" && (
             <>
-              {input("Puntos por euro", "rate", p.rate, "number", false, 1)}
-              {input("Límite (€) · 0 sin límite", "cap", p.cap / 100, "money")}
+              {input(tr("Puntos por euro"), "rate", p.rate, "number", false, 1)}
+              {input(
+                tr("Límite (€) · 0 sin límite"),
+                "cap",
+                p.cap / 100,
+                "money",
+              )}
               {pick(
                 tr("Alcohol"),
                 "age",
@@ -816,7 +852,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                 p.age,
               )}
               {input(
-                "Vigencia de la comprobación (horas)",
+                tr("Vigencia de la comprobación (horas)"),
                 "hours",
                 p.verify_hours,
                 "number",
@@ -824,11 +860,12 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                 1,
               )}
               {r.tpv &&
-                check("Admitir compra web por TPV simulado", "web", p.web)}
+                check(tr("Admitir compra web por TPV simulado"), "web", p.web)}
               {data.local && (
                 <p className="hint">
-                  La venta de puntos por Internet se autoriza en Cobros y banco
-                  → Recibos → Recargas por TPV.
+                  {tr(
+                    "La venta de puntos por Internet se autoriza en Cobros y banco → Recibos → Recargas por TPV.",
+                  )}
                 </p>
               )}
             </>
@@ -836,21 +873,29 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
           {mode === "door" && (
             <>
               {input(
-                "Precio (€) · 0 para acceso gratuito",
+                tr("Precio (€) · 0 para acceso gratuito"),
                 "price",
                 (door?.price || 0) / 100,
                 "money",
               )}
-              {check("Exigir cuota al día al usar carnet", "paid", door?.paid)}
-              {check("Solo con entrada", "pass_only", door?.pass_only)}
-              {check("Permitir reentrada tras salir", "reentry", door?.reentry)}
-              {check("Venta anticipada", "advance", door?.advance)}
+              {check(
+                tr("Exigir cuota al día al usar carnet"),
+                "paid",
+                door?.paid,
+              )}
+              {check(tr("Solo con entrada"), "pass_only", door?.pass_only)}
+              {check(
+                tr("Permitir reentrada tras salir"),
+                "reentry",
+                door?.reentry,
+              )}
+              {check(tr("Venta anticipada"), "advance", door?.advance)}
             </>
           )}
           {["lookup", "link", "verify", "block", "purchase"].includes(mode) &&
             scanner}
           {mode === "verify" &&
-            pick("Comprobación presencial", "age", {
+            pick(tr("Comprobación presencial"), "age", {
               unknown: "Sin verificar",
               minor: "Menor",
               adult: "Mayor de edad",
@@ -858,28 +903,29 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
             })}
           {mode === "block" && (
             <p className="hint">
-              Se bloqueará el consumo y la recarga de este QR.
+              {tr("Se bloqueará el consumo y la recarga de este QR.")}
             </p>
           )}
           {mode === "purchase" && (
             <>
               {input(tr("Importe (€)"), "amount", 10, "number", false, 1)}
               {pick(
-                data.local ? "Método de pago" : "Método simulado",
+                data.local ? tr("Método de pago") : tr("Método simulado"),
                 "method",
                 {
                   ...(r.cash ? { Efectivo: "Efectivo" } : {}),
                   ...(r.tpv ? { TPV: "TPV" } : {}),
                 },
               )}
-              {!pass && input("Correo opcional", "contact", "", "email", true)}
+              {!pass &&
+                input(tr("Correo opcional"), "contact", "", "email", true)}
             </>
           )}
           {mode === "issue" && door && (
             <>
-              {input("Nombre o referencia", "description")}
+              {input(tr("Nombre o referencia"), "description")}
               {pick(
-                data.local ? "Método de pago" : "Método simulado",
+                data.local ? tr("Método de pago") : tr("Método simulado"),
                 "method",
                 {
                   ...(door.price > 0
@@ -895,8 +941,9 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
           )}
           {mode === "revoke" && (
             <p>
-              El QR dejará de permitir el acceso. Solo se pueden anular entradas
-              sin uso.
+              {tr(
+                "El QR dejará de permitir el acceso. Solo se pueden anular entradas sin uso.",
+              )}
             </p>
           )}
         </>,

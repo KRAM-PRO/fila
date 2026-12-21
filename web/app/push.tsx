@@ -180,36 +180,40 @@ export function PushDevices({
     <div className="card padding stack">
       <h3 className="row">
         <Smartphone size={18} />
-        Avisos con Filà cerrada
+        {tr("Avisos con Filà cerrada")}
       </h3>
       <p className="hint">
-        Actívalos en tus dispositivos personales. Los avisos siguen habilitados
-        al cerrar sesión. Desvincula el dispositivo antes de prestarlo.
+        {tr(
+          "Actívalos en tus dispositivos personales. Los avisos siguen habilitados al cerrar sesión. Desvincula el dispositivo antes de prestarlo.",
+        )}
       </p>
       {!enabled ? (
         <p className="note">
-          En Editar, selecciona Aviso del navegador y guarda tus preferencias.
+          {tr(
+            "En Editar, selecciona Aviso del navegador y guarda tus preferencias.",
+          )}
         </p>
       ) : !s.key ? (
-        <p className="note">La cábila tiene Web Push desactivado.</p>
+        <p className="note">{tr("La cábila tiene Web Push desactivado.")}</p>
       ) : !s.eligible ? (
         <p className="note">
-          Los avisos externos no están disponibles para esta ficha.
+          {tr("Los avisos externos no están disponibles para esta ficha.")}
         </p>
       ) : !ready ? (
         <p className="note">
-          Usa un navegador compatible y HTTPS. En iPhone o iPad, añade Filà a la
-          pantalla de inicio y ábrela desde su icono.
+          {tr(
+            "Usa un navegador compatible y HTTPS. En iPhone o iPad, añade Filà a la pantalla de inicio y ábrela desde su icono.",
+          )}
         </p>
       ) : (
         <>
           <label>
-            Nombre del dispositivo
+            {tr("Nombre del dispositivo")}
             <input
               maxLength={48}
               value={label}
               onChange={(e) => name(e.target.value)}
-              placeholder="Mi móvil"
+              placeholder={tr("Mi móvil")}
             />
           </label>
           <label className="check">
@@ -218,18 +222,22 @@ export function PushDevices({
               checked={preview}
               onChange={(e) => show(e.target.checked)}
             />
-            Permitir que se vea el título y el comienzo del mensaje en la
-            pantalla bloqueada
+            {tr(
+              "Permitir que se vea el título y el comienzo del mensaje en la pantalla bloqueada",
+            )}
           </label>
           <small>
             {preview
-              ? "Se incluirán hasta 180 caracteres del comunicado."
-              : "Recibirás un aviso genérico. El contenido se consulta en tu buzón."}
+              ? tr("Se incluirán hasta 180 caracteres del comunicado.")
+              : tr(
+                  "Recibirás un aviso genérico. El contenido se consulta en tu buzón.",
+                )}
           </small>
           {changed && (
             <p className="note">
-              La clave del servidor ha cambiado. Al renovar, tendrás que volver
-              a vincular el navegador en tus otras cábilas.
+              {tr(
+                "La clave del servidor ha cambiado. Al renovar, tendrás que volver a vincular el navegador en tus otras cábilas.",
+              )}
             </p>
           )}
           <button
@@ -242,10 +250,10 @@ export function PushDevices({
             {busy
               ? tr("Guardando…")
               : changed
-                ? "Renovar suscripción"
+                ? tr("Renovar suscripción")
                 : current
                   ? tr("Guardar cambios")
-                  : "Activar en este dispositivo"}
+                  : tr("Activar en este dispositivo")}
           </button>
         </>
       )}
@@ -260,21 +268,23 @@ export function PushDevices({
         </p>
       )}
       {!!s.devices.length && (
-        <strong>Dispositivos vinculados · {s.devices.length}</strong>
+        <strong>
+          {tr("Dispositivos vinculados ·")} {s.devices.length}
+        </strong>
       )}
       {s.devices.map((d) => (
         <div className="bill-record" key={d.id}>
           <div>
             <strong>
               {d.label}
-              {here === d.fingerprint ? " · Este navegador" : ""}
+              {here === d.fingerprint ? tr(" · Este navegador") : ""}
             </strong>
             <small>
               {d.current
                 ? d.preview
-                  ? "Con vista previa"
-                  : "Solo aviso"
-                : "Requiere renovación"}{" "}
+                  ? tr("Con vista previa")
+                  : tr("Solo aviso")
+                : tr("Requiere renovación")}{" "}
               · {when(d.changed)}
             </small>
           </div>
@@ -284,7 +294,7 @@ export function PushDevices({
             disabled={locked}
             onClick={() => remove(d.id)}
           >
-            Desvincular
+            {tr("Desvincular")}
           </button>
         </div>
       ))}
@@ -313,12 +323,14 @@ export function PushStats({
 }: {
   stats: [string, string, string, number][];
 }) {
+  const tr = useText();
+
   if (!stats.length) return null;
   return (
     <div className="stack note">
       <strong className="row">
         <Rss size={15} />
-        Web Push por dispositivo
+        {tr("Web Push por dispositivo")}
       </strong>
       {stats.map(([, status, code, n]) => (
         <small key={status + code}>
@@ -327,7 +339,7 @@ export function PushStats({
         </small>
       ))}
       <small>
-        La aceptación del servicio del navegador no confirma la lectura.
+        {tr("La aceptación del servicio del navegador no confirma la lectura.")}
       </small>
     </div>
   );

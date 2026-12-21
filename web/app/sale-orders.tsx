@@ -76,7 +76,7 @@ export function SaleOrders({
               {p.points ? " + " + p.points + " pt" : ""}
             </strong>
             <small>
-              {channelName[p.channel]} · {p.order_code} · {when(p.created)}
+              {tr(channelName[p.channel])} · {p.order_code} · {when(p.created)}
             </small>
             {p.status === "open" && (
               <small>
@@ -86,7 +86,7 @@ export function SaleOrders({
             {p.issue && <p className="error">{p.issue}</p>}
           </div>
           <span>
-            {saleStatus[p.status]}
+            {tr(saleStatus[p.status])}
             {p.ticket ? " · Ticket #" + p.ticket : ""}
           </span>
           {close && ["open", "review"].includes(p.status) ? (

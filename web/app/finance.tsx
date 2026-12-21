@@ -1,4 +1,4 @@
-import { useText } from "./language";
+import { useText, translateLabels } from "./language";
 import { FormEvent, useState } from "react";
 import { Download, Printer } from "lucide-react";
 import { when, money } from "./model";
@@ -36,7 +36,7 @@ const totals = (s: Record<string, number>) => [
   sum(s, "6"),
   -sum(s, "7") - sum(s, "6"),
 ];
-const status: Record<string, string> = {
+const baseStatus: Record<string, string> = {
   requested: "Pendiente",
   posted: "Registrado",
   rejected: "Rechazado",
@@ -69,6 +69,7 @@ function csv(rows: (string | number)[][], name: string) {
 }
 export function FinancePanel(props: PanelProps) {
   const tr = useText();
+  const status = translateLabels(tr, baseStatus);
 
   const {
     data: {
@@ -122,12 +123,13 @@ export function FinancePanel(props: PanelProps) {
   const claim = (
     <div className="stack">
       <div className="line bill-wrap">
-        <h2>Reembolsos</h2>
+        <h2>{tr("Reembolsos")}</h2>
         {!s.closed && button("request", "", "Solicitar", "primary")}
       </div>
       <p className="hint">
-        Otra persona de administración revisa la solicitud y registra el pago.
-        El dinero se entrega por separado.
+        {tr(
+          "Otra persona de administración revisa la solicitud y registra el pago. El dinero se entrega por separado.",
+        )}
       </p>
       {s.entries
         .filter((e) => !admin || (e.debit === "6291" && !e.source))
@@ -141,7 +143,7 @@ export function FinancePanel(props: PanelProps) {
               {when(e.instant)} · {admin && people[e.actor] + " · "}
               {status[e.status]}
               {s.entries.some((j) => j.reversal === e.id)
-                ? " · Rectificado"
+                ? tr(" · Rectificado")
                 : ""}
             </small>
             {admin && e.actor !== s.me && e.status === "requested" && (
@@ -156,7 +158,7 @@ export function FinancePanel(props: PanelProps) {
   );
   const request = mode === "request" && (
     <>
-      {input("Justificante o referencia", "label")}
+      {input(tr("Justificante o referencia"), "label")}
       {input(tr("Importe (€)"), "amount", "", "money", false, 0.01)}
     </>
   );
@@ -207,7 +209,9 @@ export function FinancePanel(props: PanelProps) {
       {notice}
       {s.closed && (
         <p className="note">
-          Diario cerrado. Las nuevas operaciones quedan pendientes de integrar.
+          {tr(
+            "Diario cerrado. Las nuevas operaciones quedan pendientes de integrar.",
+          )}
         </p>
       )}
       <section className="card">
@@ -233,7 +237,7 @@ export function FinancePanel(props: PanelProps) {
                 <h2>
                   {tab === 5
                     ? org.label + " · " + (season.yr - 1) + " / " + season.yr
-                    : "Balance del ejercicio"}
+                    : tr("Balance del ejercicio")}
                 </h2>
                 {tab === 0 &&
                   !s.closed &&
@@ -252,16 +256,20 @@ export function FinancePanel(props: PanelProps) {
               <div className="visit-stats ledger-stats">
                 {stats.map((n, i) => (
                   <div key={i}>
-                    <small>{labels[i]}</small>
+                    <small>{tr(labels[i])}</small>
                     <b>{money(n)}</b>
-                    <small>Anterior · {money(comparisons[i])}</small>
+                    <small>
+                      {tr("Anterior ·")} {money(comparisons[i])}
+                    </small>
                   </div>
                 ))}
               </div>
               {!!s.delta.length && (
                 <p className="note">
-                  Hay {s.delta.length} ajustes pendientes de integrar en el
-                  diario. Este balance aún no los incluye.
+                  {tr("Hay")} {s.delta.length}{" "}
+                  {tr(
+                    "ajustes pendientes de integrar en el diario. Este balance aún no los incluye.",
+                  )}
                 </p>
               )}
               {tab === 5 ? (
@@ -277,15 +285,17 @@ export function FinancePanel(props: PanelProps) {
                       </div>
                     ))}
                   <p className="hint">
-                    {s.closed ? "Cerrado" : "Provisional"} · Importes en euros.
-                    La comparación usa el diario de la temporada anterior.
+                    {s.closed ? tr("Cerrado") : tr("Provisional")}{" "}
+                    {tr(
+                      "· Importes en euros. La comparación usa el diario de la temporada anterior.",
+                    )}
                   </p>
                 </>
               ) : (
                 <>
                   {!!s.delta.length && (
                     <details>
-                      <summary>Ver importes pendientes</summary>
+                      <summary>{tr("Ver importes pendientes")}</summary>
                       {s.delta.map(body)}
                     </details>
                   )}
@@ -312,13 +322,14 @@ export function FinancePanel(props: PanelProps) {
                   ))}
                   {s.banks.map(([label, total, count], i) => (
                     <p key={i}>
-                      {label} · {count} apuntes de extracto · variación{" "}
+                      {label} · {count} {tr("apuntes de extracto · variación")}{" "}
                       {money(total)}
                     </p>
                   ))}
                   {pos?.tills?.map((t) => (
                     <p className="hint" key={t.id}>
-                      Caja {props.data.inventory?.sites?.[t.site] || t.site} ·{" "}
+                      {tr("Caja")}{" "}
+                      {props.data.inventory?.sites?.[t.site] || t.site} ·{" "}
                       {t.closed
                         ? "Arqueo " + money(t.counted)
                         : "Abierta · esperado " + money(t.expected)}
@@ -326,7 +337,7 @@ export function FinancePanel(props: PanelProps) {
                   ))}
                   {s.seals.map(([id, t, reopened, reason]) => (
                     <p key={id} className="hint">
-                      Cierre {when(t)}{" "}
+                      {tr("Cierre")} {when(t)}{" "}
                       {reopened
                         ? "· Reapertura " + when(reopened) + " · " + reason
                         : ""}
@@ -339,17 +350,17 @@ export function FinancePanel(props: PanelProps) {
           {tab === 1 && (
             <>
               <div className="line bill-wrap">
-                <h2>Diario</h2>
+                <h2>{tr("Diario")}</h2>
                 {!s.closed && button("post", "", "Nuevo asiento", "primary")}
               </div>
               <div className="club-actions">
                 <select
-                  aria-label="Cuenta"
+                  aria-label={tr("Cuenta")}
                   className="ops-select"
                   value={filter}
                   onChange={(e) => select(e.target.value)}
                 >
-                  <option value="">Todas las cuentas</option>
+                  <option value="">{tr("Todas las cuentas")}</option>
                   {list.map(([k, v]) => (
                     <option key={k} value={k}>
                       {k} · {v}
@@ -391,7 +402,7 @@ export function FinancePanel(props: PanelProps) {
                 </button>
               </div>
               {!entries.length && (
-                <p className="empty">Todavía no hay asientos.</p>
+                <p className="empty">{tr("Todavía no hay asientos.")}</p>
               )}
               {entries.map(body)}
             </>
@@ -399,7 +410,7 @@ export function FinancePanel(props: PanelProps) {
           {tab === 2 && (
             <>
               <div className="line bill-wrap">
-                <h2>Previsto y real</h2>
+                <h2>{tr("Previsto y real")}</h2>
                 {!s.closed && button("budget", "", "Presupuestar")}
               </div>
               {budget.map(({ k, label, expected, actual }) => (
@@ -445,7 +456,7 @@ export function FinancePanel(props: PanelProps) {
           {tab === 3 && (
             <>
               <div className="line bill-wrap">
-                <h2>Plan contable</h2>
+                <h2>{tr("Plan contable")}</h2>
                 {!s.closed && button("account", "", "Nueva cuenta")}
               </div>
               {!s.closed &&
@@ -473,23 +484,23 @@ export function FinancePanel(props: PanelProps) {
           {request}
           {mode === "account" && (
             <>
-              {input("Código", "code")}
+              {input(tr("Código"), "code")}
               {input(tr("Nombre"), "label")}
             </>
           )}
           {mode === "budget" && (
             <>
               {pick(
-                "Cuenta",
+                tr("Cuenta"),
                 "code",
                 Object.fromEntries(budget.map((b) => [b.k, b.label])),
               )}
-              {input("Importe previsto (€)", "amount", "", "money")}
+              {input(tr("Importe previsto (€)"), "amount", "", "money")}
             </>
           )}
           {mode === "mode" &&
             pick(
-              "Presentación",
+              tr("Presentación"),
               "double",
               { no: "Simplificada", yes: "Partida doble" },
               s.plan.double ? "yes" : "no",
@@ -499,23 +510,23 @@ export function FinancePanel(props: PanelProps) {
               {input(tr("Concepto"), "label")}
               {s.plan.double ? (
                 <>
-                  {pick("Debe", "debit", opts, "572")}
-                  {pick("Haber", "credit", opts, "742")}
+                  {pick(tr("Debe"), "debit", opts, "572")}
+                  {pick(tr("Haber"), "credit", opts, "742")}
                 </>
               ) : (
                 <>
                   <label>
-                    Operación
+                    {tr("Operación")}
                     <select
                       value={expense ? "out" : "in"}
                       onChange={(e) => kind(e.target.value === "out")}
                     >
-                      <option value="in">Ingreso</option>
-                      <option value="out">Gasto</option>
+                      <option value="in">{tr("Ingreso")}</option>
+                      <option value="out">{tr("Gasto")}</option>
                     </select>
                   </label>
                   {pick(
-                    "Cuenta",
+                    tr("Cuenta"),
                     "code",
                     Object.fromEntries(
                       budget
@@ -531,32 +542,36 @@ export function FinancePanel(props: PanelProps) {
               )}
               {input(tr("Importe (€)"), "amount", "", "money", false, 0.01)}
               <p className="hint">
-                Usa este formulario para operaciones externas. Las cuotas,
-                compras y ventas de Filà se integran desde Resumen.
+                {tr(
+                  "Usa este formulario para operaciones externas. Las cuotas, compras y ventas de Filà se integran desde Resumen.",
+                )}
               </p>
             </>
           )}
-          {["reverse", "reopen"].includes(mode) && input("Motivo", "reason")}
+          {["reverse", "reopen"].includes(mode) &&
+            input(tr("Motivo"), "reason")}
           {mode === "close" && (
             <p>
-              Se integrarán las diferencias y quedará cerrado el diario. Las
-              operaciones posteriores requerirán una reapertura para
-              incorporarlas.
+              {tr(
+                "Se integrarán las diferencias y quedará cerrado el diario. Las operaciones posteriores requerirán una reapertura para incorporarlas.",
+              )}
             </p>
           )}
           {mode === "sync" && (
             <p>
-              Se registrarán los ajustes de cuotas confirmadas, ventas,
-              recargas, entradas y compras. Los pagos a proveedores se asignan
-              al banco.
+              {tr(
+                "Se registrarán los ajustes de cuotas confirmadas, ventas, recargas, entradas y compras. Los pagos a proveedores se asignan al banco.",
+              )}
             </p>
           )}
           {["approve", "reject"].includes(mode) && (
             <p>
               {s.entries.find((e) => e.id === key)?.label} ·{" "}
               {mode === "approve"
-                ? "Se anotará la salida en el banco. No se realizará una transferencia."
-                : "La solicitud quedará rechazada."}
+                ? tr(
+                    "Se anotará la salida en el banco. No se realizará una transferencia.",
+                  )
+                : tr("La solicitud quedará rechazada.")}
             </p>
           )}
         </>,

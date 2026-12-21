@@ -1,5 +1,26 @@
 use super::*;
-use std::collections::BTreeMap;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::LazyLock,
+};
+
+// Both the service and the web editor consume the same catalogue. A previous
+// override must stop applying as soon as its phrase becomes system-controlled.
+static EDITABLE: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
+    let catalog: BTreeMap<String, Vec<String>> =
+        serde_json::from_str(include_str!("../../../web/lib/catalog.json"))
+            .expect("Filà translation catalogue");
+    catalog
+        .into_iter()
+        .filter_map(|(key, entry)| (entry.len() == 3).then_some(key))
+        .collect()
+});
+
+fn active_terms(encoded: &str) -> Result<Terms> {
+    let mut terms = serde_json::from_str::<Terms>(encoded).map_err(fail)?;
+    terms.retain(|key, _| EDITABLE.contains(key));
+    Ok(terms)
+}
 
 const BUILTIN: [(&str, &str); 3] = [("es", "Castellano"), ("va", "Valencià"), ("en", "English")];
 type Terms = BTreeMap<String, String>;
@@ -42,7 +63,7 @@ pub(super) async fn personal(
             .fetch_optional(&mut *db)
             .await?;
     Ok(json!({"options":options(db,org).await?,"choice":choice,
-        "terms":serde_json::from_str::<Terms>(terms.as_deref().unwrap_or("{}")).map_err(fail)?}))
+        "terms":active_terms(terms.as_deref().unwrap_or("{}"))?}))
 }
 
 // Serialise selection and removal on the same policy row in both SQL engines.
@@ -89,7 +110,7 @@ pub async fn read(State(pool): State<AnyPool>, h: HeaderMap, Path(org): Path<Str
             .fetch_all(&mut *tx)
             .await?;
     for (code, terms) in rows {
-        packs[code]["terms"] = json!(serde_json::from_str::<Terms>(&terms).map_err(fail)?);
+        packs[code]["terms"] = json!(active_terms(&terms)?);
     }
     tx.commit().await?;
     Ok(Json(
@@ -138,14 +159,10 @@ fn validate(v: &Change) -> Result<String> {
             "Revisa el código, el nombre y el idioma de referencia.",
         ));
     }
-    let catalog: Value =
-        serde_json::from_str(include_str!("../../../web/lib/catalog.json")).map_err(fail)?;
     for (key, value) in &v.terms {
-        if catalog.get(key).is_none()
-            || !valid_text(value, (key.chars().count() * 3).clamp(48, 600))
-        {
+        if !EDITABLE.contains(key) || !valid_text(value, (key.chars().count() * 3).clamp(48, 600)) {
             return Err(invalid(
-                "Hay un texto desconocido, demasiado largo o con caracteres no permitidos.",
+                "Hay un texto protegido, desconocido, demasiado largo o con caracteres no permitidos.",
             ));
         }
     }

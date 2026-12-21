@@ -1,9 +1,18 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { CheckoutDialog, saleStatus, type SaleResponse } from "../checkout";
+import { PublicLanguage, LanguagePicker, useText } from "../language";
 import { api } from "../model";
 
 export default function OrderPage() {
+  return (
+    <PublicLanguage>
+      <Order />
+    </PublicLanguage>
+  );
+}
+function Order() {
+  const tr = useText(true);
   const token = useRef("");
   const [message, setMessage] = useState("Consultando tu pedido…");
   const [response, setResponse] = useState<SaleResponse>();
@@ -19,10 +28,7 @@ export default function OrderPage() {
         key,
       });
       setResponse(data);
-      setMessage(
-        saleStatus[data.status] +
-          (data.ticket ? " · Ticket #" + data.ticket : ""),
-      );
+      setMessage(saleStatus[data.status]);
       show(open && !!data.checkout);
     } catch {
       setResponse(undefined);
@@ -53,10 +59,16 @@ export default function OrderPage() {
         <div className="row">
           <img alt="" src="/fila.svg" width={34} height={34} />
           <h1>Filà</h1>
+          <LanguagePicker />
         </div>
-        <h2>Pedido de barra {response?.order}</h2>
+        <h2>
+          {tr("Pedido de barra")} {response?.order}
+        </h2>
         <p className="note" role="status">
-          {message}
+          {tr(message)}
+          {response?.ticket
+            ? " · " + tr("Ticket") + " #" + response.ticket
+            : ""}
         </p>
         {response?.checkout && (
           <button
@@ -64,12 +76,12 @@ export default function OrderPage() {
             disabled={busy}
             onClick={() => load(true)}
           >
-            Ver el pago
+            {tr("Ver el pago")}
           </button>
         )}
         {token.current && (
           <button className="link" disabled={busy} onClick={() => load(false)}>
-            Actualizar estado
+            {tr("Actualizar estado")}
           </button>
         )}
         {dialog && response?.checkout && (

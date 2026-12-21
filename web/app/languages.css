@@ -110,3 +110,25 @@ dialog:has(.language-studio) {
     position: static;
   }
 }
+.language-picker {
+  width: auto;
+  flex: 0 0 auto;
+  max-width: 46vw;
+  margin-inline-start: auto;
+  font-size: 13px;
+  min-height: 40px;
+  border-radius: 12px;
+}
+.guest-shop .row:has(.language-picker),
+.pickup .row:has(.language-picker),
+.auth-top {
+  flex-wrap: wrap;
+}
+.guest-shop .row:has(.language-picker) h1 {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.pickup .language-picker {
+  color: #15342e;
+  background: #fff;
+}

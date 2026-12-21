@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useState } from "react";
 import type { State, Template } from "./messages-model";
 
@@ -10,6 +11,8 @@ export function MessageDraft({
   publish: boolean;
   twilio: State["twilio"];
 }) {
+  const tr = useText();
+
   const [title, setTitle] = useState(template?.title || "");
   const [body, setBody] = useState(template?.body || "");
   const [sms, setSms] = useState("none");
@@ -24,7 +27,7 @@ export function MessageDraft({
   return (
     <>
       <label>
-        Título
+        {tr("Título")}
         <input
           name="title"
           value={title}
@@ -35,7 +38,7 @@ export function MessageDraft({
         />
       </label>
       <label>
-        Mensaje
+        {tr("Mensaje")}
         <textarea
           name="body"
           value={body}
@@ -55,11 +58,11 @@ export function MessageDraft({
               value={sms}
               onChange={(e) => setSms(e.target.value)}
             >
-              <option value="none">Sin SMS</option>
+              <option value="none">{tr("Sin SMS")}</option>
               {twilio?.sms && (
-                <option value={twilio.sms}>Twilio · SMS directo</option>
+                <option value={twilio.sms}>{tr("Twilio · SMS directo")}</option>
               )}
-              <option value="relay">Relé HTTPS del servidor</option>
+              <option value="relay">{tr("Relé HTTPS del servidor")}</option>
             </select>
           </label>
           {smsDirect && (
@@ -70,8 +73,9 @@ export function MessageDraft({
                   {smsText}
                 </p>
                 <small>
-                  Los mensajes largos pueden dividirse en varios SMS con coste
-                  por segmento.
+                  {tr(
+                    "Los mensajes largos pueden dividirse en varios SMS con coste por segmento.",
+                  )}
                 </small>
               </div>
             </div>
@@ -83,25 +87,28 @@ export function MessageDraft({
               value={whatsapp}
               onChange={(e) => setWhatsapp(e.target.value)}
             >
-              <option value="none">Sin WhatsApp</option>
+              <option value="none">{tr("Sin WhatsApp")}</option>
               {twilio?.whatsapp && (
                 <option value={twilio.whatsapp}>
-                  Twilio · Plantilla de WhatsApp
+                  {tr("Twilio · Plantilla de WhatsApp")}
                 </option>
               )}
-              <option value="relay">Relé HTTPS del servidor</option>
+              <option value="relay">{tr("Relé HTTPS del servidor")}</option>
             </select>
           </label>
           {waDirect && (
             <div className="p-mode">
               <div>
-                <strong>Plantilla de WhatsApp · {preview.length} / 1024</strong>
+                <strong>
+                  {tr("Plantilla de WhatsApp ·")} {preview.length} / 1024
+                </strong>
                 <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
                   {preview}
                 </p>
                 <small>
-                  Usa una sola línea en cada campo. El proveedor completa la
-                  plantilla aprobada con el título y el mensaje.
+                  {tr(
+                    "Usa una sola línea en cada campo. El proveedor completa la plantilla aprobada con el título y el mensaje.",
+                  )}
                 </small>
               </div>
             </div>
@@ -109,8 +116,10 @@ export function MessageDraft({
           {(smsDirect || waDirect) && (
             <div className="stack">
               <small>
-                Prefijos autorizados · {twilio?.prefixes.join(", ")}. Solo
-                reciben el aviso las cuentas que han activado ese canal.
+                {tr("Prefijos autorizados ·")} {twilio?.prefixes.join(", ")}
+                {tr(
+                  ". Solo reciben el aviso las cuentas que han activado ese canal.",
+                )}
               </small>
               <label className="row">
                 <input
@@ -119,8 +128,9 @@ export function MessageDraft({
                   required
                   key={sms + whatsapp}
                 />
-                Autorizo este envío por Twilio con las tarifas de la cuenta
-                configurada.
+                {tr(
+                  "Autorizo este envío por Twilio con las tarifas de la cuenta configurada.",
+                )}
               </label>
             </div>
           )}
