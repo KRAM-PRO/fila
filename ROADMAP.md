@@ -19,6 +19,7 @@ Estas mejoras aún no forman parte del [instalador de producción](https://githu
 | Permisos por campo · 34 | La cábila elige la función y el horario. El titular decide qué respuesta comparte, ve cuántas veces se ha consultado y puede retirar el permiso. | Incluir en el instalador la gestión de permisos, la retirada de acceso y el recuento de lecturas por permiso vigente. |
 | Documentos · 25 | Editor por bloques con traducciones y vista previa del ticket web y térmico, correo e informe de asamblea. | Incorporar las plantillas y la vista de campaña al instalador junto con la impresión de 58 y 80 mm. |
 | Barra sin conexión · 16, 17, 20, 40 y 44 | Reservas de invitados por terminal y evento, con tarifa propia y saldo separado. | Incorporar al instalador la carta de invitados sin alcohol, la conciliación y la devolución del sobrante. |
+| Instalaciones · 37 y 39 | Actualizaciones programadas para Linux x86-64 con una versión de producción elegida por el operador, copia cifrada e historial de cada servidor. | Incluir en el instalador el temporizador, la cancelación por identificador y el panel de seguimiento. |
 
 ## Próximas prioridades
 
@@ -75,6 +76,16 @@ Por ejemplo, si una familia termina con 20 puntos comprados sin caducidad y 5 de
 
 Por ejemplo, de un monedero con 20 puntos se apartan 8 para una barra. Quedan 12 disponibles en otras barras. Si se confirma un canje de 3 puntos y no hay más compras, el saldo final es de 17.
 
+## Actualizaciones programadas en Linux
+
+La 1.0.0 permite iniciar una [actualización con copia cifrada](docs/linux.md#actualizar-con-copia-cifrada) y programar copias locales o externas. La próxima mejora permitirá al operador preparar un cambio de versión sin interrumpir el servicio en ese momento.
+
+- [ ] Elegir una versión de producción posterior, la fecha, la hora y la duración de la ventana de inicio. Poder cancelar el cambio antes de que comience.
+- [ ] Conservar la versión activa si la ventana ha vencido o si han cambiado los archivos preparados. Evitar repetir una migración interrumpida.
+- [ ] Mostrar al superadministrador la versión en uso y el resultado de las cuatro últimas operaciones de ese servidor. Reservar la programación y la cancelación al operador del servidor.
+
+Por ejemplo, con una ventana de 03:00 a 03:30, un servidor que vuelva a encenderse a las 04:00 mantendrá la versión anterior. Si la actualización comenzó a las 03:20, podrá terminar después de las 03:30.
+
 ## Siguientes mejoras
 
 Estas propuestas amplían funciones existentes. Su alcance dependerá de las necesidades de las cábilas y, en el caso de la banca, de los servicios que ofrezca cada entidad.
@@ -83,7 +94,6 @@ Estas propuestas amplían funciones existentes. Su alcance dependerá de las nec
 |---|---|---|
 | **Dominio propio** · 25 y 33 | Una instalación dedicada usa su propio dominio. En una compartida, el [dominio de entrada](docs/produccion.md#dominio-de-entrada-opcional) redirige al principal. | Mantener el dominio de la cábila durante toda la sesión y asociar a ese dominio el acceso, las invitaciones y los enlaces de pago. |
 | **Banca** · 11 | Se generan remesas SEPA y se importan extractos e informes. La [recepción de Norma 43](docs/bancos.md#recepción-automática-de-norma-43) puede automatizarse mediante una carpeta por cuenta. | Añadir intercambio directo de ficheros donde la entidad lo ofrezca. Mantener la autorización de firma que exija cada banco y la revisión de apuntes ambiguos. |
-| **Instalaciones** · 37 y 39 | Linux permite iniciar una [actualización con copia cifrada](docs/linux.md#actualizar-con-copia-cifrada) y programar copias locales o externas. | Permitir al operador programar una actualización de producción, elegir la ventana de mantenimiento y consultar el resultado por instalación. |
 
 ## Servicios que ya se pueden configurar
 
