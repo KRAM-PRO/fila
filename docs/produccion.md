@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.29 Beta
+# Servicios de producción · Filà 0.15.30 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -681,6 +681,52 @@ En **Comunicaciones → Comunicados** los totales incluyen todos los destinatari
 
 Consulta la documentación del proveedor sobre [envío individual](https://resend.com/docs/api-reference/emails/send-email), [límites](https://resend.com/docs/api-reference/rate-limit) y [errores](https://resend.com/docs/api-reference/errors).
 
+## Estado de servicios y soporte
+
+### Consultar una cábila
+
+En **Equipo y roles → Estado de servicios**, la administración puede consultar la temporada activa sin solicitar soporte. Cada consulta queda registrada. El resumen muestra el proveedor y los permisos de cobro guardados en Filà. El comercio necesita además una configuración vigente en el servidor y las reglas de venta de cada ubicación.
+
+Marca **Solo con actividad** para ocultar los apartados sin pendientes ni incidencias. Abre una fila para ver la recomendación. **Servicios por revisar** cuenta apartados afectados. Una misma operación puede estar relacionada con varias colas. Pulsa **Actualizar** para volver a consultar el servidor.
+
+| Apartado | Qué revisar |
+|---|---|
+| TPV de cuotas | Órdenes abiertas y cargos que requieren revisión en **Cobros y banco**. |
+| Recargas por TPV | Recargas abiertas. Las que han superado 24 horas en espera o están en revisión se señalan aparte. |
+| Pedidos por TPV | Pedidos abiertos, vencidos todavía sin cerrar o en revisión. En **Caja y tickets** recupera el pago antes de repetir un cobro. |
+| Carpetas Norma 43 | Primera comprobación pendiente, fallos de lectura o cinco minutos sin lectura de una carpeta habilitada. |
+| Extractos bancarios | Ficheros con incidencias registradas en las últimas 24 horas. Pueden seguir en el recuento después de atenderlos. |
+| Impresoras y visores | Trabajos de las últimas 24 horas. Se indica si fallaron, superaron tres minutos sin recogida o llevan un minuto sin confirmación tras la recogida. Revisa el papel antes de reimprimir. |
+| Canjes sin conexión | Reservas abiertas y conflictos pendientes de resolución en **Terminales y red**. Hasta que vuelve la conexión, las ventas guardadas únicamente en el terminal quedan fuera del recuento. |
+| Envíos de campañas | Entregas en cola, en envío o en revisión de las campañas vigentes en **Comunicaciones**. |
+| Avisos web | Avisos pendientes o fuera de plazo, y avisos fallidos o caducados registrados en las últimas 24 horas. |
+| Apple Wallet | Actualizaciones pendientes o en revisión por registro de dispositivo. |
+| Google Wallet | Actualizaciones pendientes o en revisión por pase. |
+| Sesiones sin actualizar | Sesiones activas que confirmaron una versión anterior. Al recargar la temporada se actualiza esa confirmación. |
+
+Una cola vacía puede corresponder a un servicio desactivado. Los recuentos se calculan con datos locales. Consultarlos no inicia cobros, envíos ni impresiones.
+
+### Compartir el diagnóstico
+
+1. Desde **Plataforma → Soporte**, el equipo central elige una cábila delegada e indica el motivo de la solicitud. Evita poner datos personales, claves o referencias bancarias en el motivo.
+2. La administración local dispone de 24 horas para decidir en **Equipo y roles**. La autorización básica permite consultar las fechas y métodos de cobro y los totales de cuentas, invitaciones pendientes y productos agotados.
+3. Para incluir el resumen anterior, marca **Compartir también el estado de servicios durante 30 minutos** antes de autorizar. La casilla empieza desmarcada. Se comparten el proveedor, los permisos de cobro y los recuentos, sin importes, fichas, claves, mensajes, referencias de pedidos ni direcciones de dispositivos.
+4. El equipo central abre **Diagnóstico**. Cada consulta y actualización queda registrada. La ventana se cierra al ocultar la pestaña o vencer el permiso. Para impedir nuevas consultas, usa **Retirar acceso** en la cábila o **Cerrar solicitud** en la plataforma. Una nueva solicitud requiere otra aprobación.
+
+### Supervisar el servidor
+
+En **Plataforma → Estado del sistema → Tareas del servidor**, consulta la última ejecución correcta, el número de ciclos, los errores y los fallos consecutivos desde el arranque. Usa **Actualizar panel** para recuperar el estado actual. Si un ciclo falla, revisa el registro local de `fila.service`. Los contadores se reinician al arrancar de nuevo la API.
+
+| Tarea | Frecuencia habitual | Se avisa tras este tiempo sin actividad |
+|---|---|---|
+| Programación de avisos | 30 segundos | 90 segundos |
+| Cobros y reservas | 1 minuto | 2 minutos |
+| Recepción de Norma 43 | 1 minuto con `FILA_N43_DIR` activo | 2 minutos |
+| Plazos de conservación | 1 hora | 65 minutos |
+| Servicio de comunicaciones | El temporizador espera un minuto tras terminar cada ejecución | 5 minutos |
+
+El servicio de comunicaciones cuenta las consultas autenticadas a la cola cuando el servidor tiene configurada `FILA_RELAY_KEY`. Un ciclo correcto indica que la API atendió la consulta, incluso si estaba vacía. Para conocer el estado de cada entrega, consulta **Comunicaciones** en la cábila. Si faltan consultas, revisa `fila-canales.timer`, `fila-canales.service` y su configuración. La pantalla depende de que la API responda. Ante una caída completa, consulta la [operación diaria del servidor](linux.md#operación-diaria).
+
 ## Canjes sin conexión
 
 Si el servidor local de la cábila sigue accesible, continúa en la barra habitual. Si también se pierde la red local, usa **Terminales y red**. Abre esa pantalla mientras tengas conexión. Puedes dejarla abierta o preparar una carta que se pueda volver a abrir durante un corte. El primer acceso, la preparación de la carta, la confirmación de canjes y los pagos por TPV necesitan conexión.
@@ -757,7 +803,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.29
+programa=/opt/fila-0.15.30
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos

@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.29/Fila-0.15.29-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.30/Fila-0.15.30-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.29 · BETA</strong>
+  <strong>Filà 0.15.30 · BETA</strong>
   <br>
-  <sub>67,6 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.29/Fila-0.15.29-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.29">Notas de versión</a></sub>
+  <sub>67,5 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.30/Fila-0.15.30-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.30">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -102,6 +102,8 @@ Cada entidad gestiona campos privados, documentos y plazos de conservación. Pue
 <summary><strong>Equipo, turnos y eventos</strong></summary>
 
 Los perfiles de administración central, administración de cábila, socio, invitado, camarero, cajero, cocina y acceso se pueden combinar. Un administrador puede trabajar en caja solo los días asignados. El calendario gestiona disponibilidad, vacantes, relevos, fichajes y horas realizadas.
+
+En [Estado de servicios](docs/produccion.md#estado-de-servicios-y-soporte) la cábila consulta las incidencias de cobro, banco, comunicaciones, impresión y sincronización. Puede compartir estos recuentos con soporte durante 30 minutos. El panel central muestra la actividad de las tareas del servidor.
 
 La agenda incluye reservas, entradas, invitaciones, control de aforo, horarios y reentradas. El personal de acceso comprueba el estado del carnet y la cuota sin ver el saldo.
 

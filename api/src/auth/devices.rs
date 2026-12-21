@@ -5,7 +5,7 @@ mod render;
 #[cfg(test)]
 mod tests;
 
-const TTL: i64 = 180;
+pub(super) const TTL: i64 = 180;
 const MAX_DEVICES: i64 = 32;
 
 pub(super) fn available() -> bool {

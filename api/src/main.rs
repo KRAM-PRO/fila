@@ -1,3 +1,4 @@
+use fila_api::auth::platform::{Runtime, monitor::Task};
 use std::env;
 
 // The Linux updater can start the API to migrate and open the database while
@@ -106,55 +107,73 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Err("Crea la cuenta administradora desde localhost antes de activar el dominio público.".into());
         }
     }
+    let runtime = Runtime::new(data);
     if local && env::var_os("FILA_N43_DIR").is_some() {
+        let monitor = runtime.monitor.clone();
         let bank = pool.clone();
         let key = vault.clone();
         tokio::spawn(async move {
             loop {
                 wait_for_activation().await;
-                if fila_api::auth::billing::inbox::poll(&bank, &key)
+                if monitor
+                    .observe(
+                        Task::Bank,
+                        fila_api::auth::billing::inbox::poll(&bank, &key),
+                    )
                     .await
                     .is_err()
                 {
                     eprintln!("No se ha podido completar la recepción de extractos Norma 43.");
                 }
-                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                tokio::time::sleep(std::time::Duration::from_secs(Task::Bank.seconds())).await;
             }
         });
     }
+    let monitor = runtime.monitor.clone();
     let messages = pool.clone();
     tokio::spawn(async move {
         loop {
             wait_for_activation().await;
-            if let Err(e) = fila_api::auth::messages::tick(&messages).await {
+            if let Err(e) = monitor
+                .observe(Task::Campaigns, fila_api::auth::messages::tick(&messages))
+                .await
+            {
                 eprintln!("Aviso pendiente de procesamiento: {e:?}");
             }
-            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            tokio::time::sleep(std::time::Duration::from_secs(Task::Campaigns.seconds())).await;
         }
     });
+    let monitor = runtime.monitor.clone();
     let cleanup = pool.clone();
     tokio::spawn(async move {
         loop {
             wait_for_activation().await;
-            if let Err(e) = fila_api::auth::privacy::purge(&cleanup).await {
+            if let Err(e) = monitor
+                .observe(Task::Retention, fila_api::auth::privacy::purge(&cleanup))
+                .await
+            {
                 eprintln!("No se ha podido aplicar el plazo de conservación: {e:?}");
             }
-            tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+            tokio::time::sleep(std::time::Duration::from_secs(Task::Retention.seconds())).await;
         }
     });
+    let monitor = runtime.monitor.clone();
     let clock = pool.clone();
     tokio::spawn(async move {
         loop {
             wait_for_activation().await;
-            if let Err(e) = fila_api::auth::billing::settle(&clock).await {
+            if let Err(e) = monitor
+                .observe(Task::Collections, fila_api::auth::billing::settle(&clock))
+                .await
+            {
                 eprintln!("No se ha podido actualizar la espera de cobros: {e:?}");
             }
-            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            tokio::time::sleep(std::time::Duration::from_secs(Task::Collections.seconds())).await;
         }
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:4275").await?;
     println!("Filà · API en http://127.0.0.1:4275/api/health");
-    let app = fila_api::app_with_storage(pool, vault, data)
+    let app = fila_api::app_with_runtime(pool, vault, runtime)
         .layer(axum::middleware::from_fn(restrict_during_update));
     axum::serve(listener, app)
         .with_graceful_shutdown(async {

@@ -99,6 +99,13 @@ pub fn app_with_vault(pool: AnyPool, vault: auth::Vault) -> Router {
     app_with_storage(pool, vault, std::path::PathBuf::new())
 }
 pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::PathBuf) -> Router {
+    app_with_runtime(pool, vault, auth::platform::Runtime::new(data))
+}
+pub fn app_with_runtime(
+    pool: AnyPool,
+    vault: auth::Vault,
+    runtime: auth::platform::Runtime,
+) -> Router {
     Router::new()
         .route(
             "/api/health",
@@ -233,7 +240,7 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
             axum::routing::post(auth::billing::gateway::notify)
                 .layer(axum::extract::DefaultBodyLimit::max(32 * 1024)),
         )
-        .layer(axum::Extension(auth::platform::Runtime::new(data)))
+        .layer(axum::Extension(runtime))
         .layer(axum::Extension(vault))
         .with_state(pool)
 }

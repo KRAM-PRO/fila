@@ -581,6 +581,7 @@ pub(crate) struct Relay {
 }
 pub(crate) async fn relay(
     State(pool): State<AnyPool>,
+    Extension(runtime): Extension<platform::Runtime>,
     Extension(vault): Extension<Vault>,
     h: HeaderMap,
     Json(input): Json<Relay>,
@@ -594,6 +595,20 @@ pub(crate) async fn relay(
                     .is_ok_and(|s| digest(s) == digest(&format!("Bearer {key}")))
             }),
     )?;
+    // Only the authenticated worker can update this indicator. A successful
+    // poll says nothing about delivery by an external provider.
+    if input.id.is_empty() {
+        return runtime
+            .monitor
+            .observe(
+                platform::monitor::Task::Channels,
+                dispatch_relay(pool, vault, input),
+            )
+            .await;
+    }
+    dispatch_relay(pool, vault, input).await
+}
+async fn dispatch_relay(pool: AnyPool, vault: Vault, input: Relay) -> Output {
     if matches!(input.driver.as_str(), "twilio" | "twilio_status") {
         return phone::step(&pool, &vault, &input).await;
     }

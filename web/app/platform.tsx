@@ -39,6 +39,12 @@ import { ThemeButton, identity } from "./branding";
 import { Profile, logout, SupportRequest } from "./access";
 import { Scene } from "./scene";
 import { WalletStatus } from "./wallet-status";
+import {
+  ServerTasks,
+  ServiceStatus,
+  type Tasks,
+  type Overview,
+} from "./service-status";
 
 const keys = [
   "summary",
@@ -148,6 +154,7 @@ type Board = {
   started: number;
   engine: string;
   instance: string;
+  tasks: Tasks;
   errors: Record<string, [number, number]>;
   events: [string, string, number][];
   messages: [string, string, string, string, number][];
@@ -426,7 +433,29 @@ export function Platform({ who }: { who: Who }) {
     empty: number;
     pending: number;
     accounts: number;
+    operations?: Overview;
+    until_at: number;
   }>();
+  useEffect(() => {
+    if (!report || modal !== "inspect") return;
+    const dismiss = () => {
+      output(undefined);
+      open(undefined);
+    };
+    const hide = () => {
+      if (document.hidden) dismiss();
+    };
+    const timer = window.setTimeout(
+      dismiss,
+      Math.max(0, Math.min(1800000, report.until_at * 1000 - Date.now())),
+    );
+    document.addEventListener("visibilitychange", hide);
+    hide();
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, [modal, report]);
   async function refresh() {
     try {
       set(await api<Board>(panel));
@@ -506,11 +535,14 @@ export function Platform({ who }: { who: Who }) {
         panel + "/support/" + t.org,
         { action: "inspect", ticket: t.support?.ticket },
       );
+      if (document.hidden) return;
       choose(t.org);
       output(response);
       open("inspect");
       await refresh();
     } catch (e) {
+      output(undefined);
+      open(undefined);
       error(message(e));
     } finally {
       wait(false);
@@ -913,7 +945,9 @@ export function Platform({ who }: { who: Who }) {
                       <p>{t.support.reason}</p>
                       <small>
                         {t.support.approved
-                          ? "Autorizado"
+                          ? t.support.operations
+                            ? "Autorizado con estado de servicios"
+                            : "Autorizado · Solo diagnóstico básico"
                           : "Pendiente de aprobación"}{" "}
                         · Hasta {date(t.support.until_at)}
                       </small>
@@ -1078,6 +1112,7 @@ export function Platform({ who }: { who: Who }) {
                   <strong>{number(data.sales)}</strong>
                 </div>
               </section>
+              {data.tasks && <ServerTasks snapshot={data.tasks} />}
               <WalletStatus />
               <section className="card padding stack">
                 <h2>Actualización de sesiones locales</h2>
@@ -1182,8 +1217,29 @@ export function Platform({ who }: { who: Who }) {
                 pendientes · {report.empty} productos agotados
               </p>
               <p className="hint">
-                Consulta registrada. Datos de la última temporada.
+                Consulta registrada. Temporada activa · Autorización hasta{" "}
+                {date(report.until_at)}.
               </p>
+              {report.operations ? (
+                <>
+                  <h2>Estado de servicios</h2>
+                  <ServiceStatus snapshot={report.operations} />
+                </>
+              ) : (
+                <p className="hint">
+                  La administración ha autorizado solo el diagnóstico básico.
+                </p>
+              )}
+              {o && (
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => inspect(o)}
+                >
+                  <RefreshCw size={16} />
+                  Actualizar diagnóstico
+                </button>
+              )}
             </div>
           ) : (
             <form onSubmit={submit}>
@@ -1315,7 +1371,8 @@ export function Platform({ who }: { who: Who }) {
                   </label>
                   <p className="hint">
                     La administración de esta cábila tendrá 24 horas para
-                    autorizar el diagnóstico desde Equipo y roles.
+                    autorizar el diagnóstico desde Equipo y roles. Podrá
+                    compartir también los recuentos del estado de servicios.
                   </p>
                 </>
               )}

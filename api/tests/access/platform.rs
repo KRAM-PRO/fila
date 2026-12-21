@@ -389,3 +389,123 @@ async fn protected_prompts_ignore_old_overrides_and_reject_new_changes() {
     let after = call(&a, path, "central", Value::Null, 200).await.0;
     assert_eq!(after["version"], board["version"]);
 }
+
+#[tokio::test]
+async fn service_totals_require_a_separate_grant_and_exclude_other_tenants() {
+    let db = fixtures().await;
+    let a = app(db.clone());
+    let local = json!({"action":"overview"});
+    let panel = command(&a, Value::Null, 200).await;
+    assert_eq!(panel["tasks"]["rows"].as_array().unwrap().len(), 5);
+    assert!(panel.get("operations").is_none());
+    call(&a, SUPPORT, "worker", local.clone(), 403).await;
+    call(
+        &a,
+        "/api/team/lluna",
+        "central",
+        json!({
+            "action":"update","uid":"worker","assignment":{"roles":["admin"]}
+        }),
+        200,
+    )
+    .await;
+    call(&a, SUPPORT, "central", local.clone(), 403).await;
+    let yr = seed::current();
+    let stamp = fila_api::auth::now();
+    for (org, y, key) in [
+        ("lluna", yr, "one"),
+        ("lluna", yr - 1, "old"),
+        ("torres", yr, "other"),
+    ] {
+        sqlx::query("INSERT INTO print_device(org,yr,id,label,kind,site,zone,width,automatic,fingerprint,created)
+            VALUES($1,$2,$3,'Private device name','ticket','main','',80,0,$3,$4)")
+            .bind(org).bind(y).bind(key).bind(stamp).execute(&db).await.unwrap();
+        sqlx::query("INSERT INTO print_job VALUES ($1,$2,$3,$3,'sale','private-note','worker',$4,'taken',$4)")
+            .bind(org).bind(y).bind(key).bind(stamp-90).execute(&db).await.unwrap();
+    }
+    sqlx::query("INSERT INTO payment_terminal VALUES ('lluna','hidden-key','stripe-live',1,'private-settings',0)")
+        .execute(&db).await.unwrap();
+    sqlx::query("INSERT INTO sale_access(org,yr,terminal,mobile,bar,physical) VALUES ('lluna',$1,'hidden-key',1,0,1)")
+        .bind(yr).execute(&db).await.unwrap();
+    let summary = call(&a, SUPPORT, "worker", local, 200).await.0;
+    assert_eq!(summary["merchant"]["provider"], "stripe");
+    assert_eq!(summary["merchant"]["reader"], true);
+    assert_eq!(summary["merchant"]["bar"], false);
+    let list = summary["rows"].as_array().unwrap();
+    assert_eq!(list.len(), 12);
+    let print = list.iter().find(|r| r["service"] == "printing").unwrap();
+    assert_eq!(print["review"], 1);
+    assert_eq!(print["pending"], 0);
+    for marker in [
+        "private-settings",
+        "Private device name",
+        "hidden-key",
+        "private-note",
+        "worker",
+        "@example.invalid",
+    ] {
+        assert!(!summary.to_string().contains(marker));
+    }
+    for extended in [true, false] {
+        call(
+            &a,
+            SUPPORT,
+            "central",
+            json!({"action":"request","reason":"Diagnóstico de red"}),
+            200,
+        )
+        .await;
+        let info = call(&a, "/api/team/lluna", "worker", Value::Null, 200)
+            .await
+            .0;
+        assert_eq!(info["support"]["operations"], 0);
+        let ticket = &info["support"]["ticket"];
+        let inspect = json!({"action":"inspect","ticket":ticket});
+        call(&a, SUPPORT, "central", inspect.clone(), 403).await;
+        let mut grant = json!({"action":"approve","ticket":ticket});
+        if extended {
+            grant["operations"] = json!(true);
+        }
+        call(&a, SUPPORT, "worker", grant, 200).await;
+        let view = call(&a, SUPPORT, "central", inspect.clone(), 200).await.0;
+        assert_eq!(view.get("operations").is_some(), extended);
+        if extended {
+            assert_eq!(view["operations"]["rows"], summary["rows"]);
+            assert_eq!(view["operations"]["merchant"], summary["merchant"]);
+        }
+        // An expired request must not pass its scope to the next approval.
+        sqlx::query("UPDATE support_request SET until_at=0 WHERE org='lluna'")
+            .execute(&db)
+            .await
+            .unwrap();
+        call(&a, SUPPORT, "central", inspect, 403).await;
+    }
+}
+
+#[tokio::test]
+async fn sales_overview_counts_active_guest_and_mixed_tickets_once() {
+    let db = fixtures().await;
+    let a = app(db.clone());
+    let total = command(&a, Value::Null, 200).await["sales"]
+        .as_i64()
+        .unwrap();
+    for (key, n, guest, voided) in [
+        ("sale-guest", 80001_i64, "guest", 0_i64),
+        ("sale-member", 80002_i64, "", 0_i64),
+        ("sale-voided", 80003_i64, "", 1_i64),
+    ] {
+        sqlx::query("INSERT INTO sale_ticket(org,yr,id,number,member,operator,site,till,meeting,instant,channel,place,detail,note,points,cents,method,payload,guest,voided)
+            VALUES('lluna',$1,$2,$3,$4,'worker','main','','',100,'bar','','[]','',2,100,'Efectivo','',$5,$6)")
+            .bind(seed::current()).bind(key).bind(n).bind(i64::from(guest.is_empty())).bind(guest)
+            .bind(voided).execute(&db).await.unwrap();
+        if guest.is_empty() {
+            sqlx::query("INSERT INTO demo_entry VALUES('lluna',$1,$2,1,100,0,-2,'Puntos','','')")
+                .bind(seed::current())
+                .bind(key)
+                .execute(&db)
+                .await
+                .unwrap();
+        }
+    }
+    assert_eq!(command(&a, Value::Null, 200).await["sales"], total + 2);
+}

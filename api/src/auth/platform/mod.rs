@@ -4,8 +4,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 pub mod backup;
+pub mod monitor;
+mod operations;
 #[derive(Clone)]
 pub struct Runtime {
+    pub monitor: monitor::Monitor,
     data: PathBuf,
     started: i64,
     errors: Arc<Mutex<BTreeMap<u16, (u64, i64)>>>,
@@ -14,6 +17,7 @@ pub struct Runtime {
 impl Runtime {
     pub fn new(data: PathBuf) -> Self {
         Self {
+            monitor: monitor::Monitor::default(),
             data,
             started: now(),
             errors: Default::default(),
@@ -95,9 +99,10 @@ pub(crate) struct Support {
     reason: String,
     until_at: i64,
     pub(crate) approved: i64,
+    pub(crate) operations: i64,
 }
 pub(crate) async fn request(c: &mut AnyConnection, org: &str) -> Result<Option<Support>> {
-    Ok(sqlx::query_as("SELECT ticket,reason,until_at,CAST(CASE WHEN approved_by IS NULL THEN 0 ELSE 1 END AS BIGINT) approved
+    Ok(sqlx::query_as("SELECT ticket,reason,until_at,operations,CAST(CASE WHEN approved_by IS NULL THEN 0 ELSE 1 END AS BIGINT) approved
         FROM support_request WHERE org=$1 AND until_at>$2").bind(org).bind(now()).fetch_optional(c).await?)
 }
 #[derive(Serialize, FromRow)]
@@ -190,7 +195,9 @@ pub(super) async fn dashboard(
         (SELECT count(*) FROM demo_fee f JOIN club c ON c.org=f.org AND c.active=f.yr),
         (SELECT count(*) FROM demo_fee f JOIN club c ON c.org=f.org AND c.active=f.yr WHERE paid=due),
         (SELECT count(*) FROM demo_item i JOIN club c ON c.org=i.org AND c.active=i.yr),
-        (SELECT count(*) FROM demo_entry e JOIN club c ON c.org=e.org AND c.active=e.yr WHERE points<0 AND e.method='Puntos')")
+        (SELECT count(*) FROM sale_ticket t JOIN club c ON c.org=t.org AND c.active=t.yr WHERE t.voided=0)
+        + (SELECT count(*) FROM demo_entry e JOIN club c ON c.org=e.org AND c.active=e.yr WHERE e.points<0 AND e.method='Puntos'
+           AND NOT EXISTS(SELECT 1 FROM sale_ticket t WHERE t.org=e.org AND t.yr=e.yr AND t.id=e.request_id))")
         .fetch_one(&mut *conn).await?;
     let events = sqlx::query_as::<_, (String, String, i64)>(
         "SELECT org,detail,instant FROM platform_log ORDER BY instant DESC,id LIMIT 60",
@@ -220,10 +227,11 @@ pub(super) async fn dashboard(
     } else {
         vec![]
     };
+    let tasks = runtime.monitor.overview(runtime.started, pilot)?;
     let errors = runtime.errors.lock().map_err(fail)?.clone();
     Ok(Json(
         json!({"local":pilot,"orgs":orgs,"year":yr,"members":members,"fees":fees,"settled":settled,"items":items,"sales":sales,
-        "sync":sync,"events":events,"messages":messages,"engine":engine,"started":runtime.started,"errors":errors,
+        "sync":sync,"events":events,"messages":messages,"engine":engine,"started":runtime.started,"errors":errors,"tasks":tasks,
         "backups":backups,"backupEnabled":supported,"instance":instance}),
     ))
 }
@@ -473,10 +481,21 @@ pub(super) async fn change(
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum Assistance {
-    Request { reason: String },
-    Approve { ticket: String },
-    Close { ticket: String },
-    Inspect { ticket: String },
+    Request {
+        reason: String,
+    },
+    Approve {
+        ticket: String,
+        #[serde(default)]
+        operations: bool,
+    },
+    Overview,
+    Close {
+        ticket: String,
+    },
+    Inspect {
+        ticket: String,
+    },
 }
 pub(super) async fn support(
     State(db): State<AnyPool>,
@@ -485,7 +504,10 @@ pub(super) async fn support(
     Json(action): Json<Assistance>,
 ) -> Output {
     let u = user(&db, &h).await?;
-    require(u.terminal.is_empty())?;
+    require(u.terminal.is_empty() && u.preview_role.is_empty())?;
+    if matches!(&action, Assistance::Inspect { .. } | Assistance::Overview) {
+        limit(&db, &format!("operations:{}:{}", u.uid, org), 30).await?;
+    }
     let mut tx = db.begin().await?;
     // The policy row serialises approvals and suspensions for this organisation.
     require(
@@ -496,11 +518,27 @@ pub(super) async fn support(
             .rows_affected()
             == 1,
     )?;
-    if u.root == 0 {
+    if u.root == 0 || matches!(&action, Assistance::Overview) {
         require(team::scope(&mut tx, &u, &org).await?.admin)?;
     }
     let mut body = json!({"ok":true});
     let event = match action {
+        Assistance::Overview => {
+            let yr: i64 = sqlx::query_scalar("SELECT active FROM club WHERE org=$1")
+                .bind(&org)
+                .fetch_one(&mut *tx)
+                .await?;
+            let data = operations::snapshot(&mut tx, &org, yr).await?;
+            audit(
+                &mut tx,
+                &u.uid,
+                &org,
+                "Consulta local del estado de servicios",
+            )
+            .await?;
+            tx.commit().await?;
+            return Ok(Json(data));
+        }
         Assistance::Request { reason } => {
             require(u.root == 1)?;
             let reason = text(&reason, 6, 180)?;
@@ -513,16 +551,16 @@ pub(super) async fn support(
             require(delegated == 0)?;
             changed(sqlx::query("INSERT INTO support_request(org,ticket,issuer,reason,until_at) VALUES($1,$2,$3,$4,$5)
                 ON CONFLICT(org) DO UPDATE SET ticket=excluded.ticket,issuer=excluded.issuer,reason=excluded.reason,
-                until_at=excluded.until_at,approved_by=NULL WHERE support_request.until_at<=$6")
+                until_at=excluded.until_at,approved_by=NULL,operations=0 WHERE support_request.until_at<=$6")
                 .bind(&org).bind(Uuid::new_v4().to_string()).bind(&u.uid).bind(reason).bind(now()+86400).bind(now())
                 .execute(&mut *tx).await?.rows_affected())?;
             format!("Soporte solicitado · {reason}")
         }
-        Assistance::Approve { ticket } => {
+        Assistance::Approve { ticket, operations } => {
             require(u.root == 0)?;
             changed(
                 sqlx::query(
-                    "UPDATE support_request SET approved_by=$1,until_at=$2
+                    "UPDATE support_request SET approved_by=$1,until_at=$2,operations=$6
                 WHERE org=$3 AND ticket=$4 AND approved_by IS NULL AND issuer<>$1 AND until_at>$5",
                 )
                 .bind(&u.uid)
@@ -530,11 +568,17 @@ pub(super) async fn support(
                 .bind(&org)
                 .bind(ticket)
                 .bind(now())
+                .bind(i64::from(operations))
                 .execute(&mut *tx)
                 .await?
                 .rows_affected(),
             )?;
-            "Diagnóstico autorizado durante 30 minutos".into()
+            if operations {
+                "Diagnóstico y estado de servicios autorizados durante 30 minutos"
+            } else {
+                "Diagnóstico autorizado durante 30 minutos"
+            }
+            .into()
         }
         Assistance::Close { ticket } => {
             changed(
@@ -549,17 +593,19 @@ pub(super) async fn support(
         }
         Assistance::Inspect { ticket } => {
             require(u.root == 1)?;
-            let ok: i64 = sqlx::query_scalar(
-                "SELECT COUNT(*) FROM support_request WHERE org=$1 AND ticket=$2 AND issuer=$3
-                AND approved_by IS NOT NULL AND until_at>$4",
+            let (share, until): (i64, i64) = sqlx::query_as(
+                "SELECT s.operations,s.until_at FROM support_request s
+                 JOIN membership m ON s.org=m.org AND s.approved_by=m.uid
+                 WHERE s.org=$1 AND s.ticket=$2 AND s.issuer=$3 AND s.until_at>$4
+                   AND s.approved_by<>s.issuer AND (','||m.roles||',') LIKE '%,admin,%'",
             )
             .bind(&org)
-            .bind(ticket)
+            .bind(&ticket)
             .bind(&u.uid)
             .bind(now())
-            .fetch_one(&mut *tx)
-            .await?;
-            require(ok == 1)?;
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or_else(denied)?;
             // Read only operational settings and totals. No identity, QR or itemised data.
             let (yr,starts,ends,methods):(i64,String,String,String)=sqlx::query_as(
                 "SELECT yr,starts,ends,methods FROM demo_season WHERE org=$1 AND yr=(SELECT active FROM club WHERE org=$1)")
@@ -575,7 +621,17 @@ pub(super) async fn support(
             .fetch_one(&mut *tx)
             .await?;
             body = json!({"starts":starts,"ends":ends,"methods":methods,"empty":empty,"pending":pending,"accounts":accounts});
-            "Consulta de diagnóstico de soporte".into()
+            body["until_at"] = json!(until);
+            if share == 1 {
+                body["operations"] = operations::snapshot(&mut tx, &org, yr).await?;
+            }
+            require(until > now())?;
+            if share == 1 {
+                "Consulta de diagnóstico de soporte y estado de servicios"
+            } else {
+                "Consulta de diagnóstico de soporte"
+            }
+            .into()
         }
     };
     log(&mut tx, &u.uid, &org, &event).await?;

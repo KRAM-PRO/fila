@@ -9,6 +9,7 @@ import {
   type KeyStart,
 } from "./passkey-client";
 import { Privacy } from "./privacy";
+import { LocalServices } from "./service-status";
 import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowRight,
@@ -1297,6 +1298,7 @@ export type SupportRequest = {
   ticket: string;
   reason: string;
   approved: number;
+  operations: number;
   until_at: number;
 };
 type TeamData = {
@@ -1317,6 +1319,8 @@ export function Team({
   const tr = useText();
 
   const path = "/api/team/" + org.org;
+  const [shared, shareStatus] = useState("");
+  const system = useText(true);
   const [data, set] = useState<TeamData>(),
     [error, err] = useState(""),
     [busy, wait] = useState(false),
@@ -1354,7 +1358,11 @@ export function Team({
       await api("/api/platform/support/" + org.org, {
         action,
         ticket: data?.support?.ticket,
+        ...(action === "approve"
+          ? { operations: !!shared && shared === data?.support?.ticket }
+          : {}),
       });
+      shareStatus("");
       await refresh();
     } catch (e) {
       err(message(e));
@@ -1392,6 +1400,7 @@ export function Team({
           </button>
         </div>
         {!form && <ErrorText text={error} />}
+        {data && <LocalServices key={org.org} org={org.org} />}
         {data?.support && !who.root && (
           <div className="broadcast stack">
             <h2>
@@ -1405,6 +1414,36 @@ export function Team({
                 "Permite consultar durante 30 minutos las fechas y métodos de cobro, y los totales de invitaciones, cuentas y productos agotados. Cada consulta queda registrada.",
               )}
             </p>
+            {!data.support.approved ? (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  disabled={busy}
+                  checked={shared === data.support.ticket}
+                  onChange={(e) =>
+                    shareStatus(e.target.checked ? data.support!.ticket : "")
+                  }
+                />
+                {system(
+                  "Compartir también el estado de servicios durante 30 minutos",
+                )}
+              </label>
+            ) : (
+              <strong>
+                {system(
+                  data.support.operations
+                    ? "Estado de servicios compartido"
+                    : "Solo diagnóstico básico",
+                )}
+              </strong>
+            )}
+            {(!data.support.approved || !!data.support.operations) && (
+              <p>
+                {system(
+                  "Incluye el proveedor, los permisos de cobro y los recuentos de banco, ventas, avisos, Wallet, impresión y sincronización. No incluye nombres, importes, claves ni mensajes.",
+                )}
+              </p>
+            )}
             <small>
               {tr("Vence el")} {when(data.support.until_at)}
             </small>

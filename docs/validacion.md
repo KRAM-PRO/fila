@@ -70,7 +70,7 @@ Los números corresponden a [los requisitos acordados](requisitos.md). Las prueb
 | 34 | Campos privados o compartidos, PDF cifrado, consentimiento, declaración nominal del titular, caducidad, exportación y supresión de esos campos. La Beta 0.15.29 incorpora [confirmación con llave y exportación ampliada](produccion.md#autorizaciones-y-privacidad) después de este informe. Quedan fuera la supresión integral de una persona, la firma certificada y una revisión de cumplimiento. |
 | 35 | Diseño adaptable, manifiesto, modos claro y oscuro y vistas por función. Hace falta red para arrancar desde cero. |
 | 36 | Marca Filà. Sin estudio de disponibilidad de marcas o dominios. |
-| 37 | Gestión central de cábilas y módulos, diagnóstico autorizado y auditado, totales, sesiones, errores, avisos, copias y restauración en otro archivo SQLite. |
+| 37 | Gestión central de cábilas y módulos, diagnóstico autorizado y auditado, totales, sesiones, errores, avisos, copias y restauración en otro archivo SQLite. La Beta 0.15.30 añade [tareas programadas y diagnóstico opcional de colas](produccion.md#estado-de-servicios-y-soporte) después de este informe. |
 | 38 | Datos, API, interfaz, pruebas y documentación por fase, con historial Git. |
 | 39 | Instaladores para Linux x86-64 y Mac Apple Silicon. SQLite y pruebas con PostgreSQL 17. Configuración de Compose validada. Se ensayó el instalador dentro de contenedores Linux, sin desplegar la pila de Compose. Preparación de carga S3 en seco, sin conectar ningún depósito. Sin despliegue automático a producción. |
 | 40 | Bloqueo, riesgo limitado o reserva exclusiva con conciliación. Solo socios adultos con QR fijo sin PIN y artículos sin alcohol en una pantalla abierta. Las incidencias requieren revisión. |
