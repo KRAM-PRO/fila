@@ -12,7 +12,7 @@ def item(name, version, license, folder):
     for p in sorted(folder.iterdir()):
         if p.is_file() and p.name.lower().startswith(('license','licence','copying','notice','copyright','ofl.')) and p.suffix not in ['.js','.ts']:
             notices.append(p.read_text(errors='replace')+'\n')
-data=json.loads(subprocess.check_output(['cargo','metadata','--locked','--offline','--format-version','1','--filter-platform','aarch64-apple-darwin']))
+data=json.loads(subprocess.check_output(['cargo','metadata','--locked','--offline','--format-version','1','--filter-platform',sys.argv[3] if len(sys.argv)>3 else 'aarch64-apple-darwin']))
 for dep in data['packages']:
     if dep['name']!='fila-api':
         item(dep['name'],dep['version'],dep.get('license'),Path(dep['manifest_path']).parent)

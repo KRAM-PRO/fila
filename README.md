@@ -1,115 +1,109 @@
-# Filà
+<p align="center">
+  <img src="docs/imagenes/portada.svg" alt="Filà · Gestión de cábilas, comparsas y asociaciones" width="100%">
+</p>
 
-Filà ayuda a cábilas, comparsas y asociaciones a gestionar socios, cuotas familiares y consumiciones en una misma aplicación. Cada entidad tiene su propio equipo, catálogo, calendario de cobros e identidad visual.
+<p align="center">
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.4/Fila-0.15.4-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <br>
+  <sub><strong>0.15.4 · Versión de prueba</strong> &nbsp;·&nbsp; 62 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Guía de Linux</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.4/Fila-0.15.4-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.4">Notas de versión</a></sub>
+</p>
 
-## Características
+<p align="center">
+  <a href="#cuotas-y-puntos">Cuotas y puntos</a> ·
+  <a href="#barra-y-cocina">Barra y cocina</a> ·
+  <a href="#banco-y-tesorería">Banco y tesorería</a> ·
+  <a href="#la-vida-de-la-cábila">La vida de la cábila</a> ·
+  <a href="#licencia">Licencia</a>
+</p>
 
-### Socios, familias y cuotas
+**Filà** reúne el censo, las cuotas familiares, el carnet digital y las ventas de barra. Cada cábila tiene su propio escudo, colores, equipo, calendario y tesorería. Una persona puede pertenecer a varias entidades y mantener saldos y permisos independientes.
 
-La administración puede dar de alta a una familia, añadir integrantes y gestionar bajas sin perder el historial. Cada cábila elige si admite altas manuales, importaciones de Excel o CSV, invitaciones personales y solicitudes con aprobación. Los enlaces y códigos QR se pueden compartir desde la aplicación o mediante el cliente de correo del equipo.
+La aplicación funciona en móvil y escritorio. Incluye una **demo con 500 socios ficticios** repartidos en tres cábilas y un **piloto vacío** con datos y claves independientes. Hay instaladores para [Linux x86-64](docs/linux.md) y [macOS con Apple Silicon](docs/guia-local.md#empezar-con-el-instalador-de-mac).
 
-Una cuota puede cubrir a una persona o a toda una familia. La cábila fija el importe, los puntos que concede, las fechas de cobro y los métodos de pago admitidos. Los socios pueden consultar lo que han pagado y cuánto les queda pendiente.
+## Cuotas y puntos
 
-Los puntos se desbloquean cuando se confirma el pago completo. Por ejemplo, una familia con una cuota de 300 € y 150 puntos puede pagar en tres plazos de 100 €. Al completar el tercer pago, sus integrantes disponen de los 150 puntos compartidos y cada uno se identifica con su propio carnet.
+Una familia comparte una cuota de **300 €** que incluye **150 puntos**. Cada integrante tiene su propio QR. La cábila admite varios métodos de pago y exige confirmación bancaria para las domiciliaciones.
 
-### Cobros y banco
+| Movimiento | Pagado y confirmado | Puntos disponibles |
+|---|---:|---:|
+| La familia entrega 50 € en efectivo | 50 € | 0 |
+| Se envía un recibo de 100 € al banco | 50 € | 0 |
+| Se confirma un pago de 150 € con tarjeta | 200 € | 0 |
+| El banco confirma los 100 € del recibo | **300 €** | **150** |
 
-- Pago de cuotas con tarjeta en Stripe Checkout o con tarjeta y Bizum en Redsys, en entornos de pruebas. Cada cábila configura su terminal. El pedido se puede retomar y el recibo espera una autorización firmada antes de liberar puntos.
-- Tipos de cuota con importes por adulto y menor, descuentos y puntos. Pago único, plazos fijos o aportaciones libres.
-- Calendario de cobro con días de gracia, recargos y prórrogas individuales.
-- Recibos con seguimiento de los importes por cobrar, pendientes de confirmación y confirmados. Las devoluciones conservan el historial y permiten reintentar el cobro.
-- Cuentas de cobro, registro de mandatos firmados y descarga de remesas SEPA Core de prueba en XML. Cada cuenta puede solicitar apuntes individuales, agrupados o según convenio.
-- Importación de extractos en euros con Norma 43, detección de duplicados y conciliación manual o automática por referencia e importe. Revisión de abonos agrupados con desglose por familia.
-- Vista previa de extractos y avisos bancarios XML compatibles (camt.053, camt.054 y pain.002). Revisión de rechazos y devoluciones antes de aplicarlos a las cuotas y los puntos.
+La administración fija los importes por adulto y menor, descuentos, plazos, prórrogas y recargos. El titular puede compartir los puntos, repartirlos o combinar ambas opciones. También puede limitar consumos por día o producto y consultar los movimientos de cada carnet.
 
-### Temporadas y eventos
+## Barra y cocina
 
-Cada cábila define su calendario y prepara la siguiente temporada mientras la actual sigue abierta. Puede renovar a todos los socios activos o elegir las familias que continúan. Los números de socio y los carnets se conservan. Los pagos y el saldo de puntos empiezan a cero.
+El camarero prepara el pedido y lee el QR. Filà comprueba el saldo, la edad y las existencias. Al cobrar, descuenta los ingredientes y envía la comanda a cocina. El cliente puede seguir su número de pedido en la pantalla de recogida.
 
-La agenda muestra la fecha, la hora, el lugar y las plazas disponibles de cada evento. Los socios adultos pueden reservar su plaza y los responsables pueden gestionar las de los menores a su cargo. La administración puede consultar las inscripciones y comparar socios activos, cuotas, importes cobrados y puntos consumidos entre temporadas.
+<p align="center">
+  <a href="docs/imagenes/barra.png"><img src="docs/imagenes/barra.png" width="69%" alt="Terminal de barra con carta de productos y cobro mixto"></a>
+  &nbsp;
+  <a href="docs/imagenes/cocina.png"><img src="docs/imagenes/cocina.png" width="26.4%" alt="Comandas, notas y alérgenos en el móvil de cocina"></a>
+</p>
 
-### Carnet digital, barra y stock
+- **Caja** admite puntos, efectivo, tarjeta simulada y pagos mixtos. Incluye apertura, arqueo, tickets, devoluciones y reposición de existencias.
+- **Invitados** pueden adquirir puntos en la web de prueba o en caja y usar el QR en el móvil o en un ticket de 58 u 80 mm.
+- **Almacén** controla recetas, costes, lotes, caducidades, mínimos, traspasos y mermas por ubicación. Permite comparar proveedores y registrar pedidos, albaranes y fianzas.
+- **Pedidos móviles** permiten consultar la carta y los alérgenos, identificar la mesa por QR y seguir la preparación. La venta de alcohol a menores está bloqueada.
 
-- El carnet muestra el código QR, los puntos disponibles y los movimientos de la cuota.
-- El camarero selecciona los artículos y escanea el QR con la cámara o un lector.
-- La venta actualiza el saldo y las existencias en la misma operación. Filà impide cobrar si faltan puntos o stock y bloquea la venta de alcohol a menores.
-- El personal de acceso puede validar el carnet y consultar el estado de la cuota sin ver el saldo.
+## Banco y tesorería
 
-### Equipo e identidad de cada cábila
+La tesorería puede conciliar un único abono de **100 €** con dos recibos de **40 € y 60 €**. Si el banco devuelve el primero, Filà conserva el segundo y registra el ajuste en el historial de la familia afectada.
 
-Una persona puede pertenecer a varias cábilas y tener permisos diferentes en cada una. Filà distingue ocho perfiles de acceso, desde superadministración y administración hasta socio, invitado, camarero, cajero, cocina y control de acceso.
+<p align="center">
+  <a href="docs/imagenes/banco.png"><img src="docs/imagenes/banco.png" width="69%" alt="Extractos de varias entidades y revisión de una remesa"></a>
+  &nbsp;
+  <a href="docs/imagenes/temporadas.png"><img src="docs/imagenes/temporadas.png" width="26.4%" alt="Comparativa entre temporadas y agenda de eventos"></a>
+</p>
 
-El equipo puede combinar roles, delegar funciones concretas e invitar a nuevos usuarios. Las cuentas admiten doble factor, llaves de acceso en navegadores compatibles y cierre remoto de sesiones. Los terminales compartidos permiten cambiar de turno con un PIN personal.
+| Función | Qué permite hacer |
+|---|---|
+| [Domiciliaciones y extractos](docs/bancos.md) | Registrar mandatos, preparar remesas SEPA Core de prueba, importar Norma 43 y revisar avisos XML camt.053, camt.054 y pain.002. |
+| [TPV de cuotas](docs/tpv.md) | Elegir Redsys con tarjeta y Bizum o Stripe Checkout con tarjeta, retomar pedidos y comprobar la autorización firmada en el entorno de pruebas. |
+| Contabilidad | Llevar un diario simplificado o por partida doble, controlar presupuestos y deudas, registrar subvenciones y patrocinios y preparar el informe de la asamblea. |
+| Temporadas | Renovar familias, conservar carnets, comparar socios, cuotas, importes cobrados y consumo de puntos y empezar el ejercicio con saldo nuevo. |
 
-Cada entidad puede elegir colores, cargar su escudo como imagen o SVG y personalizar los nombres del menú. Cada usuario puede elegir castellano, valenciano o inglés para los menús de cada cábila. Los formularios y las instrucciones siguen en castellano. La interfaz se adapta al móvil y al escritorio y ofrece modo claro y oscuro.
+## La vida de la cábila
 
-### Privacidad y documentos
+<details>
+<summary><strong>Socios, carnets y privacidad</strong></summary>
 
-Cada cábila puede solicitar datos adicionales, PDF, consentimientos y autorizaciones de menores. Los campos tienen un plazo de conservación y pueden ser privados o compartirse con administración. El titular puede consultar sus respuestas, retirarlas, descargarlas o pedir su supresión.
+Altas manuales, invitaciones por enlace o QR, solicitudes con aprobación e importación de Excel o CSV. El carnet admite fotografía, PIN, QR fijo o temporal, bloqueo, reemisión e impresión. Los usuarios pueden consultar el origen y la caducidad de sus puntos, recargar y solicitar transferencias.
 
-### Monederos y pases
+Cada entidad gestiona campos privados, documentos, autorizaciones de menores y plazos de conservación. Los titulares pueden consultar, exportar o retirar sus respuestas. El acceso admite segundo factor, llaves de acceso compatibles y cierre remoto de sesiones.
 
-Una familia puede utilizar un fondo común, distribuirlo en saldos individuales o combinar las dos modalidades. El titular asigna puntos y fija límites diarios y restricciones por producto. La cábila decide si permite recargas con la cuota pendiente, cómo se aplican las bonificaciones y qué puntos pueden transferirse.
+</details>
 
-Cada socio puede consultar el origen y la caducidad de sus puntos, solicitar un envío y confirmar transferencias. El carnet admite fotografía, PIN de compra, QR fijo o temporal, bloqueo, reemisión e impresión. La emisión para Apple Wallet y Google Wallet requiere configurar las credenciales de cada proveedor.
+<details>
+<summary><strong>Equipo, turnos y eventos</strong></summary>
 
-### Almacenes y proveedores
+Los perfiles de administración central, administración de cábila, socio, invitado, camarero, cajero, cocina y acceso se pueden combinar. Un administrador puede trabajar en caja solo los días asignados. El calendario gestiona disponibilidad, vacantes, relevos, fichajes y horas realizadas.
 
-Las barras y almacenes tienen existencias independientes. Filà permite registrar envases, unidades, mililitros y gramos, preparar recetas y calcular costes y márgenes. Cada venta descuenta los ingredientes disponibles en la ubicación elegida. El personal puede consultar lotes, caducidades, mínimos, recuentos, traspasos y mermas.
+La agenda incluye reservas, entradas, invitaciones, control de aforo, horarios y reentradas. El personal de acceso comprueba el estado del carnet y la cuota sin ver el saldo.
 
-La administración puede comparar precios, preparar pedidos, registrar albaranes, adjuntar documentos, revisar el texto reconocido en macOS y liquidar fianzas, sobrantes y pagos. La previsión semanal se basa en los consumos registrados durante los últimos 30 días.
+</details>
 
-### Caja, comandas y pedidos móviles
+<details>
+<summary><strong>Identidad, avisos y dispositivos</strong></summary>
 
-El terminal admite puntos, efectivo, tarjeta simulada y pagos mixtos, con equivalencia y redondeo configurables. Cada ubicación puede abrir una caja, registrar un fondo inicial, consultar y reimprimir tickets y cerrar con un arqueo. La administración puede devolver una venta y decidir si repone las existencias.
+Cada cábila elige su paleta, sube un escudo en imagen o SVG y adapta los nombres del menú. Hay modos claro y oscuro y menús en castellano, valenciano e inglés. Los formularios siguen en castellano.
 
-Los socios pueden consultar la carta y los alérgenos, pedir desde el móvil o abrir el enlace QR de una mesa. La cocina recibe comandas por zona y puede modificar las indicaciones y actualizar el estado de cada preparación. La pantalla de recogida muestra los números de pedido sin identificar a los clientes.
+El buzón incluye plantillas, avisos de cuota y turnos, programación y preferencias por canal. En una pantalla previamente abierta se pueden reservar puntos para canjes sin conexión y conciliar las ventas al recuperar la red. Se admiten lectores de teclado y un programa local para tickets ESC/POS, visores y cajones.
 
-### Invitados y control de accesos
+</details>
 
-- Venta simulada de puntos en caja y por web, con monedero anónimo, correo opcional o vinculación a una cuenta.
-- Consulta, recarga y consumo con un mismo QR en pantalla o ticket de 58 u 80 mm. Tarifas propias y verificación de edad en caja, con pulsera o antes de cada venta.
-- Entradas gratuitas, de pago e invitaciones con venta anticipada. Control de aforo, horarios, cuota, salidas y reentradas por evento.
+<details>
+<summary><strong>Administración central y copias</strong></summary>
 
-### Turnos y fichajes
+El equipo central activa módulos, supervisa sesiones e indicadores agregados y presta soporte temporal con autorización y registro de actividad. Las copias locales de SQLite se cifran y se pueden verificar y restaurar en un archivo separado. Se pueden preparar planes por temporada, socio o evento. La facturación de Filà permanece desactivada.
 
-- Calendario por persona, día, horario, evento y ubicación. Disponibilidad, vacantes, inscripción voluntaria y relevos con aprobación y control de solapamientos.
-- Asignación temporal de funciones de caja, barra, cocina y acceso. Un administrador puede limitar sus turnos de caja sin perder sus ajustes.
-- Avisos en el calendario, fichajes e informe de horas previstas y realizadas con exportación CSV.
+</details>
 
-### Tesorería e informes
+### Alcance de la versión de prueba
 
-- Registro simplificado o por partida doble, plan de cuentas, caja, banco y deudas con proveedores. Integración de cobros confirmados, ventas, entradas, recargas y compras.
-- Presupuestos y desviaciones, patrocinios, donaciones, subvenciones y solicitudes de reembolso con revisión por otra persona.
-- Diario con rectificaciones, cierres y reapertura justificada. Exportaciones CSV e informe imprimible para la asamblea.
-
-### Comunicaciones
-
-- Buzón interno, avisos del navegador con la web abierta, plantillas y programación por cábila, grupo o función.
-- Avisos automáticos de cuota pendiente, próxima caducidad de puntos y comienzo de turno. Preferencias personales, retirada de consentimiento y estadísticas por canal.
-- Cola para correo, SMS, WhatsApp Business y actualizaciones de pases mediante un relé externo configurable. Estos canales necesitan proveedor y credenciales.
-
-### Red local y terminales aislados
-
-- Acceso local opcional por HTTPS. Canjes de puntos en una pantalla previamente abierta, con bloqueo inicial, riesgo limitado o saldo reservado por dispositivo.
-- Cola local con confirmación en el servidor, detección de conflictos y protección frente a reenvíos.
-- Entrada por lectores de teclado y agente local para tickets ESC/POS, comandas, visores de texto y cajones. La conexión física depende del equipo.
-
-### Aplicación para Mac
-
-El instalador para Mac con Apple Silicon reúne el servidor, la web y la base de datos local. Al abrir Filà puedes elegir una demo con tres cábilas y 500 socios ficticios o un piloto vacío para crear tu primera cábila. Cada entorno guarda sus datos y sus claves por separado. Ambos están destinados a pruebas.
-
-### Administración de la plataforma
-
-- Alta, suspensión y reactivación de cábilas, con módulos configurables por entidad.
-- Indicadores globales de socios y cuotas sin mostrar datos personales.
-- Soporte temporal autorizado por la cábila y registro de las consultas.
-- Comunicados internos para una entidad o para todas, con fecha de caducidad.
-- Seguimiento de sesiones pendientes de actualización, actividad y errores.
-- Copias locales cifradas y restauración en un archivo independiente.
-- Borradores de plan por temporada, socio o evento. La facturación de Filà permanece desactivada.
-
-**Alcance de las pruebas.** La demo usa un simulador local por defecto. En cuotas se puede activar el TPV de pruebas de Redsys o Stripe. El envío de remesas, los pagos de barra y las recargas siguen siendo simulaciones. El piloto mantiene el TPV desactivado. Los cobros reales, la validación de pases con los emisores y la sincronización entre servidores están pendientes.
+El [informe de validación](docs/validacion.md) recoge los recorridos comprobados. Los ficheros bancarios se procesan localmente y la presentación de remesas es simulada. La demo incluye TPV de cuotas de prueba. Las recargas y los pagos con tarjeta en barra se simulan. El piloto mantiene el TPV desactivado. Apple Wallet, Google Wallet, los envíos externos y los periféricos requieren credenciales o equipos compatibles y validación con cada proveedor.
 
 ## Licencia
 

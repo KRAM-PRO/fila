@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+# Read from stdin. Never write uploaded images to a shared path.
+export OMP_THREAD_LIMIT=1
+exec tesseract stdin stdout -l "${FILA_OCR_LANG:-spa}"

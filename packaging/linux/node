@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+unset LD_PRELOAD LD_LIBRARY_PATH NODE_OPTIONS NODE_PATH
+exec "$dir/ld-musl-x86_64.so.1" --library-path "$dir" "$dir/node-musl" "$@"

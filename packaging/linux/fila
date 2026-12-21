@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+umask 077
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+[ "$(uname -s)/$(uname -m)" = Linux/x86_64 ] || { echo "Se requiere Linux x86-64." >&2; exit 1; }
+case "${1:-iniciar}" in
+  dispositivo) shift; exec "$root/bin/fila-device" "$@" ;;
+  comprobar)
+    printf '%s' '{"kind":"display","width":58,"lines":["Fila"]}' | "$root/bin/fila-device" >/dev/null
+    exec "$root/bin/node" "$root/comprobar.mjs" ;;
+  iniciar|demo)
+    if [ -z "${FILA_OCR:-}" ] && command -v tesseract >/dev/null 2>&1; then
+        export FILA_OCR="$root/bin/fila-ocr"
+    fi
+    exec "$root/bin/node" "$root/servidor.mjs" "${1:-iniciar}" ;;
+  *) echo 'Uso: fila [iniciar | demo | comprobar | dispositivo]' >&2; exit 1 ;;
+esac

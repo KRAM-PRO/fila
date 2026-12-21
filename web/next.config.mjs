@@ -3,6 +3,8 @@ const config = {
   ...(process.env.FILA_BUNDLE === "1"
     ? { output: "standalone", experimental: { isrFlushToDisk: false } }
     : {}),
+  // Logos and product images are prepared by the Rust API.
+  images: { unoptimized: true },
   devIndicators: false,
   poweredByHeader: false,
   async rewrites() {

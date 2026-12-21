@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="302" height="48" viewBox="0 0 302 48" role="img" aria-labelledby="label">
+  <title id="label">Descargar para Linux x86-64</title>
+  <rect x="0.5" y="0.5" width="301" height="47" rx="11" fill="#116350" stroke="#42967b"/>
+  <g stroke="#ffda91" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M29 13v14m-6-6 6 6 6-6M19 28v4q0 2 2 2h16q2 0 2-2v-4"/>
+  </g>
+  <text x="54" y="30" fill="#fff" font-family="Helvetica, Arial, sans-serif" font-size="16.5" font-weight="bold">Descargar para Linux x86-64</text>
+</svg>

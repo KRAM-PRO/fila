@@ -1,0 +1,117 @@
+import { spawn } from "node:child_process";
+import { mkdir } from "node:fs/promises";
+import { createServer } from "node:net";
+import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { homedir } from "node:os";
+
+const root = import.meta.dirname;
+const demo = process.argv[2] === "demo";
+const mode = demo ? "demo" : "local";
+const base =
+  process.env.FILA_HOME ||
+  join(process.env.XDG_DATA_HOME || join(homedir(), ".local/share"), "fila");
+const data = resolve(base, mode);
+const host = "127.0.0.1";
+const children = new Set();
+let stopping = false;
+process.umask(0o077);
+
+function stop(code) {
+  if (stopping) return;
+  stopping = true;
+  process.exitCode = code;
+  for (const p of children) p.kill("SIGTERM");
+  setTimeout(() => {
+    for (const p of children) p.kill("SIGKILL");
+  }, 8000).unref();
+}
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+  process.on(signal, () => stop(0));
+function service(name, cmd, args, env) {
+  const p = spawn(join(root, "bin", cmd), args, {
+    env,
+    stdio: ["ignore", "inherit", "inherit"],
+    cwd: root,
+  });
+  children.add(p);
+  p.on("error", () => {
+    children.delete(p);
+    console.error("No se pudo iniciar " + name + ".");
+    stop(1);
+  });
+  p.on("exit", () => {
+    children.delete(p);
+    if (!stopping) {
+      console.error("Se ha detenido " + name + ".");
+      stop(1);
+    }
+  });
+}
+function available(port) {
+  return new Promise((ok, fail) => {
+    const test = createServer();
+    test.on("error", () =>
+      fail(
+        Error(
+          "El puerto " +
+            port +
+            " no está disponible. Cierra la otra instancia antes de continuar.",
+        ),
+      ),
+    );
+    test.listen(port, host, () => test.close(ok));
+  });
+}
+async function ready(port) {
+  for (let i = 0; i < 240 && !stopping; i++) {
+    try {
+      const r = await fetch("http://" + host + ":" + port + "/api/health", {
+        signal: AbortSignal.timeout(1500),
+        redirect: "error",
+      });
+      if (r.ok && (await r.json()).mode === mode) return;
+    } catch {}
+    await delay(250);
+  }
+  throw Error("El servidor no ha respondido a tiempo.");
+}
+try {
+  await available(4275);
+  await available(3275);
+  await mkdir(data, { recursive: true, mode: 0o700 });
+  const api = {
+    ...process.env,
+    FILA_DATA_DIR: data,
+    FILA_DEMO: demo ? "1" : "0",
+    FILA_LOCAL: demo ? "0" : "1",
+  };
+  delete api[demo ? "FILA_DATABASE_URL" : "FILA_DEMO_DATABASE_URL"];
+  if (!stopping) service("la API", "fila-api", [], api);
+  await ready(4275);
+  const env = {
+    ...process.env,
+    PORT: "3275",
+    HOSTNAME: host,
+    NODE_ENV: "production",
+    NEXT_TELEMETRY_DISABLED: "1",
+  };
+  delete env.FILA_DATABASE_URL;
+  delete env.FILA_DEMO_DATABASE_URL;
+  if (!stopping)
+    service("la web", "node", [join(root, "web", "server.js")], env);
+  await ready(3275);
+  if (!stopping)
+    console.log(
+      "\nFilà · " +
+        (demo ? "Demostración" : "Piloto") +
+        " disponible en http://localhost:3275\nDatos en " +
+        data +
+        "\nPulsa Ctrl+C para salir.\n",
+    );
+} catch (e) {
+  if (!stopping) {
+    console.error(e.message);
+    stop(1);
+  }
+}
