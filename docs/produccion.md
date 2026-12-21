@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.17 Beta
+# Servicios de producción · Filà 0.15.18 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -205,6 +205,7 @@ Resuelve el cobro con el proveedor antes de pulsar **Revisar y cerrar** e indica
 |---|---|---|
 | Web y descarga por HTTPS | Certificado de [Let’s Encrypt](https://letsencrypt.org/es/) u otra autoridad TLS y su clave | Nginx, en `ssl_certificate` y `ssl_certificate_key` |
 | Firma de un archivo `.pkpass` | [Pass Type ID Certificate de Apple](https://developer.apple.com/help/account/capabilities/create-wallet-identifiers-and-certificates/), clave del emisor e intermedio WWDR correspondiente | Variables `FILA_APPLE_CERT`, `FILA_APPLE_KEY` y `FILA_APPLE_WWDR` |
+| Actualización de un pase de Apple Wallet | El certificado Pass Type ID y la misma clave del emisor | [Servicio de actualizaciones y APNs](#actualizaciones-de-apple-wallet) |
 | Alta de un pase en Google Wallet | [Cuenta de servicio autorizada](https://developers.google.com/wallet/generic/getting-started/auth/rest) y clave JSON | Variables `FILA_GOOGLE_KEY_FILE`, `FILA_GOOGLE_ISSUER` y `FILA_GOOGLE_CLASS` |
 
 No copies la clave privada de Nginx al directorio de Wallet. Renueva por separado el certificado de Apple cuando corresponda. Para el carnet web con QR y el ticket impreso puedes utilizar Filà sin configurar los emisores de Wallet.
@@ -262,7 +263,7 @@ FILA_GOOGLE_CLASS=<sufijo-de-la-clase>
 
 Reinicia Filà con `sudo systemctl restart fila`. El titular puede solicitar el pase desde su carnet. El servidor aplica el estado y saldo actuales al leer el QR.
 
-Si quieres enviar mensajes a quienes guardan el carnet, consulta [Mensajes directos en Google Wallet](#mensajes-directos-en-google-wallet). La emisión de un pase y el consentimiento para enviar mensajes son independientes.
+Si quieres enviar mensajes a quienes guardan el carnet, consulta [Actualizaciones de Apple Wallet](#actualizaciones-de-apple-wallet) y [Mensajes directos en Google Wallet](#mensajes-directos-en-google-wallet). La emisión de un pase y el consentimiento para enviar mensajes son independientes.
 
 ### Estado y renovación de Wallet
 
@@ -359,7 +360,7 @@ Crear el enlace no envía el mensaje. La aceptación del proveedor se muestra al
 
 ## Correo, SMS, WhatsApp y avisos de Wallet
 
-El buzón de Filà es interno. Para recibir notificaciones con Filà cerrada activa [Web Push](#avisos-web-push). Para las campañas por correo puedes habilitar Resend, un relé HTTPS propio o ambos. Para SMS y WhatsApp Business puedes elegir Twilio o el relé. Para Wallet puedes enviar [mensajes directos a Google Wallet](#mensajes-directos-en-google-wallet) o utilizar la integración de tu relé. Los avisos de Apple Wallet requieren un relé que implemente esa integración. Cada destinatario elige sus canales en **Comunicaciones → Preferencias**. El canal externo empieza desactivado para el usuario.
+El buzón de Filà es interno. Para recibir notificaciones con Filà cerrada activa [Web Push](#avisos-web-push). Para las campañas por correo puedes habilitar Resend, un relé HTTPS propio o ambos. Para SMS y WhatsApp Business puedes elegir Twilio o el relé. Para Wallet puedes enviar [mensajes directos a Google Wallet](#mensajes-directos-en-google-wallet) o utilizar la integración de tu relé. Para Apple puedes activar [actualizaciones directas del carnet y avisos](#actualizaciones-de-apple-wallet). Cada destinatario elige sus canales en **Comunicaciones → Preferencias**. El canal externo empieza desactivado para el usuario.
 
 ### Preparar el servidor de comunicaciones
 
@@ -455,6 +456,38 @@ FILA_TWILIO_KEYS='{"<Account SID AC>":{"key":"<API Key SID SK>","secret":"<secre
 **Seguimiento de SMS y WhatsApp** muestra el último estado comunicado por el proveedor. Un mensaje aceptado puede seguir en cola y un mensaje enviado al operador puede carecer de confirmación de entrega. Filà consulta cada referencia hasta diez veces durante las primeras 24 horas. La lectura depende de los ajustes del destinatario en WhatsApp. Consulta la [lista de estados de Twilio](https://www.twilio.com/docs/messaging/api/message-resource#message-status-values) para interpretar los acuses.
 
 Si se interrumpe una petición de envío, busca el mensaje en la consola del proveedor antes de volver a publicarlo. Filà deja las respuestas ambiguas para revisión manual. **Cerrar incidencia** registra la resolución y conserva el historial sin reenviar. Revisa los avisos programados antes de cambiar de cuenta, remitente, plantilla o prefijos. Un cambio en esos datos detiene los envíos afectados para revisión.
+
+### Actualizaciones de Apple Wallet
+
+La instalación Linux permite actualizar el saldo y el estado de los carnets personales de socios adultos. El pase puede recibir además el último comunicado de la cábila si el titular lo autoriza. Los pases estáticos siguen disponibles. En un pase guardado antes de activar el servicio, vuelve a descargar el carnet desde Filà con la opción de actualizaciones.
+
+#### Servidor y certificado
+
+1. Activa el dominio HTTPS de Filà. Puedes usar [Let’s Encrypt](https://letsencrypt.org/es/) para Nginx. Sigue [Configurar emisores](#configurar-emisores) y [Preparar el servidor de comunicaciones](#preparar-el-servidor-de-comunicaciones). Para [actualizar los pases](https://developer.apple.com/documentation/walletpasses/adding-a-web-service-to-update-passes) se reutilizan el **Pass Type ID** y la misma clave privada que firman el pase.
+2. En `/etc/fila/cola.env` conserva `FILA_RELAY_KEY`. Mueve a este archivo las variables `FILA_APPLE_CERT`, `FILA_APPLE_KEY`, `FILA_APPLE_WWDR`, `FILA_APPLE_TYPE`, `FILA_APPLE_TEAM` y, si corresponde, `FILA_APPLE_PASSWORD`. El firmante y el proceso de envíos necesitan la misma identidad. Usa archivos PEM regulares con rutas absolutas y permisos restringidos. Añade los identificadores de las cábilas autorizadas, separados por comas.
+
+```ini
+FILA_APPLE_UPDATE_ORGS=cabila-uno,cabila-dos
+```
+
+3. Activa el envío directo a Apple en `/etc/fila/canales.env`.
+
+```ini
+FILA_APPLE_APNS=1
+```
+
+4. Mantén `FILA_PUBLIC_ORIGIN` en `/etc/fila/fila.env`. Usa la plantilla de Nginx de esta versión. Publica `/apple-wallet/v1/` hacia la web en `127.0.0.1:3275` con GET, POST y DELETE y conserva la cabecera `Authorization`. Evita registrar las URL, las cabeceras y los cuerpos de estas peticiones. Bloquea el acceso público a `/api/apple-wallet` y `/api/relay`. El lanzador genera una clave interna nueva en cada arranque.
+5. Permite conexiones HTTP/2 salientes por TLS a `api.push.apple.com` en el puerto 443. Sigue [Activar los envíos](#activar-los-envíos). Al renovar la identidad de Apple, conserva el tipo de pase y actualiza los archivos para ambos procesos. Mantén accesible el dominio original de los pases emitidos.
+
+#### Uso del carnet
+
+- El titular abre su carnet, elige **Guardar con actualizaciones** y lo añade a Apple Wallet. Debe mantener activadas las actualizaciones automáticas en Wallet. Para un pase solo con QR elige **Apple Wallet · Solo carnet**. Evita guardar dos copias distintas.
+- Filà muestra el saldo según las reglas de la cuota, la familia y los puntos vigentes. La actualización puede tardar varios minutos. La autorización del cobro depende del saldo y los permisos vigentes en Filà.
+- En **Comunicaciones → Preferencias → Editar**, el socio puede autorizar los avisos del pase una vez que el dispositivo se haya registrado. Al borrar el pase del último dispositivo y recibir la baja, Filà retira ese permiso. La aplicación admite hasta diez dispositivos por pase.
+- En **Comunicaciones → Comunicados → Redactar** elige **Actualizar el aviso de Apple Wallet**. Limita el texto a cambios relacionados con el carnet. Evita publicidad y datos privados. El contenido puede verse en todos los dispositivos que guardan ese pase. El aviso nuevo sustituye al anterior. Se puede combinar con Google Wallet y el buzón. Si utilizas un relé para los pases, elige únicamente el relé.
+- Si se cancela el aviso o se retira el permiso, se elimina del pase en la próxima actualización. Si el socio pierde el teléfono, bloquea el carnet y regenera el QR. El pase antiguo queda sin acceso al QR nuevo. Al cambiar de temporada o regenerar el QR, guarda el nuevo carnet y vuelve a autorizar los avisos.
+- Filà envía a APNs un aviso vacío. Wallet recupera el pase firmado por HTTPS. **Disponibles para descargar** cuenta los avisos publicados para los socios. El panel de dispositivos muestra el último cambio de cada registro, incluidos los cambios de saldo. Una aceptación de Apple no acredita descarga ni lectura. El teléfono decide cómo mostrar los avisos según sus ajustes.
+- Los [errores de APNs](https://developer.apple.com/documentation/usernotifications/handling-notification-responses-from-apns) por token inválido retiran el registro afectado. Los fallos temporales admiten hasta cinco intentos con espera. Si aparece **Para revisar**, comprueba el identificador de pase, la clave, la vigencia del certificado y la conexión. Un cambio posterior del carnet genera una nueva actualización.
 
 ### Mensajes directos en Google Wallet
 

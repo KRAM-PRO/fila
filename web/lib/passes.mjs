@@ -59,36 +59,83 @@ function appleColours(hex) {
     labelColor: ink,
   };
 }
+export function applePayload(card, settings) {
+  const pass = {
+    formatVersion: 1,
+    passTypeIdentifier: settings.type,
+    teamIdentifier: settings.team,
+    serialNumber: card.serial,
+    organizationName: card.club,
+    description: card.title
+      ? card.title + " · " + card.club
+      : "Carnet de " + card.club,
+    logoText: card.club,
+    ...appleColours(card.accent),
+    generic: {
+      primaryFields: [
+        { key: "name", label: card.title || "SOCIO", value: card.name },
+      ],
+      secondaryFields: [
+        { key: "number", label: "NÚMERO", value: String(card.number) },
+      ],
+    },
+    barcodes: [
+      {
+        format: "PKBarcodeFormatQR",
+        message: card.pass,
+        messageEncoding: "iso-8859-1",
+      },
+    ],
+  };
+  if (card.authentication) {
+    if (
+      card.type !== settings.type ||
+      !/^https:\/\/[^/]+\/apple-wallet$/.test(card.service) ||
+      !/^[a-zA-Z0-9_-]{43}$/.test(card.authentication)
+    )
+      throw Error("issuer");
+    pass.webServiceURL = card.service;
+    pass.authenticationToken = card.authentication;
+    pass.sharingProhibited = true;
+    if (card.voided) {
+      pass.voided = true;
+      delete pass.barcodes;
+      pass.generic = {
+        primaryFields: [
+          { key: "name", label: "ESTADO", value: "Carnet inactivo" },
+        ],
+      };
+    } else {
+      pass.generic.secondaryFields.push({
+        key: "points",
+        label: "PUNTOS",
+        value: String(card.points),
+      });
+      pass.generic.backFields = [
+        {
+          key: "notice",
+          label: "Último aviso de la cábila",
+          value: card.notice
+            ? card.notice.title + "\n" + card.notice.body
+            : "Sin avisos",
+          ...(card.notice ? { changeMessage: "%@" } : {}),
+        },
+        { key: "season", label: "Temporada", value: String(card.year) },
+        {
+          key: "info",
+          label: "Saldo",
+          value:
+            "Puede tardar en actualizarse. Consulta el saldo actual y las condiciones de uso en Filà.",
+        },
+      ];
+    }
+  }
+  return pass;
+}
 export async function apple(card, icons, settings) {
   const dir = await mkdtemp(join(tmpdir(), "fila-pass-"));
   try {
-    const pass = {
-      formatVersion: 1,
-      passTypeIdentifier: settings.type,
-      teamIdentifier: settings.team,
-      serialNumber: card.serial,
-      organizationName: card.club,
-      description: card.title
-        ? card.title + " · " + card.club
-        : "Carnet de " + card.club,
-      logoText: card.club,
-      ...appleColours(card.accent),
-      generic: {
-        primaryFields: [
-          { key: "name", label: card.title || "SOCIO", value: card.name },
-        ],
-        secondaryFields: [
-          { key: "number", label: "NÚMERO", value: String(card.number) },
-        ],
-      },
-      barcodes: [
-        {
-          format: "PKBarcodeFormatQR",
-          message: card.pass,
-          messageEncoding: "iso-8859-1",
-        },
-      ],
-    };
+    const pass = applePayload(card, settings);
     const files = {
       "pass.json": Buffer.from(JSON.stringify(pass)),
       "icon.png": icons[0],

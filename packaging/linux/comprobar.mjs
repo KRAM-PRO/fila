@@ -31,6 +31,7 @@ for (const file of [
   "canales.mjs",
   "twilio.mjs",
   "google-wallet.mjs",
+  "apple-wallet.mjs",
   "push/driver.mjs",
   "push/generate.mjs",
   "fila-canales.service",

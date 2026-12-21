@@ -23,16 +23,6 @@ fn route(o: &str) -> Option<String> {
     .then(|| format!("{issuer}.{class}"))
 }
 
-async fn serial(c: &mut AnyConnection, o: &str, y: i64, uid: &str) -> Result<Option<String>> {
-    let pass:Option<String>=sqlx::query_scalar("SELECT d.pass FROM membership m JOIN demo_member d ON m.org=d.org AND m.member_id=d.id
-       JOIN roster r ON r.org=d.org AND r.id=d.id AND r.yr=$2 JOIN org_policy p ON p.org=d.org
-       LEFT JOIN credential k ON k.org=d.org AND k.member=d.id JOIN club b ON b.org=d.org AND b.active=r.yr
-       WHERE d.org=$1 AND m.uid=$3 AND r.minor=0 AND r.enabled=1 AND COALESCE(k.blocked,0)=0
-       AND p.paused=0 AND (','||p.disabled||',') NOT LIKE '%,wallet,%'
-       AND ((','||m.roles||',') LIKE '%,socio,%' OR (','||m.roles||',') LIKE '%,admin,%')")
-       .bind(o).bind(y).bind(uid).fetch_optional(c).await?;
-    Ok(pass.filter(|v| !v.is_empty()).map(|v| digest(&v)))
-}
 pub(super) async fn consent(
     c: &mut AnyConnection,
     o: &str,

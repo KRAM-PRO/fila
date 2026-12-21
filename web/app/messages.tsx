@@ -21,6 +21,7 @@ const channels: Record<string, string> = {
   whatsapp: "WhatsApp Business",
   wallet: "Actualización de pase por relé",
   google_wallet: "Mensaje directo en Google Wallet",
+  apple_wallet: "Avisos en Apple Wallet",
 };
 const groups: Record<string, string> = {
   all: "Todas las cuentas",
@@ -36,6 +37,9 @@ const groups: Record<string, string> = {
   shift: "Turno en las próximas 24 horas",
 };
 const statuses: Record<string, string> = {
+  published: "Disponibles para descargar",
+  replaced: "Sustituidos por otro aviso",
+  idle: "Sin cambios",
   ready: "En la aplicación",
   queued: "En cola",
   withdrawn: "Retirados",
@@ -228,6 +232,9 @@ export function MessagesPanel(props: PanelProps) {
           body,
           channels,
           google_class,
+          apple_type: channels.includes("apple_wallet")
+            ? s.apple_wallet?.type
+            : "",
           sender: delivery === "direct" ? s.sender : "",
           sms_route,
           whatsapp_route,
@@ -240,7 +247,15 @@ export function MessagesPanel(props: PanelProps) {
       );
     }
     if (action === "preferences")
-      await send({ action, channels, google_class, phone: v("phone") });
+      await send({
+        action,
+        channels,
+        google_class,
+        apple_serial: channels.includes("apple_wallet")
+          ? s.apple_wallet?.serial
+          : "",
+        phone: v("phone"),
+      });
     if (action === "remove" || action === "cancel")
       await send({ action, id: key });
   }
@@ -320,7 +335,11 @@ export function MessagesPanel(props: PanelProps) {
                 {button("preferences", "", "Editar")}
               </div>
               {Object.entries(channels)
-                .filter(([k]) => k !== "google_wallet" || !!s.google_wallet)
+                .filter(
+                  ([k]) =>
+                    (k !== "google_wallet" || !!s.google_wallet) &&
+                    (k !== "apple_wallet" || !!s.apple_wallet),
+                )
                 .map(([k, label]) => (
                   <div key={k} className="bill-record">
                     <strong>{label}</strong>
@@ -329,6 +348,23 @@ export function MessagesPanel(props: PanelProps) {
                     </small>
                   </div>
                 ))}
+              {s.apple_wallet && (
+                <div className="note stack">
+                  <strong>
+                    Apple Wallet · {s.apple_wallet.devices}{" "}
+                    {s.apple_wallet.devices === 1
+                      ? "dispositivo"
+                      : "dispositivos"}
+                  </strong>
+                  <small>
+                    {!s.apple_wallet.eligible
+                      ? "Las actualizaciones requieren un carnet propio de socio adulto."
+                      : s.apple_wallet.devices
+                        ? "En Editar puedes elegir si la cábila puede publicar avisos en tu pase. El saldo se actualiza por separado."
+                        : "Desde tu carnet, elige Guardar con actualizaciones y añade el pase a Apple Wallet. Vuelve a abrir Preferencias para activar los avisos."}
+                  </small>
+                </div>
+              )}
               {s.google_wallet?.class_id && (
                 <p className="hint">
                   {s.google_wallet.eligible
@@ -390,6 +426,32 @@ export function MessagesPanel(props: PanelProps) {
                 <h2>Envíos y programación</h2>
                 {button("publish", "", "Redactar", "primary")}
               </div>
+              {s.apple_wallet && (
+                <div className="bill-record stack">
+                  <strong>
+                    Apple Wallet · Actualizaciones de los dispositivos
+                  </strong>
+                  {!s.apple_stats?.length && (
+                    <span>Sin pases vinculados esta temporada.</span>
+                  )}
+                  {s.apple_stats?.map(([state, count]) => (
+                    <span key={state}>
+                      {statuses[state] || state} · {count}
+                    </span>
+                  ))}
+                  <small>
+                    El estado corresponde al último cambio de cada dispositivo,
+                    incluido el saldo. Apple puede aceptar una actualización
+                    aunque el teléfono aún no la haya descargado.
+                  </small>
+                  {s.apple_stats?.some(([state]) => state === "review") && (
+                    <small>
+                      Revisa el certificado y el servicio de envíos. El próximo
+                      cambio del pase generará un nuevo aviso.
+                    </small>
+                  )}
+                </div>
+              )}
               {s.google_wallet?.class_id && (
                 <div className="bill-record stack">
                   <strong>Google Wallet · Mensajes en el pase</strong>
@@ -685,6 +747,7 @@ export function MessagesPanel(props: PanelProps) {
                 .filter(
                   ([k]) =>
                     k !== "google_wallet" &&
+                    k !== "apple_wallet" &&
                     (mode !== "publish" ||
                       !["email", "sms", "whatsapp"].includes(k)),
                 )
@@ -695,6 +758,24 @@ export function MessagesPanel(props: PanelProps) {
                     mode === "publish" ? k === "inbox" : pref.includes(k),
                     k,
                   ),
+                )}
+              {s.apple_wallet &&
+                (mode === "publish" || s.apple_wallet.devices > 0) && (
+                  <div className="note stack">
+                    {check(
+                      mode === "publish"
+                        ? "Actualizar el aviso de Apple Wallet"
+                        : "Autorizo avisos en mi pase de Apple Wallet",
+                      "channels",
+                      mode === "preferences" && s.apple_wallet.active,
+                      "apple_wallet",
+                    )}
+                    <small>
+                      {mode === "publish"
+                        ? "Solo para cambios relacionados con el carnet. El último aviso sustituye al anterior. Evita promociones y datos personales. No combines el envío directo con el relé."
+                        : "El aviso será visible en todos los dispositivos que hayan guardado el pase. Si retiras el permiso se borrará en la siguiente actualización."}
+                    </small>
+                  </div>
                 )}
               {s.google_wallet?.class_id &&
                 (mode === "publish" || s.google_wallet.eligible) && (
@@ -710,7 +791,7 @@ export function MessagesPanel(props: PanelProps) {
                     <small>
                       Todos los que hayan guardado el pase podrán leer el aviso.{" "}
                       {mode === "publish"
-                        ? "Usa solo información relacionada con el carnet y evita datos personales. Elige un único canal de pases. Se admiten tres avisos en 24 horas y diez mensajes en el pase."
+                        ? "Usa solo información relacionada con el carnet y evita datos personales. Evita combinar el envío directo con el relé. Se admiten tres avisos en 24 horas y diez mensajes en el pase."
                         : "Si desactivas este canal, los mensajes ya publicados permanecerán en el pase."}
                     </small>
                   </div>

@@ -1,6 +1,7 @@
 import { appleIssuer, googleIssuer } from "../../lib/issuers.mjs";
 import { base, failure, passHeaders } from "../../lib/pass-request.mjs";
-import { apple, google } from "../../lib/passes.mjs";
+import { signedAppleResponse } from "../../lib/apple-response.mjs";
+import { google } from "../../lib/passes.mjs";
 export const runtime = "nodejs";
 
 export async function POST(req) {
@@ -13,9 +14,14 @@ export async function POST(req) {
       !/^[a-zA-Z0-9_-]+$/.test(org) ||
       !Number.isSafeInteger(member) ||
       !Number.isSafeInteger(yr) ||
-      !["apple", "google"].includes(kind)
+      !["apple", "google", "apple_live"].includes(kind)
     )
       return failure("Datos de carnet incorrectos.");
+    if (kind === "apple_live") {
+      if (!process.env.FILA_APPLE_BRIDGE)
+        return failure("Actualizaciones de Apple Wallet desactivadas.", 503);
+      headers["x-fila-apple-bridge"] = process.env.FILA_APPLE_BRIDGE;
+    }
     const r = await fetch(base + "/api/pass/" + org + "/" + yr + "/" + member, {
       method: "POST",
       cache: "no-store",
@@ -49,25 +55,9 @@ export async function POST(req) {
         "La administración debe revisar las credenciales de Apple Wallet y las herramientas de firma.",
         503,
       );
-    const icons = await Promise.all(
-      card.icons.map(async (path) => {
-        if (!path.startsWith("/api/demo/")) throw Error("icon");
-        const result = await fetch(base + path, {
-          cache: "no-store",
-          redirect: "error",
-        });
-        if (!result.ok) throw Error("icon");
-        return Buffer.from(await result.arrayBuffer());
-      }),
-    );
-    const body = await apple(card, icons, settings);
-    return new Response(body, {
-      headers: {
-        "content-type": "application/vnd.apple.pkpass",
-        "content-disposition": "attachment; filename=Fila.pkpass",
-        "cache-control": "private, no-store",
-      },
-    });
+    if (kind === "apple_live" && !card.authentication)
+      return failure("Activa las actualizaciones en el servidor.", 503);
+    return await signedAppleResponse(card, settings);
   } catch {
     return failure(
       "Comprueba las credenciales del emisor y las herramientas de firma.",

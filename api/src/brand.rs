@@ -212,6 +212,28 @@ fn preset(o: &Org) -> Result<Vec<u8>, Problem> {
     );
     render(svg.as_bytes())
 }
+// Neutral artwork for invalid passes, independent of the issuing club.
+pub(crate) fn inactive_pass_icons() -> Result<Vec<String>, Problem> {
+    static ICONS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    if let Some(icons) = ICONS.get() {
+        return Ok(icons.clone());
+    }
+    let png = preset(&Org {
+        org: String::new(),
+        label: String::new(),
+        accent: "#475569".into(),
+        emblem: "bandera".into(),
+        revision: String::new(),
+    })?;
+    let image = image::load_from_memory_with_format(&png, ImageFormat::Png).map_err(corrupt)?;
+    let mut icons = Vec::new();
+    for size in [29, 58, 87] {
+        icons.push(STANDARD.encode(encode(image.thumbnail_exact(size, size).into_rgba8())?));
+    }
+    let _ = ICONS.set(icons.clone());
+    Ok(icons)
+}
+
 pub async fn icon(
     State(pool): State<AnyPool>,
     Path((org, rev, side)): Path<(String, String, u32)>,

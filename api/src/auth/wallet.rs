@@ -1068,8 +1068,68 @@ pub(crate) async fn overview(
     history.retain(|a| visible.contains(&a.member));
     Ok(json!({"rules":rules,"balances":balances,"requests":requests,"history":history}))
 }
+pub(super) async fn pass_card(
+    c: &mut AnyConnection,
+    o: &str,
+    i: i64,
+    name: &str,
+    qr: &str,
+) -> Result<Value> {
+    let org: crate::Org = sqlx::query_as(&format!("{} WHERE o.org=$1", crate::ORG_SELECT))
+        .bind(o)
+        .fetch_one(&mut *c)
+        .await?;
+    let icons = [29, 58, 87].map(|size| crate::brand::icon_path(&org, size));
+    let kit = crate::brand::kit::read(c, o).await?;
+    let accent = if kit.card_color.is_empty() {
+        org.accent
+    } else {
+        kit.card_color
+    };
+    let result = json!({"name":name,"pass":qr,"serial":digest(qr),"club":org.label,"accent":accent,"title":kit.card_title,"icons":icons,"number":i});
+    Ok(result)
+}
+
+pub(super) async fn pass_points(c: &mut AnyConnection, o: &str, y: i64, m: &Member) -> Result<i64> {
+    let p = policy(c, o, y).await?;
+    let Some(f): Option<Fee> =
+        sqlx::query_as("SELECT * FROM demo_fee WHERE org=$1 AND yr=$2 AND household=$3")
+            .bind(o)
+            .bind(y)
+            .bind(m.household)
+            .fetch_optional(&mut *c)
+            .await?
+    else {
+        return Ok(0);
+    };
+    let debt:i64=sqlx::query_scalar("SELECT COUNT(*) FROM fee_terms WHERE org=$1 AND yr=$2 AND household=$3 AND recovery='debt'")
+        .bind(o).bind(y).bind(m.household).fetch_one(&mut *c).await?;
+    if debt > 0 || f.paid < f.due && p.pending == "block" {
+        return Ok(0);
+    }
+    let w = family(c, o, y, m.household).await?;
+    let fee = if valid(w.expires) {
+        let reserved: i64 = sqlx::query_scalar(
+            "SELECT reserved FROM purse_person WHERE org=$1 AND yr=$2 AND member=$3",
+        )
+        .bind(o)
+        .bind(y)
+        .bind(m.id)
+        .fetch_optional(&mut *c)
+        .await?
+        .unwrap_or_default();
+        let all = Book { c, o, y, p }.reserved(m.household).await?;
+        available(&f, &w.mode, m.id, reserved, all)
+    } else {
+        0
+    };
+    let extra:i64=sqlx::query_scalar("SELECT CAST(COALESCE(SUM(remaining),0) AS BIGINT) FROM point_lot WHERE org=$1 AND yr=$2 AND member=$3 AND remaining>0 AND (expires=0 OR expires>$4)")
+        .bind(o).bind(y).bind(m.id).bind(now()).fetch_one(c).await?;
+    Ok(fee + extra)
+}
 pub async fn issue(
     State(pool): State<AnyPool>,
+    Extension(vault): Extension<Vault>,
     h: HeaderMap,
     Path((o, y, i)): Path<(String, i64, i64)>,
 ) -> Output {
@@ -1080,18 +1140,14 @@ pub async fn issue(
     let m = person(&mut c, &o, y, i).await?;
     require(can_manage(&r, &m))?;
     resolve(&mut c, &o, y, &m.pass).await?;
-    let org: crate::Org = sqlx::query_as(&format!("{} WHERE o.org=$1", crate::ORG_SELECT))
-        .bind(&o)
-        .fetch_one(&mut *c)
-        .await?;
-    let icons = [29, 58, 87].map(|size| crate::brand::icon_path(&org, size));
-    let kit = crate::brand::kit::read(&mut c, &o).await?;
-    let accent = if kit.card_color.is_empty() {
-        org.accent
+    let result = if h.contains_key("x-fila-apple-bridge") {
+        require(
+            r.member == i && m.minor == 0 && u.terminal.is_empty() && messages::apple::trusted(&h),
+        )?;
+        messages::apple::issue(&mut c, &vault, &o, y, &u.uid, &m).await?
     } else {
-        kit.card_color
+        pass_card(&mut c, &o, i, &m.fullname, &m.pass).await?
     };
-    let result = json!({"name":m.fullname,"pass":m.pass,"serial":digest(&m.pass),"club":org.label,"accent":accent,"title":kit.card_title,"icons":icons,"number":i});
     audit(&mut c, &u.uid, &o, &format!("Solicitud de pase · #{i}")).await?;
     c.commit().await?;
     Ok(Json(result))

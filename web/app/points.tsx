@@ -735,6 +735,32 @@ export function PointTools({
                 Google necesita credenciales del emisor. No comuniques el QR a
                 terceros.
               </p>
+              {data.messages?.apple_wallet?.eligible && r.member === m.id && (
+                <div className="note stack">
+                  <strong>Apple Wallet con saldo</strong>
+                  <small>
+                    El saldo y el estado del carnet se actualizarán en los
+                    dispositivos que guarden este pase. El saldo puede tardar en
+                    cambiar. En Comunicaciones puedes autorizar avisos de la
+                    cábila.
+                  </small>
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={async () => {
+                      try {
+                        err("");
+                        await requestPass("apple_live", data, m, org);
+                      } catch (e) {
+                        err((e as Error).message);
+                      }
+                    }}
+                  >
+                    <Smartphone size={17} />
+                    Guardar con actualizaciones
+                  </button>
+                </div>
+              )}
               {["apple", "google"].map((k) => (
                 <button
                   type="button"
@@ -750,7 +776,9 @@ export function PointTools({
                   }}
                 >
                   <Smartphone size={17} />
-                  {k === "apple" ? "Apple Wallet" : "Google Wallet"}
+                  {k === "apple"
+                    ? "Apple Wallet · Solo carnet"
+                    : "Google Wallet"}
                 </button>
               ))}
               <button

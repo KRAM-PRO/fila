@@ -31,6 +31,18 @@ if (process.env.FILA_PUSH_FILE || process.env.FILA_PUSH_CONTACT) {
     );
   }
 }
+let appleModule, apple;
+if (process.env.FILA_APPLE_APNS === "1") {
+  try {
+    appleModule = await import("./apple-wallet.mjs");
+    apple = await appleModule.configure(process.env);
+  } catch {
+    paused = true;
+    console.error(
+      "Apple Wallet en pausa. Revisa el certificado Pass Type ID, su clave y el intermedio WWDR.",
+    );
+  }
+}
 let googleModule, google;
 if (process.env.FILA_GOOGLE_NOTIFY_KEY_FILE) {
   try {
@@ -47,7 +59,7 @@ const relay = !!(token && endpoint && https(endpoint));
 if (
   !key ||
   key.length < 32 ||
-  (!relay && !resend && !twilio && !push && !google) ||
+  (!relay && !resend && !twilio && !push && !google && !apple) ||
   (!!(token || endpoint) && !relay) ||
   (resend && !/^re_[a-zA-Z0-9_-]+$/.test(resend))
 )
@@ -134,6 +146,7 @@ async function mail(message) {
 // An empty queue or a provider error removes that driver for this run.
 const drivers = [
   ...(push ? ["web_push"] : []),
+  ...(apple ? ["apple_wallet"] : []),
   ...(google ? ["google_wallet"] : []),
   ...(resend ? ["resend"] : []),
   ...(relay ? [""] : []),
@@ -144,13 +157,15 @@ for (let n = 0; n < 100 && drivers.length; n++) {
   let message;
   try {
     message = await job(
-      driver === "google_wallet"
-        ? { driver, reference: google.classId }
-        : driver === "web_push"
-          ? { driver, reference: push.publicKey }
-          : driver
-            ? { driver }
-            : {},
+      driver === "apple_wallet"
+        ? { driver, reference: apple.type }
+        : driver === "google_wallet"
+          ? { driver, reference: google.classId }
+          : driver === "web_push"
+            ? { driver, reference: push.publicKey }
+            : driver
+              ? { driver }
+              : {},
     );
   } catch {
     paused = true;
@@ -161,7 +176,11 @@ for (let n = 0; n < 100 && drivers.length; n++) {
   if (!message.skipped) {
     if ((message.driver || "") !== driver || !uuid.test(message.id))
       throw Error("Ruta de comunicación no válida.");
-    if (driver === "google_wallet") {
+    if (driver === "apple_wallet") {
+      const ack = await appleModule.exchange(message, apple);
+      await job(ack);
+      proceed = !!ack.accepted || ack.issue === "gone";
+    } else if (driver === "google_wallet") {
       const ack = await googleModule.exchange(message, google);
       await job(ack);
       proceed = !["network", "limited", "configuration", "unknown"].includes(
@@ -191,6 +210,7 @@ for (let n = 0; n < 100 && drivers.length; n++) {
   if (proceed) drivers.push(driver);
   else paused = true;
 }
+if (apple) appleModule.close(apple);
 if (paused) {
   console.error(
     "Hay un canal detenido. Revisa Comunicados y la configuración del proveedor.",

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -97,6 +98,8 @@ try {
         "FILA_OCR",
         "FILA_OCR_LANG",
         "FILA_RELAY_KEY",
+        "FILA_APPLE_UPDATE_ORGS",
+        "FILA_APPLE_TYPE",
         "FILA_PUSH_ORGS",
         "FILA_GOOGLE_CLASS",
         "FILA_GOOGLE_ISSUER",
@@ -117,10 +120,13 @@ try {
     )
       delete api[key];
   }
+  if (api.FILA_APPLE_UPDATE_ORGS)
+    api.FILA_APPLE_BRIDGE = randomBytes(32).toString("base64url");
   if (!stopping) service("la API", "fila-api", [], api);
   await ready(4275);
   const env = {
     ...process.env,
+    FILA_APPLE_BRIDGE: api.FILA_APPLE_BRIDGE,
     PORT: "3275",
     HOSTNAME: host,
     NODE_ENV: "production",

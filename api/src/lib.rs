@@ -197,8 +197,12 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
         .layer(axum::extract::DefaultBodyLimit::max(brand::MAX_UPLOAD))
         .merge(auth::routes())
         .layer(axum::middleware::from_fn(auth::guard))
-        // The only non-browser route. It authenticates the signed provider
-        // message, never cookies. Keep it outside the browser CSRF guard.
+        // Machine endpoints authenticate independently of browser cookies.
+        .route(
+            "/api/apple-wallet",
+            axum::routing::post(auth::messages::apple::bridge)
+                .layer(axum::extract::DefaultBodyLimit::max(4096)),
+        )
         .route(
             "/api/payments/stripe/{terminal}",
             axum::routing::post(auth::billing::gateway::stripe::notify)

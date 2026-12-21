@@ -1,5 +1,5 @@
 [Unit]
-Description=Filà · Comunicaciones por Web Push, correo, teléfono y relé HTTPS
+Description=Filà · Comunicaciones por Wallet, Web Push, correo, teléfono y relé HTTPS
 After=fila.service network-online.target
 Requisite=fila.service
 

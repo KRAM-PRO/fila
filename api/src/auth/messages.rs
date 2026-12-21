@@ -1,3 +1,4 @@
+pub(crate) mod apple;
 pub(super) mod direct;
 mod google;
 mod phone;
@@ -24,6 +25,8 @@ pub(crate) enum Change {
         phone: String,
         #[serde(default)]
         google_class: String,
+        #[serde(default)]
+        apple_serial: String,
     },
     Template {
         title: String,
@@ -49,6 +52,8 @@ pub(crate) enum Change {
         confirm_phone: bool,
         #[serde(default)]
         google_class: String,
+        #[serde(default)]
+        apple_type: String,
     },
     Cancel {
         id: String,
@@ -83,6 +88,7 @@ struct Campaign {
     sms_route: String,
     whatsapp_route: String,
     google_class: String,
+    apple_type: String,
     due: i64,
     cancelled: i64,
 }
@@ -93,7 +99,14 @@ fn channels(mut list: Vec<String>) -> Result<String> {
         list.iter().all(|v| {
             matches!(
                 v.as_str(),
-                "inbox" | "web" | "email" | "sms" | "whatsapp" | "wallet" | "google_wallet"
+                "inbox"
+                    | "web"
+                    | "email"
+                    | "sms"
+                    | "whatsapp"
+                    | "wallet"
+                    | "google_wallet"
+                    | "apple_wallet"
             )
         }),
         "Canal desconocido.",
@@ -111,6 +124,17 @@ fn content(title: &str, body: &str) -> Result<()> {
 fn accepts(csv: &str, channel: &str) -> bool {
     csv.split(',').any(|v| v == channel)
 }
+async fn serial(c: &mut AnyConnection, o: &str, y: i64, uid: &str) -> Result<Option<String>> {
+    let pass:Option<String>=sqlx::query_scalar("SELECT d.pass FROM membership m JOIN demo_member d ON m.org=d.org AND m.member_id=d.id
+       JOIN roster r ON r.org=d.org AND r.id=d.id AND r.yr=$2 JOIN org_policy p ON p.org=d.org
+       LEFT JOIN credential k ON k.org=d.org AND k.member=d.id JOIN club b ON b.org=d.org AND b.active=r.yr
+       WHERE d.org=$1 AND m.uid=$3 AND r.minor=0 AND r.enabled=1 AND COALESCE(k.blocked,0)=0
+       AND p.paused=0 AND (','||p.disabled||',') NOT LIKE '%,wallet,%'
+       AND ((','||m.roles||',') LIKE '%,socio,%' OR (','||m.roles||',') LIKE '%,admin,%')")
+       .bind(o).bind(y).bind(uid).fetch_optional(c).await?;
+    Ok(pass.filter(|v| !v.is_empty()).map(|v| digest(&v)))
+}
+
 #[derive(FromRow)]
 struct Person {
     uid: String,
@@ -141,13 +165,15 @@ async fn deliver(c: &mut AnyConnection, v: &Campaign) -> Result<()> {
             continue;
         }
         for channel in v.channels.split(',') {
-            if matches!(channel, "wallet" | "google_wallet") && t.member == 0
+            if matches!(channel, "wallet" | "google_wallet" | "apple_wallet") && t.member == 0
                 || !accepts(&t.channels, channel)
                 || t.minor == 1 && channel != "inbox"
             {
                 continue;
             }
-            let status = if matches!(channel, "inbox" | "web") {
+            let status = if channel == "apple_wallet" {
+                "published"
+            } else if matches!(channel, "inbox" | "web") {
                 "ready"
             } else {
                 "queued"
@@ -165,8 +191,21 @@ async fn deliver(c: &mut AnyConnection, v: &Campaign) -> Result<()> {
             } else {
                 String::new()
             };
+            let apple_pass = if channel == "apple_wallet" {
+                let Some(pass) = apple::authorized(c, v, &t.uid).await? else {
+                    continue;
+                };
+                Some(pass)
+            } else {
+                None
+            };
             let delivery = id();
             let added=sqlx::query("INSERT INTO delivery(org,uid,campaign,id,channel,status,instant,twilio_route,google_serial) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING").bind(&v.org).bind(&t.uid).bind(&v.id).bind(&delivery).bind(channel).bind(status).bind(now()).bind(route).bind(serial).execute(&mut *c).await?.rows_affected();
+            if added == 1
+                && let Some(pass) = apple_pass
+            {
+                apple::publish(c, &pass, &delivery).await?;
+            }
             if added == 1 && channel == "web" {
                 push::enqueue(c, &v.org, &t.uid, &delivery).await?;
             }
@@ -198,7 +237,7 @@ pub async fn tick(pool: &AnyPool) -> Result<()> {
         }
         c.commit().await?;
     }
-    Ok(())
+    apple::scan(pool).await
 }
 async fn inbox(c: &mut AnyConnection, o: &str, y: i64, uid: &str) -> Result<Value> {
     let rows:Vec<(String,String,String,i64,i64,String)>=sqlx::query_as("SELECT d.id,v.title,v.body,d.instant,d.seen,d.channel FROM delivery d JOIN campaign v ON v.id=d.campaign WHERE d.org=$1 AND v.yr=$2 AND d.uid=$3 AND v.cancelled=0 AND d.status='ready' ORDER BY d.instant DESC LIMIT 300").bind(o).bind(y).bind(uid).fetch_all(c).await?;
@@ -240,6 +279,7 @@ pub(crate) async fn change(
             channels: list,
             phone,
             google_class,
+            apple_serial,
         } => {
             let pref = channels(list)?;
             if !accepts(&pref, "web") {
@@ -272,6 +312,15 @@ pub(crate) async fn change(
             }
             sqlx::query("INSERT INTO contact_opt VALUES($1,$2,$3,$4,$5) ON CONFLICT(org,uid) DO UPDATE SET channels=excluded.channels,phone=excluded.phone,changed=excluded.changed").bind(&o).bind(&u.uid).bind(&pref).bind(number).bind(now()).execute(&mut *c).await?;
             sqlx::query("UPDATE delivery SET status='withdrawn' WHERE org=$1 AND uid=$2 AND status IN ('queued','ready') AND (','||$3||',') NOT LIKE ('%,'||channel||',%') AND (channel<>'inbox' OR seen=0)").bind(&o).bind(&u.uid).bind(&pref).execute(&mut *c).await?;
+            apple::consent(
+                &mut c,
+                &o,
+                y,
+                &u.uid,
+                accepts(&pref, "apple_wallet"),
+                &apple_serial,
+            )
+            .await?;
             google::consent(
                 &mut c,
                 &o,
@@ -340,6 +389,7 @@ pub(crate) async fn change(
             whatsapp_route,
             confirm_phone,
             google_class,
+            apple_type,
         } => {
             require(r.admin)?;
             content(&title, &body)?;
@@ -361,6 +411,7 @@ pub(crate) async fn change(
                 )?;
             }
             let v = Campaign {
+                apple_type,
                 google_class,
                 sender,
                 sms_route,
@@ -381,15 +432,21 @@ pub(crate) async fn change(
                 "Confirma el envío por Twilio con las tarifas de la cuenta configurada.",
             )?;
             phone::validate(&mut c, &v).await?;
+            apple::validate(&mut c, &v).await?;
             google::validate(&mut c, &v).await?;
-            sqlx::query("INSERT INTO campaign(org,yr,id,title,body,segment,channels,due,created,automatic,sender,sms_route,whatsapp_route,google_class) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)").bind(&o).bind(y).bind(&v.id).bind(&v.title).bind(&v.body).bind(&v.segment).bind(&v.channels).bind(v.due).bind(now()).bind(&v.automatic).bind(&v.sender).bind(&v.sms_route).bind(&v.whatsapp_route).bind(&v.google_class).execute(&mut *c).await?;
+            sqlx::query("INSERT INTO campaign(org,yr,id,title,body,segment,channels,due,created,automatic,sender,sms_route,whatsapp_route,google_class,apple_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)").bind(&o).bind(y).bind(&v.id).bind(&v.title).bind(&v.body).bind(&v.segment).bind(&v.channels).bind(v.due).bind(now()).bind(&v.automatic).bind(&v.sender).bind(&v.sms_route).bind(&v.whatsapp_route).bind(&v.google_class).bind(&v.apple_type).execute(&mut *c).await?;
             if v.due <= now() {
                 deliver(&mut c, &v).await?
             }
             format!(
-                "Comunicado · {} · {}{}{}{}{}",
+                "Comunicado · {} · {}{}{}{}{}{}",
                 v.id,
                 v.segment,
+                if v.apple_type.is_empty() {
+                    ""
+                } else {
+                    " · Apple Wallet"
+                },
                 if v.google_class.is_empty() {
                     ""
                 } else {
@@ -432,6 +489,7 @@ pub(crate) async fn change(
             .execute(&mut *c)
             .await?;
             sqlx::query("UPDATE push_job SET status='withdrawn',changed=$2 WHERE status='queued' AND delivery_id IN (SELECT id FROM delivery WHERE campaign=$1)").bind(&id).bind(now()).execute(&mut *c).await?;
+            apple::cancel(&mut c, &id).await?;
             format!("Aviso retirado · {id}")
         }
     };
@@ -465,6 +523,7 @@ pub(crate) async fn overview(
     let mut data =
         json!({"inbox":inbox(c,o,y,&u.uid).await?,"pref":pref,"phone":number,"changed":changed});
     push::overview(c, o, y, &u.uid, r.admin, &mut data).await?;
+    apple::overview(c, o, y, &u.uid, r.admin, &mut data).await?;
     google::overview(c, o, y, &u.uid, r.admin, &mut data).await?;
     if r.admin {
         let templates: Map<String, Template> = read(c, o, y, "messages").await?;
@@ -522,6 +581,9 @@ pub(crate) async fn relay(
     if matches!(input.driver.as_str(), "twilio" | "twilio_status") {
         return phone::step(&pool, &vault, &input).await;
     }
+    if input.driver == "apple_wallet" {
+        return apple::step(&pool, &vault, &input).await;
+    }
     if input.driver == "google_wallet" {
         return google::step(&pool, &input).await;
     }
@@ -536,7 +598,7 @@ pub(crate) async fn relay(
     let stamp = now();
     if !input.id.is_empty() {
         let n =
-            sqlx::query("UPDATE delivery SET status=$2,retry=$3 WHERE id=$1 AND status='sending' AND twilio_route='' AND channel<>'google_wallet' AND (channel<>'email' OR campaign IN (SELECT id FROM campaign WHERE sender=''))")
+            sqlx::query("UPDATE delivery SET status=$2,retry=$3 WHERE id=$1 AND status='sending' AND twilio_route='' AND channel NOT IN ('google_wallet','apple_wallet') AND (channel<>'email' OR campaign IN (SELECT id FROM campaign WHERE sender=''))")
                 .bind(&input.id)
                 .bind(if input.accepted { "accepted" } else { "queued" })
                 .bind(stamp + 300)
@@ -547,7 +609,7 @@ pub(crate) async fn relay(
         c.commit().await?;
         return Ok(Json(json!({"ok":true})));
     }
-    let row:Option<(String,String,String,String)>=sqlx::query_as("UPDATE delivery SET status='sending',tries=tries+1,retry=$2 WHERE id=(SELECT d.id FROM delivery d JOIN campaign v ON v.id=d.campaign JOIN org_policy p ON p.org=d.org JOIN club b ON b.org=d.org JOIN contact_opt t ON t.org=d.org AND t.uid=d.uid WHERE d.status IN ('sending','queued') AND d.twilio_route='' AND d.channel<>'google_wallet' AND d.retry<=$1 AND (d.channel<>'email' OR v.sender='') AND p.paused=0 AND v.cancelled=0 AND v.yr=b.active AND (','||t.channels||',') LIKE ('%,'||d.channel||',%') ORDER BY d.instant,d.id LIMIT 1) AND twilio_route='' AND channel<>'google_wallet' AND status IN ('sending','queued') AND retry<=$1 RETURNING id,org,uid,channel").bind(stamp).bind(stamp+120).fetch_optional(&mut *c).await?;
+    let row:Option<(String,String,String,String)>=sqlx::query_as("UPDATE delivery SET status='sending',tries=tries+1,retry=$2 WHERE id=(SELECT d.id FROM delivery d JOIN campaign v ON v.id=d.campaign JOIN org_policy p ON p.org=d.org JOIN club b ON b.org=d.org JOIN contact_opt t ON t.org=d.org AND t.uid=d.uid WHERE d.status IN ('sending','queued') AND d.twilio_route='' AND d.channel NOT IN ('google_wallet','apple_wallet') AND d.retry<=$1 AND (d.channel<>'email' OR v.sender='') AND p.paused=0 AND v.cancelled=0 AND v.yr=b.active AND (','||t.channels||',') LIKE ('%,'||d.channel||',%') ORDER BY d.instant,d.id LIMIT 1) AND twilio_route='' AND channel NOT IN ('google_wallet','apple_wallet') AND status IN ('sending','queued') AND retry<=$1 RETURNING id,org,uid,channel").bind(stamp).bind(stamp+120).fetch_optional(&mut *c).await?;
     let Some((id, org, _uid, channel)) = row else {
         return Ok(Json(Value::Null));
     };
