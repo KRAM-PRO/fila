@@ -2,6 +2,7 @@ use super::{ops::*, *};
 use crate::{Item, write::ensure};
 use base64::engine::general_purpose::STANDARD;
 use std::collections::BTreeMap as Map;
+mod supply;
 
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Stock {
@@ -27,6 +28,10 @@ pub(crate) struct Sku {
 }
 #[derive(Serialize, Deserialize, Clone)]
 struct Batch {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    purchase: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    delivery: String,
     sku: String,
     site: String,
     quantity: i64,
@@ -56,6 +61,8 @@ pub(crate) struct Order {
     pub credit: i64,
     pub created: i64,
     pub docs: Vec<String>,
+    #[serde(default)]
+    pub deliveries: supply::Progress,
 }
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
@@ -104,15 +111,26 @@ pub(crate) enum Change {
         discount: i64,
         shipping: i64,
         tax: i64,
+        #[serde(default)]
+        due_date: String,
+    },
+    CancelRemainder {
+        order: String,
+        reason: String,
     },
     Receive {
         order: String,
+        units: Option<i64>,
+        #[serde(default)]
+        containers: i64,
         note: String,
         code: String,
         until: String,
     },
     Settle {
         order: String,
+        #[serde(default)]
+        adjustment: supply::Adjustment,
         invoice: String,
         returned: i64,
         credit: i64,
@@ -198,6 +216,8 @@ impl Stock {
                         site: "main".into(),
                         quantity: a.stock,
                         code: "Inicial".into(),
+                        purchase: String::new(),
+                        delivery: String::new(),
                         expires: 0,
                     })
                 }
@@ -289,6 +309,20 @@ impl Stock {
         reason: &str,
         expired: bool,
     ) -> Result<Vec<Batch>> {
+        self.take_matching(d, site, key, n, reason, expired, |_| true)
+            .await
+    }
+    #[allow(clippy::too_many_arguments)]
+    async fn take_matching(
+        &mut self,
+        d: &mut Db<'_>,
+        site: &str,
+        key: &str,
+        n: i64,
+        reason: &str,
+        expired: bool,
+        matches: impl Fn(&Batch) -> bool,
+    ) -> Result<Vec<Batch>> {
         ensure(
             n > 0 && self.on_hand(site, key, expired) >= n,
             "Stock insuficiente o caducado en la ubicación elegida.",
@@ -304,6 +338,9 @@ impl Stock {
             if l.site != site || l.sku != key || l.quantity == 0 || !expired && !valid(l.expires) {
                 continue;
             }
+            if !matches(l) {
+                continue;
+            }
             let q = l.quantity.min(left);
             l.quantity -= q;
             left -= q;
@@ -312,7 +349,10 @@ impl Stock {
                 ..l.clone()
             })
         }
-        ensure(left == 0, "Stock insuficiente.")?;
+        ensure(
+            left == 0,
+            "No hay suficiente mercancía del pedido en los lotes elegidos.",
+        )?;
         d.event(site, key, -n, reason, &parts).await?;
         Ok(parts)
     }
@@ -400,7 +440,22 @@ pub(crate) async fn overview(
         value["costs"] = json!(s.skus.keys().map(|k| (k, s.cost(k))).collect::<Map<_, _>>());
         value["usage"]=json!(sqlx::query_as::<_,(String,i64)>("SELECT sku,CAST(-SUM(quantity) AS BIGINT) FROM warehouse_event WHERE org=$1 AND yr=$2 AND reason='Venta' AND instant>=$3 GROUP BY sku").bind(o).bind(y).bind(now()-30*86400).fetch_all(&mut *c).await?);
         value["events"]=json!(sqlx::query_as::<_,Record>("SELECT * FROM warehouse_event WHERE org=$1 AND yr=$2 ORDER BY instant DESC,id LIMIT 200").bind(o).bind(y).fetch_all(&mut *c).await?);
-        if !r.admin {
+        value["site_usage"]=json!(sqlx::query_as::<_,(String,String,i64)>("SELECT site,sku,CAST(-SUM(quantity) AS BIGINT) FROM warehouse_event WHERE org=$1 AND yr=$2 AND reason='Venta' AND instant>=$3 GROUP BY site,sku").bind(o).bind(y).bind(now()-30*86400).fetch_all(&mut *c).await?);
+        if r.admin {
+            let images:Vec<String>=sqlx::query_scalar("SELECT id FROM supply_document WHERE org=$1 AND yr=$2 AND mime IN ('image/png','image/jpeg')")
+                .bind(o).bind(y).fetch_all(&mut *c).await?;
+            value["document_images"] = json!(images);
+            value["purchases"] = json!(
+                s.orders
+                    .iter()
+                    .map(|a| (&a.id, a.summary()))
+                    .collect::<Map<_, _>>()
+            );
+        } else {
+            for lot in &mut s.lots {
+                lot.purchase.clear();
+                lot.delivery.clear();
+            }
             s.vendors.clear();
             s.orders.clear();
         }
@@ -440,6 +495,8 @@ pub async fn edit(
                 quantity: n - original,
                 expires: 0,
                 code: "Recuento".into(),
+                purchase: String::new(),
+                delivery: String::new(),
             },
             "Inventario",
         )
@@ -469,6 +526,7 @@ pub(crate) async fn change(
         y,
         key: &key,
     };
+    let mut activity = None;
     let action = match input.change {
         Change::Site { label } => {
             let l = name(&label)?;
@@ -549,6 +607,11 @@ pub(crate) async fn change(
                 controlled || !s.skus.values().any(|a| a.recipe.contains_key(&sku)),
                 "El artículo se utiliza en una receta.",
             )?;
+            ensure(
+                controlled && recipe.is_empty()
+                    || !s.orders.iter().any(|a| a.sku == sku && a.remaining() > 0),
+                "Resuelve las entregas pendientes antes de cambiar el control de este producto.",
+            )?;
             let a = s
                 .skus
                 .get_mut(&sku)
@@ -602,6 +665,8 @@ pub(crate) async fn change(
                         sku,
                         site,
                         quantity: diff,
+                        purchase: String::new(),
+                        delivery: String::new(),
                         code,
                         expires: deadline(&until)?,
                     },
@@ -641,8 +706,10 @@ pub(crate) async fn change(
             discount,
             shipping,
             tax,
+            due_date,
         } => {
             require(r.admin)?;
+            deadline(&due_date)?;
             let a = s.sku(&sku)?;
             for n in [units, price, deposit, discount, shipping, tax] {
                 amount(n)?
@@ -674,8 +741,14 @@ pub(crate) async fn change(
                 created: now(),
                 state: "open".into(),
                 size: a.pack,
+                deliveries: supply::Progress::new(due_date),
                 ..Default::default()
             });
+            activity = Some(supply::Activity::new(
+                &key,
+                "order",
+                json!({"units":units,"total":total}),
+            ));
             "Pedido a proveedor"
         }
         Change::Receive {
@@ -683,27 +756,36 @@ pub(crate) async fn change(
             note,
             code,
             until,
+            units,
+            containers,
         } => {
             require(r.admin)?;
-            let v = s
-                .orders
-                .iter_mut()
-                .find(|a| a.id == order && a.state == "open")
-                .ok_or(invalid("Pedido desconocido o ya recibido."))?;
-            v.note = name(&note)?;
-            v.state = "received".into();
-            let l = Batch {
-                site: v.site.clone(),
-                sku: v.sku.clone(),
-                quantity: v.units * v.size,
+            let receipt = supply::Delivery {
+                note,
                 code,
-                expires: deadline(&until)?,
+                until,
+                units,
+                containers,
             };
-            let a = s.skus.get_mut(&v.sku).unwrap();
-            a.cost = v.price;
-            a.pack = v.size;
-            s.add(&mut d, l, "Recepción de pedido").await?;
+            activity = Some(s.receive(&mut d, &order, receipt).await?);
             "Entrada de albarán"
+        }
+        Change::CancelRemainder { order, reason } => {
+            require(r.admin)?;
+            let v = s.purchase(&order)?;
+            let remaining = v.remaining();
+            ensure(
+                remaining > 0,
+                "Este pedido ya no tiene entregas pendientes.",
+            )?;
+            v.deliveries.cancelled = remaining;
+            v.update_state();
+            activity = Some(supply::Activity::new(
+                &order,
+                "cancel",
+                json!({"units":remaining,"reason":name(&reason)?}),
+            ));
+            "Cancelación del resto del pedido"
         }
         Change::Settle {
             order,
@@ -711,44 +793,13 @@ pub(crate) async fn change(
             returned,
             credit,
             paid,
+            adjustment,
         } => {
             require(r.admin)?;
-            for n in [returned, credit, paid] {
-                amount(n)?;
-            }
-            let v = s
-                .orders
-                .iter_mut()
-                .find(|a| a.id == order && a.state == "received")
-                .ok_or(invalid("Hace falta un pedido recibido y sin liquidar."))?;
-            ensure(
-                returned <= v.units - v.returned
-                    && credit + v.credit <= v.deposit
-                    && v.paid + paid + v.credit + credit + (returned + v.returned) * v.price
-                        <= v.total,
-                "Revisa los sobrantes, fianza y pagos acumulados.",
-            )?;
-            if !invoice.trim().is_empty() {
-                v.invoice = name(&invoice)?;
-            }
-            v.returned += returned;
-            v.credit += credit;
-            v.paid += paid;
-            if v.paid + v.credit + v.returned * v.price == v.total && !v.invoice.is_empty() {
-                v.state = "closed".into()
-            }
-            let detail = (v.site.clone(), v.sku.clone(), v.size);
-            if returned > 0 {
-                s.take(
-                    &mut d,
-                    &detail.0,
-                    &detail.1,
-                    returned * detail.2,
-                    "Devolución al proveedor",
-                    false,
-                )
-                .await?;
-            }
+            activity = Some(
+                s.settle_order(&mut d, &order, invoice, returned, credit, paid, adjustment)
+                    .await?,
+            );
             "Liquidación de proveedor"
         }
         Change::Attach {
@@ -781,14 +832,22 @@ pub(crate) async fn change(
                 .bind(y)
                 .bind(order)
                 .bind(&key)
-                .bind(mime)
+                .bind(&mime)
                 .bind(vault.seal(&bytes)?)
                 .execute(&mut *d.c)
                 .await?;
             v.docs.push(key.clone());
+            activity = Some(supply::Activity::new(
+                &v.id,
+                "attachment",
+                json!({"mime":mime}),
+            ));
             "Justificante de proveedor"
         }
     };
+    if let Some(record) = activity {
+        record.save(&mut d, &vault, &u.uid, &s).await?;
+    }
     s.persist(&mut d).await?;
     audit(&mut tx, &u.uid, &o, &format!("{action} · {key}")).await?;
     tx.commit().await?;
@@ -804,6 +863,9 @@ pub async fn document(
     let u = user(&pool, &h).await?;
     let mut c = pool.acquire().await?;
     require(team::scope(&mut c, &u, &o).await?.admin)?;
+    if q["history"] == true {
+        return supply::history(&mut c, &vault, &o, y, &key).await;
+    }
     let (mime, raw): (String, String) =
         sqlx::query_as("SELECT mime,content FROM supply_document WHERE org=$1 AND yr=$2 AND id=$3")
             .bind(&o)

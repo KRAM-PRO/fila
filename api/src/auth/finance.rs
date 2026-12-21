@@ -152,11 +152,10 @@ async fn changes(c: &mut AnyConnection, o: &str, y: i64, entries: &[Entry]) -> R
         .await?
         .orders
         .iter()
-        .filter(|v| v.state != "open")
+        .filter(|v| v.received() > 0)
     {
-        *sums.entry(("600".into(), "400".into())).or_default() +=
-            a.total - a.returned * a.price - a.credit;
-        *sums.entry(("400".into(), "572".into())).or_default() += a.paid;
+        *sums.entry(("600".into(), "400".into())).or_default() += a.net_cost();
+        *sums.entry(("400".into(), "572".into())).or_default() += a.net_paid();
     }
     for e in entries.iter().filter(|e| !e.source.is_empty()) {
         if let Some((a, b)) = e.source.split_once('/') {

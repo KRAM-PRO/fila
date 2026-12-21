@@ -820,7 +820,7 @@ export function Counter(props: PanelProps & { refresh: () => void }) {
             ...(r.admin ? ["Configuración", "QR de mesa"] : []),
           ],
           tab,
-          (index) => navigate(() => show(index), null, "billing"),
+          show,
         )}
         <div className="padding stack">
           {(r.cash || r.admin) && tab === 0 && (

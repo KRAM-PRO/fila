@@ -34,7 +34,30 @@ export type Purchase = {
   created: number;
   docs: string[];
 };
+export type PurchaseProgress = {
+  received: number;
+  remaining: number;
+  cancelled: number;
+  billed: number;
+  committed: number;
+  balance: number;
+  net_cost: number;
+  returned_value: number;
+  goods_limit: number;
+  deposit_due: number;
+  containers: number;
+  empties: number;
+  lost: number;
+  forfeited: number;
+  refunded: number;
+  due_date: string;
+  overdue: boolean;
+  legacy: boolean;
+};
 export type Inventory = {
+  purchases: MapOf<PurchaseProgress>;
+  document_images: string[];
+  site_usage: [string, string, number][];
   sites: MapOf<string>;
   locations: MapOf<MapOf<number>>;
   products: MapOf<{
@@ -61,6 +84,8 @@ export type Inventory = {
       sku: string;
       site: string;
       quantity: number;
+      purchase?: string;
+      delivery?: string;
       code: string;
       expires: number;
     }[];

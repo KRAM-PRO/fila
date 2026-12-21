@@ -1,6 +1,7 @@
 import { useState, ReactNode, FormEvent } from "react";
 import { TermText, useText } from "./language";
 import { Modal } from "./common";
+import { navigate } from "./motion";
 import { Plus } from "lucide-react";
 import type { Data, Org } from "./model";
 import type { Ops } from "./points";
@@ -89,7 +90,15 @@ export function tabs(
   return (
     <div className="billing-tabs ops-tabs">
       {names.map((t, i) => (
-        <button key={i} aria-pressed={i === index} onClick={() => onChange(i)}>
+        <button
+          type="button"
+          key={i}
+          aria-pressed={i === index}
+          onClick={() => {
+            if (i === index) onChange(i);
+            else navigate(() => onChange(i), null, "billing");
+          }}
+        >
           <TermText text={t} />
           {i === index && <span className="bill-cursor" aria-hidden />}
         </button>

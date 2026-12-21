@@ -1,4 +1,4 @@
-import { useText, translateLabels } from "./language";
+import { useText } from "./language";
 import { useState, FormEvent } from "react";
 import {
   Boxes,
@@ -23,7 +23,7 @@ import {
   names,
   PanelProps,
 } from "./operations";
-import type { Purchase } from "./inventory-model";
+import { Purchases, Settlement, DocumentZoom } from "./supply";
 import { SearchBox } from "./common";
 
 const titles = {
@@ -35,21 +35,15 @@ const titles = {
   order: "Pedido a proveedor",
   receive: "Registrar albarán",
   settle: "Liquidación de pedido",
+  cancel_remainder: "Cancelar lo pendiente",
   attach: "Adjuntar documento",
 };
-const baseStates: Record<string, string> = {
-  open: "Pedido",
-  received: "Recibido",
-  closed: "Liquidado",
-};
-const due = (a: Purchase) => a.total - a.paid - a.credit - a.returned * a.price;
 const date = (t: number) =>
   new Date((t - 1) * 1000).toLocaleDateString("es-ES", { timeZone: "UTC" });
 const euros = (label: string, name: string, value = 0) =>
   input(label + " (€)", name, value / 100, "money");
 export function InventoryPanel(props: PanelProps) {
   const tr = useText();
-  const states = translateLabels(tr, baseStates);
 
   const { data, org, archived } = props;
   const inv = data.inventory,
@@ -78,7 +72,18 @@ export function InventoryPanel(props: PanelProps) {
       .map(([k, a]) => [k, a.label + " · " + a.unit]),
   );
   const low = all.filter(([k, a]) => a.controlled && stock[k] <= a.minimum);
-  const usage = Object.fromEntries(inv.usage);
+  const usage = Object.fromEntries(
+    inv.site_usage
+      .filter(([place]) => place === site)
+      .map(([, id, n]) => [id, n]),
+  );
+  const inbound: Record<string, number> = {};
+  for (const a of orders) {
+    if (a.site === site)
+      inbound[a.sku] =
+        (inbound[a.sku] || 0) + inv.purchases[a.id].remaining * a.size;
+  }
+  const progress = order && inv.purchases[order.id];
   const soon = lots.filter(
     (l) =>
       l.site === site &&
@@ -88,7 +93,9 @@ export function InventoryPanel(props: PanelProps) {
   const rows = (alert ? low : all).filter(([, a]) =>
     normalize(a.label + " " + a.category).includes(normalize(filter)),
   );
-  const availableOrders = orders.filter((a) => a.state !== "closed");
+  const availableOrders = orders.filter(
+    (a) => !["closed", "cancelled"].includes(a.state),
+  );
   const admin = data.rights.admin;
   const batch = (
     <div className="fields">
@@ -158,6 +165,7 @@ export function InventoryPanel(props: PanelProps) {
             discount: c("discount"),
             shipping: c("shipping"),
             tax: c("tax"),
+            due_date: v("due_date"),
           });
           break;
         case "receive":
@@ -165,11 +173,19 @@ export function InventoryPanel(props: PanelProps) {
             action,
             order: key,
             note: v("note"),
+            units: n("units"),
+            containers: n("containers"),
             code: v("code"),
             until: v("until"),
           });
           break;
-        case "settle":
+        case "cancel_remainder":
+          await send({ action, order: key, reason: v("reason") });
+          break;
+        case "settle": {
+          const [place, delivery] = v("source")
+            ? JSON.parse(v("source"))
+            : ["", ""];
           await send({
             action,
             order: key,
@@ -177,8 +193,20 @@ export function InventoryPanel(props: PanelProps) {
             paid: c("paid"),
             credit: c("credit"),
             returned: n("returned"),
+            adjustment: {
+              reference: v("reference"),
+              due_date: v("due_date"),
+              empties: n("empties"),
+              lost: n("lost"),
+              forfeited: c("forfeited"),
+              refunded: c("refunded"),
+              returned_value: v("returned_value") ? c("returned_value") : null,
+              site: place,
+              delivery,
+            },
           });
           break;
+        }
         case "attach": {
           const file = f.get("file") as File;
           await send({
@@ -250,7 +278,7 @@ export function InventoryPanel(props: PanelProps) {
               <Icon size={22} />
             </span>
             <div>
-              <small>{t}</small>
+              <small>{tr(t)}</small>
               <b>{n}</b>
             </div>
           </div>
@@ -340,7 +368,11 @@ export function InventoryPanel(props: PanelProps) {
                 const need = Math.max(
                   0,
                   Math.ceil(
-                    (((usage[k] || 0) * 7) / 30 + a.minimum - qty) / a.pack,
+                    (((usage[k] || 0) * 7) / 30 +
+                      a.minimum -
+                      qty -
+                      (inbound[k] || 0)) /
+                      a.pack,
                   ),
                 );
                 return (
@@ -379,13 +411,20 @@ export function InventoryPanel(props: PanelProps) {
                             {recipe
                               ? tr("Preparación")
                               : need
-                                ? "Pedir " + need + " env."
+                                ? tr("Pedir") + " " + need + " " + tr("env.")
                                 : tr("Cubierto")}
                           </strong>
                           <small>
                             {recipe
                               ? tr("Según ingredientes")
                               : tr("Previsión · 7 días")}
+                            {!!inbound[k] && (
+                              <>
+                                <br />
+                                {tr("En camino")} · {number(inbound[k])}{" "}
+                                {a.unit}
+                              </>
+                            )}
                           </small>
                         </div>
                       </>
@@ -492,80 +531,13 @@ export function InventoryPanel(props: PanelProps) {
           )}
           {tab === 4 && admin && (
             <>
-              <div className="line bill-wrap">
-                <h2>{tr("Compras de la temporada")}</h2>
-                <strong>
-                  {money(availableOrders.reduce((a, b) => a + due(b), 0))}{" "}
-                  {tr("pendientes")}
-                </strong>
-              </div>
-              {!Object.keys(vendors).length && (
-                <p className="note">
-                  {tr("Añade un proveedor para preparar el primer pedido.")}
-                </p>
-              )}
-              {Object.entries(vendors).map(([k, t]) => (
-                <details key={k}>
-                  <summary>
-                    {t} · {orders.filter((v) => v.supplier === k).length}{" "}
-                    {tr("pedidos")}
-                  </summary>
-                  {all.map(([id, item]) => {
-                    const prices = orders.filter(
-                      (v) => v.sku === id && v.supplier === k,
-                    );
-                    if (!prices.length) return null;
-                    const last = prices[prices.length - 1],
-                      best = Math.min(
-                        ...orders
-                          .filter((v) => v.sku === id)
-                          .map((v) => v.price / v.size),
-                      );
-                    return (
-                      <div className="point-split" key={id}>
-                        <span>
-                          {item.label} · {money(last.price)} / {last.size}{" "}
-                          {item.unit}
-                        </span>
-                        <b>
-                          {tr("Mejor precio equivalente ·")}{" "}
-                          {money(Math.round(best * last.size))}
-                        </b>
-                      </div>
-                    );
-                  })}
-                </details>
-              ))}
-              {text && (
-                <section className="note stack">
-                  <strong>
-                    {tr("Texto detectado · revisa antes de registrar")}
-                  </strong>
-                  <pre className="ops-text">{text}</pre>
-                  <button className="link" onClick={() => result("")}>
-                    {tr("Cerrar")}
-                  </button>
-                </section>
-              )}
-              {orders
-                .slice()
-                .reverse()
-                .map((v) => (
-                  <div className="bill-record stack" key={v.id}>
-                    <div className="line bill-wrap">
-                      <div>
-                        <strong>
-                          {vendors[v.supplier]} · {skus[v.sku].label}
-                        </strong>
-                        <small>
-                          {sites[v.site]} · {v.units} × {money(v.price)} ·{" "}
-                          {when(v.created)}
-                        </small>
-                      </div>
-                      <b>
-                        {money(due(v))} · {states[v.state]}
-                      </b>
-                    </div>
+              <Purchases
+                inv={inv}
+                endpoint={
+                  "/api/inventory/" + org.org + "/" + data.season.yr + "/"
+                }
+                tools={(v, d) => (
+                  <>
                     <details>
                       <summary>{tr("Desglose y documentos")}</summary>
                       <p>
@@ -575,13 +547,19 @@ export function InventoryPanel(props: PanelProps) {
                         {tr("· Descuento")} {money(v.discount)}
                       </p>
                       <p>
-                        {tr("Pagado")} {money(v.paid)}{" "}
-                        {tr("· Fianza recuperada")} {money(v.credit)}{" "}
-                        {tr("· Sobrantes")} {v.returned}
+                        {tr("Valor de las entregas")} {money(d.billed)} ·{" "}
+                        {tr("Por recibir")} {money(d.committed)} ·{" "}
+                        {tr("Fianza pendiente")} {money(d.deposit_due)}
                       </p>
                       <p>
-                        {tr("Albarán")} {v.note || "—"} {tr("· Factura")}{" "}
-                        {v.invoice || "—"}
+                        {tr("Pagado")} {money(v.paid)} · {tr("Reintegrado")}{" "}
+                        {money(d.refunded)} · {tr("Sobrantes")} {v.returned} ·{" "}
+                        {tr("Abono por sobrantes")} {money(d.returned_value)}
+                      </p>
+                      <p>
+                        {tr("Último albarán")} {v.note || "—"} · {tr("Factura")}{" "}
+                        {v.invoice || "—"} · {tr("Vencimiento")}{" "}
+                        {d.due_date || "—"}
                       </p>
                       {v.docs.map((k, i) => (
                         <div key={k} className="club-actions">
@@ -592,6 +570,19 @@ export function InventoryPanel(props: PanelProps) {
                             <Download size={15} />
                             {tr("Documento")} {i + 1}
                           </button>
+                          {inv.document_images.includes(k) && (
+                            <DocumentZoom
+                              index={i + 1}
+                              endpoint={
+                                "/api/inventory/" +
+                                org.org +
+                                "/" +
+                                data.season.yr +
+                                "/" +
+                                k
+                              }
+                            />
+                          )}
                           <button
                             className="link"
                             onClick={() => file(k, true)}
@@ -603,10 +594,20 @@ export function InventoryPanel(props: PanelProps) {
                       ))}
                     </details>
                     <div className="club-actions">
-                      {v.state === "open"
-                        ? button("receive", v.id, "Recibir")
-                        : v.state === "received" &&
-                          button("settle", v.id, "Liquidar")}
+                      {d.remaining > 0 && button("receive", v.id, "Recibir")}
+                      {d.received > 0 &&
+                        button(
+                          "settle",
+                          v.id,
+                          v.state === "closed" ? "Registrar abono" : "Liquidar",
+                        )}
+                      {d.remaining > 0 &&
+                        button(
+                          "cancel_remainder",
+                          v.id,
+                          "Cancelar lo pendiente",
+                          "link",
+                        )}
                       {!archived && (
                         <button
                           className="link"
@@ -617,8 +618,63 @@ export function InventoryPanel(props: PanelProps) {
                         </button>
                       )}
                     </div>
-                  </div>
+                  </>
+                )}
+              >
+                {!Object.keys(vendors).length && (
+                  <p className="note">
+                    {tr("Añade un proveedor para preparar el primer pedido.")}
+                  </p>
+                )}
+                {Object.entries(vendors).map(([k, t]) => (
+                  <details key={k}>
+                    <summary>
+                      {t} · {orders.filter((v) => v.supplier === k).length}{" "}
+                      {tr("pedidos")}
+                    </summary>
+                    {all.map(([id, item]) => {
+                      const prices = orders.filter(
+                        (v) =>
+                          v.sku === id &&
+                          v.supplier === k &&
+                          v.state !== "cancelled",
+                      );
+                      if (!prices.length) return null;
+                      const last = prices[prices.length - 1],
+                        best = Math.min(
+                          ...orders
+                            .filter(
+                              (v) => v.sku === id && v.state !== "cancelled",
+                            )
+                            .map((v) => v.price / v.size),
+                        );
+                      return (
+                        <div className="point-split" key={id}>
+                          <span>
+                            {item.label} · {money(last.price)} / {last.size}{" "}
+                            {item.unit}
+                          </span>
+                          <b>
+                            {tr("Mejor precio equivalente ·")}{" "}
+                            {money(Math.round(best * last.size))}
+                          </b>
+                        </div>
+                      );
+                    })}
+                  </details>
                 ))}
+                {text && (
+                  <section className="note stack">
+                    <strong>
+                      {tr("Texto detectado · revisa antes de registrar")}
+                    </strong>
+                    <pre className="ops-text">{text}</pre>
+                    <button className="link" onClick={() => result("")}>
+                      {tr("Cerrar")}
+                    </button>
+                  </section>
+                )}
+              </Purchases>
             </>
           )}
         </div>
@@ -735,7 +791,7 @@ export function InventoryPanel(props: PanelProps) {
                 names(
                   Object.keys(materials).map((k) => [
                     k,
-                    materials[k] + " · envase de " + skus[k].pack,
+                    materials[k] + " · " + tr("Envase de") + " " + skus[k].pack,
                   ]),
                 ),
               )}
@@ -746,43 +802,54 @@ export function InventoryPanel(props: PanelProps) {
                 {euros(tr("Descuento"), "discount")}
                 {euros(tr("Transporte"), "shipping")}
                 {euros(tr("Impuestos"), "tax")}
+                {input(tr("Vencimiento"), "due_date", "", "date", true)}
               </div>
             </>
           )}
-          {order && (
-            <p className="note">
-              {vendors[order.supplier]} · {order.units} ×{" "}
-              {skus[order.sku].label} · {money(due(order))} {tr("pendientes")}
-            </p>
-          )}
-          {mode === "receive" && (
+          {order && progress && (
             <>
-              {input(tr("Referencia de albarán"), "note")}
-              {batch}
-              <p className="hint">
-                {tr(
-                  "Se dará entrada al pedido completo en el almacén elegido.",
-                )}
+              <p className="note">
+                {vendors[order.supplier]} · {order.units} ×{" "}
+                {skus[order.sku].label} · {sites[order.site]}
+                <br />
+                {tr("Envases recibidos")} {progress.received}/{order.units} ·{" "}
+                {tr(progress.balance < 0 ? "A recuperar" : "Por pagar")}{" "}
+                {money(Math.abs(progress.balance))}
               </p>
-            </>
-          )}
-          {mode === "settle" && order && (
-            <>
-              {input(
-                tr("Referencia de factura"),
-                "invoice",
-                order.invoice,
-                "text",
-                true,
+              {mode === "receive" && (
+                <>
+                  {input(tr("Referencia de albarán"), "note")}
+                  <div className="fields">
+                    <label>
+                      {tr("Envases de esta entrega")}
+                      <input
+                        type="number"
+                        min={1}
+                        max={progress.remaining}
+                        defaultValue={progress.remaining}
+                        name="units"
+                        required
+                      />
+                    </label>
+                    {input(tr("Retornables"), "containers", 0, "number")}
+                  </div>
+                  {batch}
+                  <small>
+                    {tr(
+                      "Usa una entrada por lote. El resto quedará pendiente.",
+                    )}
+                  </small>
+                </>
               )}
-              {input(
-                tr("Envases sobrantes que se devuelven ahora"),
-                "returned",
-                0,
-                "number",
+              {mode === "cancel_remainder" && (
+                <>
+                  <p>
+                    {tr("Envases que se cancelarán")} · {progress.remaining}
+                  </p>
+                  {input(tr("Motivo"), "reason")}
+                </>
               )}
-              {euros(tr("Fianza recuperada ahora"), "credit")}
-              {euros(tr("Nuevo pago"), "paid")}
+              {mode === "settle" && <Settlement inv={inv} v={order} />}
             </>
           )}
           {mode === "attach" && (

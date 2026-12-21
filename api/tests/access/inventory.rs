@@ -103,3 +103,96 @@ async fn deposits_discounts_returned_goods_and_protected_attachments() {
     assert_eq!(d["inventory"]["locations"]["main"]["agua"], 104);
     assert!(!d.to_string().contains("JVBERi0xLjQ="));
 }
+
+#[tokio::test]
+async fn supplier_delivery_lots_and_refunds_after_payment() {
+    let a = fixture().await;
+    let vendor = send(&a, json!({"action":"vendor","label":"Aguas del Sur"}), 200).await;
+    let order=send(&a,json!({"action":"order","sku":"agua","supplier":vendor,"units":10,
+        "price":100,"site":"main","tax":0,"deposit":100,"discount":0,"shipping":0,"due_date":"2020-06-05"}),200).await;
+    let id = order.as_str().unwrap();
+    let shipment = |units: i64, code: &str| {
+        json!({"action":"receive","order":order,
+        "note":"A-10","code":code,"until":"","units":units,"containers":1})
+    };
+    let first = send(&a, shipment(4, "A"), 200).await;
+    send(&a, shipment(4, "a"), 422).await;
+    send(&a, shipment(7, "B"), 422).await;
+    let d = read(&a).await;
+    let p = &d["inventory"]["purchases"][id];
+    assert_eq!(p["balance"], 440);
+    assert_eq!(p["overdue"], true);
+    assert_eq!(p["committed"], 660);
+    assert_eq!(d["inventory"]["locations"]["main"]["agua"], 100);
+    let pay = |paid: i64, r: &str| {
+        json!({"action":"settle","order":order,"invoice":"F-001","returned":0,
+        "credit":0,"paid":paid,"adjustment":{"reference":r}})
+    };
+    send(&a, pay(441, "P1"), 422).await;
+    send(&a, pay(440, "P1"), 200).await;
+    send(&a, shipment(6, "B"), 200).await;
+    send(&a, pay(440, "P1"), 422).await;
+    send(&a, pay(660, "P2"), 200).await;
+    let give_back = |units: i64| {
+        json!({"action":"settle","order":order,"invoice":"F-001","returned":units,
+        "credit":100,"paid":0,"adjustment":{"reference":"DEV","empties":2,"delivery":first}})
+    };
+    // Stock in a different batch, including opening stock, cannot make up a shortfall.
+    send(&a, give_back(5), 422).await;
+    send(&a, give_back(2), 200).await;
+    let d = read(&a).await;
+    assert_eq!(d["inventory"]["purchases"][id]["balance"], -300);
+    let refund = |n: i64| {
+        json!({"action":"settle","order":order,"invoice":"","returned":0,"credit":0,
+        "paid":0,"adjustment":{"reference":"RE-1","refunded":n}})
+    };
+    send(&a, refund(301), 422).await;
+    send(&a, refund(300), 200).await;
+    let d = read(&a).await;
+    assert_eq!(d["inventory"]["book"]["orders"][0]["state"], "closed");
+    assert_eq!(d["inventory"]["locations"]["main"]["agua"], 104);
+    assert_eq!(d["inventory"]["purchases"][id]["balance"], 0);
+    let url = format!("{}/{id}", path());
+    call(&a, &url, "cash", json!({"history":true}), 403).await;
+    let list = call(&a, &url, "admin", json!({"history":true}), 200)
+        .await
+        .0;
+    assert_eq!(list["events"].as_array().unwrap().len(), 7);
+    assert_eq!(list["events"][0]["details"]["reference"], "RE-1");
+    assert_eq!(list["events"][1]["details"]["lots"][0]["delivery"], first);
+}
+
+#[tokio::test]
+async fn cancelling_remainder_keeps_only_the_delivered_share_and_no_new_stock() {
+    let a = fixture().await;
+    let vendor = send(
+        &a,
+        json!({"action":"vendor","label":"Cooperativa del Este"}),
+        200,
+    )
+    .await;
+    let order = send(
+        &a,
+        json!({"action":"order","sku":"agua","supplier":vendor,"units":3,"price":100,
+        "site":"main","tax":2,"deposit":5,"discount":0,"shipping":0}),
+        200,
+    )
+    .await;
+    let delivery = |note: &str| json!({"action":"receive","order":order,"note":note,"units":1,"code":"","until":""});
+    send(&a, delivery("A1"), 200).await;
+    send(&a, delivery("A2"), 200).await;
+    send(
+        &a,
+        json!({"action":"cancel_remainder","order":order,"reason":"Falta de existencias"}),
+        200,
+    )
+    .await;
+    send(&a, delivery("A3"), 422).await;
+    let d = read(&a).await;
+    let p = &d["inventory"]["purchases"][order.as_str().unwrap()];
+    assert_eq!(p["cancelled"], 1);
+    assert_eq!(p["committed"], 0);
+    assert_eq!(p["balance"], 204);
+    assert_eq!(p["deposit_due"], 3);
+    assert_eq!(d["inventory"]["locations"]["main"]["agua"], 98);
+}

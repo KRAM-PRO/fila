@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.39 Beta
+# Servicios de producción · Filà 0.15.40 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -23,6 +23,24 @@ En una instalación dedicada, usa el dominio de la cábila en [la configuración
 - Revisa la configuración con `sudo nginx -t` antes de recargar Nginx. La plantilla solo redirige la raíz por HTTPS a una dirección fija. No reenvía parámetros ni rutas adicionales.
 - Conserva `FILA_PUBLIC_ORIGIN`, la configuración de las llaves de acceso, los avisos del TPV, las invitaciones y los enlaces privados en el dominio principal. Utiliza el alias solo para anunciar la entrada pública.
 
+## Compras y devoluciones a proveedores
+
+Abre **Almacén y compras → Proveedores** con una cuenta de administración. La ubicación elegida es el destino de los pedidos nuevos. El resumen reúne las compras de toda la temporada. Puedes buscar por proveedor, producto, ubicación, factura o último albarán y pulsar una tarjeta de importe para filtrar los pedidos.
+
+1. Añade un proveedor y pulsa **Pedido**. Indica el número de envases y el precio de cada uno. Introduce la fianza, el descuento, el transporte y los impuestos como importes totales. El vencimiento es opcional. **Por recibir** muestra el valor pendiente de entrega.
+2. Pulsa **Recibir** y anota la referencia del albarán, los envases de esta entrega, el lote y su caducidad. Indica también cuántas cajas, barriles u otros envases retornables tendrás que devolver. Un albarán puede tener varios lotes. Usa una entrada por lote y una combinación distinta de albarán y lote dentro de cada pedido. Solo la cantidad recibida entra en existencias.
+3. Si el proveedor descarta el resto, pulsa **Cancelar lo pendiente** y escribe el motivo. Se conservan las entregas y los pagos anteriores. En **Existencias** la previsión semanal usa el consumo de los últimos 30 días en esa ubicación, el mínimo y las unidades disponibles. Para administración también descuenta las unidades en camino. Cuenta con toda la mercancía pendiente, incluso cuando aún se desconoce la fecha de entrega.
+4. Abre **Liquidar** para indicar la factura, el vencimiento o un pago parcial. Usa una referencia diferente para cada operación. La referencia de factura puede repetirse. El filtro **Vencidos** recoge los importes por pagar al terminar el día señalado en UTC. El saldo corresponde a lo recibido. Filà prorratea los importes por envases acumulados y redondea la fianza por separado. La última entrega completa ajusta los céntimos al total original. Si el proveedor aplica un reparto diferente, revisa la diferencia antes de contabilizarla.
+5. Para devolver producto, abre **Devolver sobrantes** y selecciona la ubicación y el lote. Indica envases completos y el abono acordado. Si dejas el importe vacío, se usa el precio original por envase. Para un descuento, consigna el importe real. La salida de stock se limita a ese lote del pedido, incluso si se trasladó a otra barra. Para devolver varios lotes, registra cada uno por separado.
+6. Registra los retornables devueltos o perdidos y, por separado, la fianza que el proveedor abona o retiene definitivamente. Un abono reduce la deuda. Si la factura ya estaba pagada, aparece un saldo **A recuperar**. Cuando recibas el dinero, anota el **Reintegro recibido**. En una compra liquidada puedes usar **Registrar abono** para una devolución posterior.
+7. Toca **Historial** para consultar cada operación, la persona que la registró y el saldo resultante. En **Desglose y documentos** puedes descargar los originales. Pulsa **Ampliar imagen** en una foto PNG o JPEG y toca el punto que quieras leer. Vuelve a tocar para ajustar la imagen. Los PDF se descargan. Admite diez documentos por pedido de hasta 1,4 MB cada uno.
+
+Por ejemplo, un pedido de diez cajas a 10 € con 10 € de fianza suma 110 €. Cuando recibes cuatro, hay 44 € por pagar y 66 € por recibir. Si recibes el resto y pagas los 110 €, la devolución de dos cajas por 20 € y el abono de la fianza dejan 30 € a recuperar. El saldo vuelve a cero al registrar ese reintegro.
+
+El pedido queda liquidado cuando se han recibido o cancelado todos los envases, consta una factura y están resueltos el saldo, los retornables y la fianza. La sincronización contable usa las entregas y los pagos netos de abonos y reintegros. Los pagos y reintegros se registran en Filà después de efectuarlos por el medio acordado. Filà no envía órdenes bancarias desde esta pantalla.
+
+En los pedidos recibidos antes de la actualización, el historial recoge las nuevas operaciones. Los lotes antiguos no conservan una relación inequívoca con el albarán. Revisa las existencias antes de devolver mercancía de esos pedidos. Los lotes vinculados a nuevos pedidos quedan excluidos de esas devoluciones.
+
 ## Idiomas y textos
 
 En la pantalla de acceso, la tienda de invitados, el pago de pedidos por QR y la pantalla de recogida puedes elegir castellano, valenciano o inglés sin iniciar sesión. El navegador recuerda la selección para estas páginas cuando permite el almacenamiento local. En un equipo compartido, el selector permanece accesible para la siguiente persona. Al cambiar de idioma se conserva el pedido abierto.
@@ -41,7 +59,7 @@ Los avisos de seguridad y las confirmaciones de pago protegidos utilizan el text
 
 ### Navegación y lectura del carnet
 
-En navegadores compatibles, las secciones y las pestañas de **Cobros y banco** cambian con un fundido. El nombre del socio acompaña el paso del listado o el historial al carnet. Al abrir un recibo, el importe pasa de la fila al detalle y se amplía. La referencia de un mandato acompaña la apertura del documento en Mi cuenta y en Domiciliaciones. Al abrir una ventana se desenfoca el fondo. Filà respeta las preferencias del dispositivo para reducir movimiento y transparencia.
+En navegadores compatibles, las secciones y las pestañas de cobros, almacén, turnos, tesorería, comunicaciones, invitados, caja y terminales cambian con un fundido. El indicador se desplaza a la pestaña elegida. El nombre del socio acompaña el paso del listado o el historial al carnet. Al abrir un recibo o el historial de un pedido a proveedor, el importe pasa de la fila al detalle y se amplía. La referencia de un mandato acompaña la apertura del documento en Mi cuenta y en Domiciliaciones. Al abrir una ventana se desenfoca el fondo. Filà respeta las preferencias del dispositivo para reducir movimiento y transparencia.
 
 En el catálogo y la carta móvil, pulsa la foto con la lupa. La miniatura se amplía y muestra el precio, la disponibilidad y los alérgenos registrados. Vuelve a tocar la imagen o pulsa Escape para cerrar. Abrir la foto mantiene el pedido sin cambios. En la carta, toca el resto de la ficha para añadir una unidad. En la barra, toda la ficha sigue siendo un botón de venta.
 
@@ -993,7 +1011,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.39
+programa=/opt/fila-0.15.40
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos

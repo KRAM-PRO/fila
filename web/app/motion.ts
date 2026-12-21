@@ -7,6 +7,7 @@ const shared = {
   product: "fila-product",
   child: "fila-child",
   mandate: "fila-mandate",
+  purchase: "fila-purchase",
 };
 let running: ViewTransition | undefined;
 let sequence = 0;
@@ -29,7 +30,7 @@ export function navigate(
     !document.startViewTransition ||
     window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
     document.visibilityState !== "visible" ||
-    document.querySelector("dialog[open]")
+    document.querySelector("dialog[open], video")
   ) {
     change();
     return;

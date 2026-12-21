@@ -4,7 +4,6 @@ import { Mail, Check, Bell } from "lucide-react";
 import { api, Data, when } from "./model";
 import { PushDevices, PushStats, hasPush } from "./push";
 import { MessageDraft } from "./message-draft";
-import { navigate } from "./motion";
 import { ReminderChoices, Reminders } from "./reminders";
 import type { Letter } from "./messages-model";
 import {
@@ -355,7 +354,7 @@ export function MessagesPanel(props: PanelProps & { refresh: () => void }) {
             ...(admin ? ["Comunicados", "Plantillas", "Recordatorios"] : []),
           ],
           tab,
-          (i) => navigate(() => show(i), null, "billing"),
+          show,
         )}
         <div className="padding stack">
           {tab === 4 && admin && <Reminders {...props} />}
