@@ -186,6 +186,11 @@ pub fn app_with_runtime(
                 .layer(axum::extract::DefaultBodyLimit::max(8 * 1024)),
         )
         .route(
+            "/api/entrada",
+            axum::routing::post(auth::billing::gateway::entries::handle)
+                .layer(axum::extract::DefaultBodyLimit::max(4096)),
+        )
+        .route(
             "/api/pedido",
             axum::routing::post(auth::billing::gateway::sales::handle)
                 .layer(axum::extract::DefaultBodyLimit::max(4096)),

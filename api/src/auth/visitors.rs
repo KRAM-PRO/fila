@@ -1,5 +1,6 @@
 use super::{ops::*, *};
 use crate::write::ensure;
+use billing::gateway::entries;
 use std::collections::BTreeMap as Map;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -54,6 +55,41 @@ struct DoorRow {
     inside: i64,
     visits: i64,
     issued: i64,
+    held: i64,
+    #[serde(skip)]
+    unused: i64,
+}
+impl DoorRow {
+    fn committed(&self) -> i64 {
+        self.held + self.issued.max(self.inside + self.unused)
+    }
+    fn selling(&self, p: &Door) -> Result<()> {
+        let stamp = club::calendar::stamp()?;
+        ensure(
+            stamp <= self.finishes && (p.advance || stamp >= self.begins),
+            "Fuera del periodo de venta.",
+        )?;
+        ensure(
+            self.capacity == 0 || self.committed() < self.capacity,
+            "Entradas agotadas.",
+        )
+    }
+}
+pub(crate) async fn capacity(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    k: &str,
+    cap: i64,
+) -> Result<()> {
+    if cap == 0 {
+        return Ok(());
+    }
+    let m = event(c, o, y, k).await?;
+    ensure(
+        cap >= m.committed(),
+        "El aforo es inferior a las entradas y plazas comprometidas.",
+    )
 }
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
@@ -64,6 +100,17 @@ pub(crate) enum Change {
     Door {
         meeting: String,
         rule: Door,
+        terminal: Option<String>,
+    },
+    ReserveEntry {
+        purchase: entries::Purchase,
+    },
+    ResumeEntry {
+        order: String,
+    },
+    CloseEntry {
+        order: String,
+        reason: String,
     },
     Purchase {
         #[serde(default)]
@@ -94,7 +141,12 @@ pub(crate) enum Change {
         description: String,
         method: String,
     },
+    HoldRefund {
+        id: String,
+        hold: bool,
+    },
     Revoke {
+        refund: Option<String>,
         #[serde(default)]
         till: Option<String>,
         id: String,
@@ -400,8 +452,11 @@ async fn doors(c: &mut AnyConnection, o: &str, y: i64) -> Result<Vec<DoorRow>> {
     Ok(sqlx::query_as("SELECT m.id,m.title,m.begins,m.finishes,m.capacity,
  (SELECT COUNT(*) FROM attendance a WHERE a.org=m.org AND a.yr=m.yr AND a.meeting=m.id AND a.inside=1) AS inside,
  (SELECT CAST(COALESCE(SUM(a.visits),0) AS BIGINT) FROM attendance a WHERE a.org=m.org AND a.yr=m.yr AND a.meeting=m.id) AS visits,
- (SELECT COUNT(*) FROM event_pass p WHERE p.org=m.org AND p.yr=m.yr AND p.meeting=m.id AND p.revoked=0) AS issued
- FROM meeting m WHERE m.org=$1 AND m.yr=$2 AND m.cancelled=0 ORDER BY m.begins").bind(o).bind(y).fetch_all(c).await?)
+ (SELECT COUNT(*) FROM event_pass p WHERE p.org=m.org AND p.yr=m.yr AND p.meeting=m.id AND p.revoked=0) AS issued,
+ (SELECT COUNT(*) FROM entry_order h WHERE h.org=m.org AND h.yr=m.yr AND h.meeting=m.id AND h.status='open' AND h.expires>$3) AS held,
+ (SELECT COUNT(*) FROM event_pass p WHERE p.org=m.org AND p.yr=m.yr AND p.meeting=m.id AND p.revoked=0
+   AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.org=p.org AND a.yr=p.yr AND a.meeting=p.meeting AND a.subject='E'||p.id)) AS unused
+ FROM meeting m WHERE m.org=$1 AND m.yr=$2 AND m.cancelled=0 ORDER BY m.begins").bind(o).bind(y).bind(now()).fetch_all(c).await?)
 }
 async fn event(c: &mut AnyConnection, o: &str, y: i64, k: &str) -> Result<DoorRow> {
     doors(c, o, y)
@@ -423,6 +478,15 @@ async fn scan(
     let (subject, label, paid, member) = if pass.starts_with("E-") {
         let (id,description,revoked):(String,String,i64)=sqlx::query_as("SELECT id,description,revoked FROM event_pass WHERE org=$1 AND yr=$2 AND meeting=$3 AND hash=$4").bind(o).bind(y).bind(&m.id).bind(digest(pass)).fetch_optional(&mut *c).await?.ok_or(invalid("Entrada desconocida en este evento."))?;
         ensure(!enter || revoked == 0, "Entrada revocada.")?;
+        if enter {
+            let count: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM entry_order WHERE pass_id=$1 AND refund_held>0",
+            )
+            .bind(&id)
+            .fetch_one(&mut *c)
+            .await?;
+            ensure(count == 0, "Entrada bloqueada por devolución.")?;
+        }
         (format!("E{id}"), description, true, false)
     } else if pass.starts_with("G-") {
         let v = lookup(c, o, y, pass).await?;
@@ -455,7 +519,16 @@ async fn scan(
             (!p.pass_only || pass.starts_with("E-")) && (!p.paid || paid),
             "Se exige entrada o cuota al corriente.",
         )?;
-        ensure(m.capacity == 0 || m.inside < m.capacity, "Aforo completo.")?;
+        // Preserve first admission for existing tickets and pending purchases.
+        let protected = if pass.starts_with("E-") && visits == 0 {
+            0
+        } else {
+            m.held + m.unused
+        };
+        ensure(
+            m.capacity == 0 || m.inside + protected < m.capacity,
+            "Aforo completo.",
+        )?;
     } else {
         ensure(inside == 1, "Esta credencial no está dentro.")?;
     }
@@ -493,15 +566,90 @@ pub(crate) async fn change(
             cfg.guests = p;
             "Reglas de invitados".into()
         }
-        Change::Door { meeting, rule } => {
+        Change::Door {
+            meeting,
+            rule,
+            terminal,
+        } => {
             require(r.admin && r.gate)?;
             event(&mut c, &o, y, &meeting).await?;
             ensure(
                 (0..=10000000).contains(&rule.price),
                 "Precio de entrada fuera de rango.",
             )?;
-            cfg.rules.insert(meeting, rule);
-            "Configuración de acceso".into()
+            let online = terminal.is_some();
+            entries::grant(
+                &mut billing::Ledger {
+                    c: &mut c,
+                    org: &o,
+                    yr: y,
+                },
+                &vault,
+                &meeting,
+                rule.price,
+                terminal,
+            )
+            .await?;
+            cfg.rules.insert(meeting.clone(), rule);
+            format!("Configuración de acceso · {meeting} · TPV de entradas {online}")
+        }
+        Change::ReserveEntry { purchase } => {
+            require(enabled(&disabled, "gate"))?;
+            let m = event(&mut c, &o, y, &purchase.meeting).await?;
+            let p = cfg
+                .rules
+                .get(&m.id)
+                .ok_or(invalid("Configura el acceso al evento."))?;
+            ensure(
+                p.price > 0 && p.price == purchase.cents,
+                "El precio de la entrada ha cambiado.",
+            )?;
+            m.selling(p)?;
+            data = entries::start(
+                &mut billing::Ledger {
+                    c: &mut c,
+                    org: &o,
+                    yr: y,
+                },
+                &vault,
+                &u,
+                &r,
+                purchase,
+                &m.finishes,
+            )
+            .await?;
+            format!(
+                "Reserva de entrada · {} · {} céntimos",
+                data["order"], p.price
+            )
+        }
+        Change::ResumeEntry { order } => {
+            data = entries::resume(
+                &mut billing::Ledger {
+                    c: &mut c,
+                    org: &o,
+                    yr: y,
+                },
+                &vault,
+                &u,
+                &r,
+                &order,
+            )
+            .await?;
+            format!("Consulta de entrada · {order}")
+        }
+        Change::CloseEntry { order, reason } => {
+            require(r.admin && u.preview_role.is_empty())?;
+            entries::close(
+                &mut billing::Ledger {
+                    c: &mut c,
+                    org: &o,
+                    yr: y,
+                },
+                &order,
+                &reason,
+            )
+            .await?
         }
         Change::Purchase {
             till,
@@ -601,16 +749,9 @@ pub(crate) async fn change(
                 .rules
                 .get(&meeting)
                 .ok_or(invalid("Configura el acceso al evento."))?;
-            let stamp = club::calendar::stamp()?;
-            ensure(
-                stamp <= m.finishes && (p.advance || stamp >= m.begins),
-                "Fuera del periodo de venta.",
-            )?;
-            ensure(
-                m.capacity == 0 || m.issued < m.capacity,
-                "Entradas agotadas.",
-            )?;
+            m.selling(p)?;
             let invite = method == "Invitación";
+            require(!r.cash || invite || r.ticket_desk(&meeting))?;
             require(if invite {
                 r.admin
             } else if p.price > 0 {
@@ -647,8 +788,46 @@ pub(crate) async fn change(
             data = json!({"pass":pass,"name":m.title,"label":label,"cents":cents});
             format!("Entrada · {method} · {cents} céntimos")
         }
-        Change::Revoke { id, till } => {
+        Change::HoldRefund { id, hold } => {
+            require(r.admin && u.preview_role.is_empty())?;
+            let n=sqlx::query("UPDATE entry_order SET refund_held=$4 WHERE org=$1 AND yr=$2 AND pass_id=$3
+                AND ((refund_held=0 AND $4>0) OR (refund_held>0 AND $4=0))
+                AND EXISTS(SELECT 1 FROM event_pass e WHERE e.id=$3 AND e.revoked=0)
+                AND NOT EXISTS(SELECT 1 FROM attendance a WHERE a.org=$1 AND a.yr=$2 AND a.subject=$5)")
+                .bind(&o).bind(y).bind(&id).bind(if hold{now()}else{0}).bind(format!("E{id}")).execute(&mut *c).await?.rows_affected();
+            ensure(
+                n == 1,
+                "Entrada usada, anulada o con un estado distinto. Actualiza la pantalla.",
+            )?;
+            format!("Entrada · {id} · bloqueo de devolución {hold}")
+        }
+        Change::Revoke { id, till, refund } => {
             require(r.admin)?;
+            let online: Option<String> = sqlx::query_scalar(
+                "SELECT order_code FROM entry_order WHERE org=$1 AND yr=$2 AND pass_id=$3",
+            )
+            .bind(&o)
+            .bind(y)
+            .bind(&id)
+            .fetch_optional(&mut *c)
+            .await?;
+            let log = if let Some(code) = online {
+                let proof = refund.as_deref().unwrap_or("").trim();
+                ensure(
+                    (4..=100).contains(&proof.len()) && !proof.chars().any(char::is_control),
+                    "Indica la referencia de la devolución realizada en el TPV.",
+                )?;
+                let n=sqlx::query("UPDATE entry_order SET refund_held=0,refund_ref=$4 WHERE org=$1 AND yr=$2 AND pass_id=$3 AND refund_held>0")
+                    .bind(&o).bind(y).bind(&id).bind(proof).execute(&mut *c).await
+                    .map_err(|_|invalid("Revisa la referencia de devolución. Debe ser única en el comercio."))?.rows_affected();
+                ensure(
+                    n == 1,
+                    "Bloquea la entrada antes de tramitar la devolución.",
+                )?;
+                format!("Anulación de entrada · {code} · devolución externa registrada")
+            } else {
+                "Anulación de entrada".into()
+            };
             let n=sqlx::query("UPDATE event_pass SET revoked=$4 WHERE org=$1 AND yr=$2 AND id=$3 AND revoked=0 AND NOT EXISTS(SELECT 1 FROM attendance WHERE org=$1 AND yr=$2 AND subject=$5)").bind(&o).bind(y).bind(&id).bind(now()).bind(format!("E{id}")).execute(&mut *c).await?.rows_affected();
             ensure(n == 1, "La entrada ya está usada o revocada.")?;
             let meeting: String = sqlx::query_scalar(
@@ -666,7 +845,7 @@ pub(crate) async fn change(
                     pos::cash::Source::Entry(&id, &meeting),
                 )
                 .await?;
-            "Anulación de entrada".into()
+            log
         }
         Change::Scan {
             meeting,
@@ -725,19 +904,58 @@ pub(crate) async fn overview(
             m.inside = 0;
         }
     }
+    let admissions =
+        entries::overview(&mut billing::Ledger { c, org: o, yr: y }, r, u, vault).await?;
     let mut tickets = vec![];
     let mut visitors = vec![];
     if r.admin || r.cash || r.wallet || r.guest {
-        type PassRow = (String, String, String, i64, String, String, i64, String);
-        let rows:Vec<PassRow>=sqlx::query_as("SELECT id,meeting,description,cents,method,wallet,revoked,owner FROM event_pass WHERE org=$1 AND yr=$2 AND ($3=1 OR owner=$4 OR issuer=$4) ORDER BY issued DESC").bind(o).bind(y).bind(i64::from(r.admin)).bind(&u.uid).fetch_all(&mut *c).await?;
-        for (id, m, label, cents, method, raw, revoked, owner) in rows {
-            let pass =
-                if revoked == 0 && (owner == u.uid || owner.is_empty() && (r.admin || r.cash)) {
-                    String::from_utf8(vault.open(&raw)?).map_err(fail)?
-                } else {
-                    String::new()
-                };
-            tickets.push(json!({"id":id,"meeting":m,"label":label,"cents":cents,"method":method,"pass":pass,"revoked":revoked}))
+        #[derive(FromRow)]
+        struct PassRow {
+            id: String,
+            meeting: String,
+            description: String,
+            cents: i64,
+            method: String,
+            wallet: String,
+            revoked: i64,
+            owner: String,
+            order_code: String,
+            held: i64,
+            visits: i64,
+            refund: String,
+        }
+        let rows:Vec<PassRow>=sqlx::query_as(
+            "SELECT e.id,e.meeting,e.description,e.cents,e.method,e.wallet,e.revoked,e.owner,
+                COALESCE(x.order_code,'') AS order_code,COALESCE(x.refund_held,0) AS held,
+                COALESCE(a.visits,0) AS visits,COALESCE(x.refund_ref,'') AS refund
+             FROM event_pass e LEFT JOIN entry_order x ON x.pass_id=e.id
+             LEFT JOIN attendance a ON a.org=e.org AND a.yr=e.yr AND a.meeting=e.meeting AND a.subject='E'||e.id
+             WHERE e.org=$1 AND e.yr=$2 AND ($3=1 OR e.owner=$4 OR e.issuer=$4) ORDER BY e.issued DESC,e.id")
+             .bind(o).bind(y).bind(i64::from(r.admin)).bind(&u.uid).fetch_all(&mut *c).await?;
+        for PassRow {
+            id,
+            meeting: m,
+            description: label,
+            cents,
+            method,
+            wallet: raw,
+            revoked,
+            owner,
+            order_code: order,
+            held,
+            visits: used,
+            refund,
+        } in rows
+        {
+            let pass = if revoked == 0
+                && held == 0
+                && (owner == u.uid || owner.is_empty() && (r.admin || r.ticket_desk(&m)))
+            {
+                String::from_utf8(vault.open(&raw)?).map_err(fail)?
+            } else {
+                String::new()
+            };
+            tickets.push(json!({"order":order,"held":held,"used":used>0,"refund":if r.admin{refund.as_str()}else{""},"id":id,"meeting":m,"label":label,"cents":cents,"method":method,"pass":pass,"revoked":revoked}))
         }
     }
     if r.guest {
@@ -759,6 +977,6 @@ pub(crate) async fn overview(
         Value::Null
     };
     Ok(
-        json!({"online":shop,"config":cfg,"events":events,"tickets":tickets,"visitors":visitors,"guest_enabled":enabled(&disabled,"guest"),"entry_enabled":enabled(&disabled,"gate")}),
+        json!({"admissions":admissions,"online":shop,"config":cfg,"events":events,"tickets":tickets,"visitors":visitors,"guest_enabled":enabled(&disabled,"guest"),"entry_enabled":enabled(&disabled,"gate")}),
     )
 }

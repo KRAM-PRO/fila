@@ -188,6 +188,7 @@ pub(super) async fn activate(
         unfinished == 0,
         "Resuelve los recibos pendientes antes del cierre.",
     )?;
+    billing::gateway::entries::can_edit(c, org, old, "").await?;
     let sales: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM sale_order WHERE org=$1 AND yr=$2 AND status IN ('open','review')",
     )
@@ -330,6 +331,8 @@ pub(super) async fn save_event(
         "Revisa el lugar y el aforo.",
     )?;
     if let Some(id) = v.id {
+        billing::gateway::entries::can_edit(c, org, yr, &id.to_string()).await?;
+        visitors::capacity(c, org, yr, &id.to_string(), v.capacity).await?;
         let n=sqlx::query("UPDATE meeting SET title=$4,place=$5,begins=$6,finishes=$7,capacity=$8 WHERE org=$1 AND yr=$2 AND id=$3 AND cancelled=0 AND ($8=0 OR $8>=(SELECT COUNT(*) FROM booking WHERE org=$1 AND yr=$2 AND meeting=$3))").bind(org).bind(yr).bind(id.to_string()).bind(title).bind(v.place.trim()).bind(v.begins).bind(v.finishes).bind(v.capacity).execute(c).await?.rows_affected();
         ensure(
             n == 1,

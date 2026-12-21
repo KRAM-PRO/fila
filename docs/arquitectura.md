@@ -349,3 +349,11 @@ La migración 0050 separa la solicitud documental de la autorización operativa.
 - **Cierre**. Las solicitudes pendientes se cierran al cambiar de temporada o al retirar la vinculación original. Se vacían los documentos, datos bancarios y huellas de esa solicitud. Los archivos aprobados siguen disponibles al revocar el mandato. La gestión de originales y copias de seguridad corresponde a la cábila.
 
 La confirmación de usuario no interpreta el PDF ni verifica su firma. El registro de acceso recoge el tipo de operación y la ficha familiar, sin IBAN ni contenido del fichero.
+
+## Reservas de entradas por TPV
+
+La migración 0051 separa el permiso por evento y versión del comercio, el pedido, la sesión alojada y los eventos de Stripe. Las referencias de entradas tienen nueve caracteres. Las rutas de pago y de retorno de barra y entradas comparten el diálogo web y seleccionan controladores distintos. El secreto de consulta viaja en el fragmento del enlace, se retira de la dirección y solo autoriza a pagar y consultar el pedido. La credencial de acceso queda cifrada en event_pass y se recupera mediante sesión.
+
+La fila de la cábila serializa reserva, caducidad, emisión, control de puerta y bloqueo por devolución. Una reserva activa y una entrada que aún no se ha usado protegen una plaza frente a nuevas ventas y accesos sin entrada. La emisión sustituye la reserva en la transacción que procesa la respuesta firmada. Solo las entradas emitidas y vigentes alimentan la cuenta de ingresos 703. Las confirmaciones tardías quedan en revisión y las respuestas repetidas no vuelven a emitir el QR.
+
+La integración de devoluciones registra la referencia del proveedor tras un bloqueo administrativo. La ejecución del reembolso ocurre en el comercio. El QR queda inhabilitado durante el bloqueo, incluso si hay copias impresas. El acceso a la venta en caja respeta los turnos de cajero del evento. Los dispositivos comprueban además la ubicación.

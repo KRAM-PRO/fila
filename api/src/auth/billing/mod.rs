@@ -160,6 +160,7 @@ impl Ledger<'_> {
     }
 }
 pub async fn settle(pool: &AnyPool) -> Result<()> {
+    gateway::entries::expire(pool).await?;
     gateway::sales::expire(pool).await?;
     gateway::topups::expire(pool).await?;
     gateway::debit::expire(pool).await?;

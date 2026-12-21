@@ -357,6 +357,11 @@ function Workspace() {
       (r.guest && !!data.visitors?.visitors.length),
     !!data.visitors &&
       ((data.visitors.guest_enabled && (r.cash || r.guest || r.admin)) ||
+        (r.admin && data.visitors.tickets.some((t) => !!t.held)) ||
+        (r.admin &&
+          data.visitors.admissions?.orders.some(
+            (o) => o.status === "review" || o.status === "open",
+          )) ||
         (data.visitors.entry_enabled &&
           (r.wallet || r.guest || r.cash || r.admin))),
     !!data.shifts,
@@ -1360,6 +1365,7 @@ function Workspace() {
             )}
             {screen === 17 && (
               <VisitorsPanel
+                refresh={() => setRefresh((n) => n + 1)}
                 data={data}
                 busy={busy}
                 submit={operate}

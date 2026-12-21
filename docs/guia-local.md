@@ -223,7 +223,7 @@ En **Invitados y entradas → Reglas** elige la equivalencia, el límite acumula
 
 Guarda el enlace privado después de comprar. El primer QR del ticket identifica el monedero en la barra y el segundo permite ver y recargar su saldo. Cualquiera con el código puede usarlo. Puedes bloquearlo y vincularlo una vez desde una cuenta con el rol de invitado. Si eliges comprobación presencial de edad, indica el resultado en caja sin guardar el documento. Una marca de menor impide comprar alcohol. Al imprimir, selecciona el ancho y la impresora desde el navegador.
 
-En **Entradas** configura el tipo de pase y la venta anticipada de un evento. Emite una entrada y prueba el QR en **Control de acceso → Control de aforo** dentro del horario. Registra la salida antes de volver a entrar si se admite reentrada. La anulación de una entrada sin usar invalida su QR y no mueve dinero real.
+Para usar el comercio de la cábila, sigue la [guía de entradas por TPV](produccion.md#entradas-por-tpv). En **Entradas** configura el tipo de pase y la venta anticipada de un evento. Emite una entrada y prueba el QR en **Control de acceso → Control de aforo** dentro del horario. Registra la salida antes de volver a entrar si se admite reentrada. La anulación de una entrada sin usar invalida su QR y no mueve dinero real.
 
 ## Planificar el equipo
 

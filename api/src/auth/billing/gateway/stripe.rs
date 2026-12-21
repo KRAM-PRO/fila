@@ -50,6 +50,10 @@ fn request(c: &Config, order: &Order) -> Result<reqwest::RequestBuilder> {
             "Puntos de invitado · Filà",
         ),
         "member" => (format!("{}/", c.origin), "Recarga de puntos · Filà"),
+        "entry" => (
+            format!("{}/pedido?entrada=1", c.origin),
+            "Entrada de evento · Filà",
+        ),
         "sale" => (format!("{}/pedido", c.origin), "Pedido de barra · Filà"),
         _ => (format!("{}/", c.origin), "Cuota Filà"),
     };
@@ -88,7 +92,7 @@ fn request(c: &Config, order: &Order) -> Result<reqwest::RequestBuilder> {
         // Keep retry parameters stable and close the hosted page before the
         // reservation expires. Stripe allows 30 minutes to 24 hours.
         let expiry = order.created
-            + if order.purpose == "sale" {
+            + if matches!(order.purpose.as_str(), "sale" | "entry") {
                 sales::STRIPE_TTL - 120
             } else {
                 24 * 3600 - 300
@@ -151,7 +155,8 @@ impl Session {
                 && self.status == "open"
                 && self.payment_status == "unpaid"
                 && self.expires_at > now()
-                && (o.purpose != "sale" || self.expires_at <= o.created + sales::STRIPE_TTL - 120)
+                && (!matches!(o.purpose.as_str(), "sale" | "entry")
+                    || self.expires_at <= o.created + sales::STRIPE_TTL - 120)
                 && trusted(link, &self.id, self.livemode),
             UNAVAILABLE,
         )?;
@@ -219,7 +224,9 @@ pub(super) async fn existing(
     production: bool,
     topup: bool,
 ) -> Result<Option<String>> {
-    let row: Option<(String, String, i64)> = sqlx::query_as(if topup && code.len() == 10 {
+    let row: Option<(String, String, i64)> = sqlx::query_as(if topup && code.len() == 9 {
+        "SELECT session_id,sealed_url,expires FROM entry_stripe WHERE order_code=$1"
+    } else if topup && code.len() == 10 {
         "SELECT session_id,sealed_url,expires FROM sale_stripe WHERE order_code=$1"
     } else if topup {
         "SELECT session_id,sealed_url,expires FROM topup_stripe WHERE order_code=$1"
@@ -246,7 +253,7 @@ pub(super) async fn store_session(
 ) -> Result<String> {
     let link = s.link(order)?;
     let topup = order.purpose != "fee";
-    sqlx::query(if order.purpose=="sale" {"INSERT INTO sale_stripe(order_code,session_id,sealed_url,expires) VALUES($1,$2,$3,$4) ON CONFLICT(order_code) DO NOTHING"} else if topup {"INSERT INTO topup_stripe(order_code,session_id,sealed_url,expires) VALUES($1,$2,$3,$4) ON CONFLICT(order_code) DO NOTHING"} else {"INSERT INTO stripe_session(order_code,session_id,sealed_url,expires) VALUES($1,$2,$3,$4) ON CONFLICT(order_code) DO NOTHING"})
+    sqlx::query(if order.purpose=="entry" {"INSERT INTO entry_stripe(order_code,session_id,sealed_url,expires) VALUES($1,$2,$3,$4) ON CONFLICT(order_code) DO NOTHING"} else if order.purpose=="sale" {"INSERT INTO sale_stripe(order_code,session_id,sealed_url,expires) VALUES($1,$2,$3,$4) ON CONFLICT(order_code) DO NOTHING"} else if topup {"INSERT INTO topup_stripe(order_code,session_id,sealed_url,expires) VALUES($1,$2,$3,$4) ON CONFLICT(order_code) DO NOTHING"} else {"INSERT INTO stripe_session(order_code,session_id,sealed_url,expires) VALUES($1,$2,$3,$4) ON CONFLICT(order_code) DO NOTHING"})
         .bind(&order.order_code).bind(&s.id).bind(vault.seal(link.as_bytes())?).bind(s.expires_at).execute(&mut *c).await?;
     if order.channel == debit::CHANNEL {
         sqlx::query("INSERT INTO stripe_debit(order_code,updated) VALUES($1,$2) ON CONFLICT(order_code) DO NOTHING")
@@ -272,6 +279,17 @@ pub(crate) async fn launch(
     h: HeaderMap,
 ) -> Output {
     process(pool, vault, (org, yr, code), h, send).await
+}
+
+pub(super) async fn for_entry(config: &Config, order: &Order) -> Result<Session> {
+    require(
+        config.entries
+            && config.adapter == live::STRIPE
+            && order.channel == LIVE_CHANNEL
+            && order.purpose == "entry",
+    )?;
+    config.validate()?;
+    send(request(config, order)?).await
 }
 
 pub(super) async fn for_sale(config: &Config, order: &Order) -> Result<Session> {
@@ -410,6 +428,7 @@ pub(crate) async fn notify(
         serde_json::from_value(event["data"]["object"].clone()).map_err(|_| denied())?;
     // Separate namespaces. Bind the reference to this exact hosted session.
     let (select, sessions) = match s.client_reference_id.len() {
+        9 => (entries::ORDER, "entry_stripe"),
         10 => (sales::ORDER, "sale_stripe"),
         11 => (topups::ORDER, "topup_stripe"),
         12 => (ORDER, "stripe_session"),
@@ -448,6 +467,9 @@ pub(crate) async fn notify(
             kind == "checkout.session.expired",
         )
         .await;
+    }
+    if order.purpose == "entry" {
+        return entries::settle(&pool, &vault, &order, decision, Some(eid)).await;
     }
     if order.purpose == "sale" {
         return sales::settle(&pool, &vault, &order, decision, Some(eid)).await;

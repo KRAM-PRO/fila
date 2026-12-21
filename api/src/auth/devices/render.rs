@@ -48,7 +48,7 @@ pub(super) async fn authorize(
         }
         "entry" => {
             require(r.cash && reference.starts_with("E-"))?;
-            let (id,meeting):(String,String)=sqlx::query_as("SELECT id,meeting FROM event_pass WHERE org=$1 AND yr=$2 AND hash=$3 AND revoked=0")
+            let (id,meeting):(String,String)=sqlx::query_as("SELECT id,meeting FROM event_pass WHERE org=$1 AND yr=$2 AND hash=$3 AND revoked=0 AND NOT EXISTS(SELECT 1 FROM entry_order x WHERE x.pass_id=event_pass.id AND x.refund_held>0)")
                 .bind(o).bind(y).bind(digest(reference)).fetch_optional(c).await?.ok_or_else(denied)?;
             require(r.at("cajero", &d.site, Some(&meeting)))?;
             Ok(id)
@@ -201,7 +201,7 @@ pub(super) async fn build(
         }
         "entry" => {
             let row:Option<(String,String,String,String)>=sqlx::query_as("SELECT e.wallet,e.description,m.title,e.hash FROM event_pass e JOIN meeting m ON m.org=e.org AND m.yr=e.yr AND m.id=e.meeting
-                WHERE e.org=$1 AND e.yr=$2 AND e.id=$3 AND e.revoked=0 AND m.cancelled=0")
+                WHERE e.org=$1 AND e.yr=$2 AND e.id=$3 AND e.revoked=0 AND m.cancelled=0 AND NOT EXISTS(SELECT 1 FROM entry_order x WHERE x.pass_id=e.id AND x.refund_held>0)")
                 .bind(o).bind(y).bind(subject).fetch_optional(&mut *c).await?;
             let Some((secret, description, title, hash)) = row else {
                 return Ok(None);

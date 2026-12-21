@@ -21,7 +21,8 @@ import {
   privateKey,
   type Recovery,
 } from "./topups";
-import type { TopupResult } from "./billing-model";
+import { CheckoutDialog, saleStatus, type SaleResponse } from "./checkout";
+import type { TopupResult, Checkout } from "./billing-model";
 import type { GuestCard } from "./visitor-model";
 import {
   PanelProps,
@@ -430,11 +431,17 @@ const titles = {
   verify: "Verificar edad",
   lookup: "Consultar monedero",
   block: "Bloquear monedero",
+  reserve_entry: "Reservar entrada",
+  close_entry: "Cerrar pedido de entrada",
   issue: "Emitir entrada",
+  hold_refund: "Bloquear entrada",
+  release_refund: "Desbloquear entrada",
   revoke: "Anular entrada",
 };
 type Response = GuestCard & { inside: number };
-export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
+export function VisitorsPanel(
+  props: PanelProps & { gate?: boolean; refresh?: () => void },
+) {
   const tr = useText();
 
   const { data, org, busy, archived, gate } = props,
@@ -452,6 +459,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
     err,
     alert,
   } = usePanel(props, "visitors", titles);
+  const [checkout, pay] = useState<Checkout>();
   const [meeting, choose] = useState(""),
     [card, set] = useState<GuestCard>(),
     [pass, identify] = useState(""),
@@ -464,10 +472,27 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
       v.events[0],
     p = v.config.guests;
   const door = v.config.rules[selected?.id];
-  const revoking = mode === "revoke" && v.tickets.find((t) => t.id === key);
+  const revoking = v.tickets.find((t) => t.id === key);
+  const gateway = v.admissions?.gateway;
+  const online = gateway?.events.includes(selected?.id);
+  const history = v.admissions?.orders || [];
+  const pending = history.filter(
+    (o) => o.status === "open" || o.status === "review",
+  );
+  const own = pending.find(
+    (o) => o.meeting === selected?.id && o.own && o.status === "open",
+  );
+  const adult =
+    !r.member ||
+    data.members.some((m) => m.id === r.member && m.enabled && !m.minor);
+  const closing = history.find((o) => o.order_code === key);
+  const canBuy = r.cash || (adult && (r.guest || (r.wallet && !!r.member)));
   const tabsVisible = [
     ...(v.guest_enabled && (r.cash || r.admin || r.guest) ? ["Invitados"] : []),
-    ...(v.entry_enabled ? ["Entradas"] : []),
+    ...(v.entry_enabled ||
+    (r.admin && (pending.length || v.tickets.some((t) => !!t.held)))
+      ? ["Entradas"]
+      : []),
   ];
   const guests = tabsVisible[tab] === "Invitados";
   const external = location.origin + "/invitado?cabila=" + org.org;
@@ -500,6 +525,18 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
       )}
     </>
   );
+  async function payment(body: object) {
+    const value = (await send(body, "")) as SaleResponse | null;
+    if (value?.checkout) pay(value.checkout);
+    else if (value?.status)
+      err(
+        tr(
+          value.status === "review"
+            ? "Revisión por tesorería"
+            : saleStatus[value.status],
+        ),
+      );
+  }
   async function save(e: FormEvent<HTMLFormElement>) {
     const { v, n, f, c } = fields(e),
       action = mode;
@@ -517,9 +554,33 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
           },
         };
         break;
+      case "reserve_entry":
+        return payment({
+          action,
+          purchase: {
+            key,
+            meeting: selected.id,
+            terminal: gateway?.version,
+            description: v("description"),
+            cents: door.price,
+            channel: v("channel"),
+          },
+        });
+      case "hold_refund":
+      case "release_refund":
+        change = {
+          action: "hold_refund",
+          id: key,
+          hold: mode === "hold_refund",
+        };
+        break;
+      case "close_entry":
+        change = { action, order: key, reason: v("reason") };
+        break;
       case "door":
         change = {
           action,
+          terminal: f.has("entries") ? gateway?.version : undefined,
           meeting: selected.id,
           rule: {
             price: c("price"),
@@ -554,7 +615,12 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
         };
         break;
       case "revoke":
-        change = { action, id: key, till: v("till") || undefined };
+        change = {
+          action,
+          id: key,
+          till: v("till") || undefined,
+          refund: v("refund") || undefined,
+        };
         break;
     }
     const result = (await send(change)) as Response | null;
@@ -602,6 +668,11 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
           <div>
             <small>{tr("Emitidas")}</small>
             <b>{selected.issued}</b>
+            {!!selected.held && (
+              <small>
+                +{selected.held} {tr("en espera del TPV")}
+              </small>
+            )}
           </div>
         </div>
       )}
@@ -680,6 +751,16 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
   return (
     <div className="billing ops stack">
       {notice}
+      {checkout && (
+        <CheckoutDialog
+          path="/api/entrada"
+          checkout={checkout}
+          close={() => {
+            pay(undefined);
+            props.refresh?.();
+          }}
+        />
+      )}
       <section className="card">
         {tabs(tabsVisible, tab, (i) => {
           show(i);
@@ -779,8 +860,40 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                 <div className="club-actions">
                   {r.admin && r.gate && button("door", "", "Configurar acceso")}
                   {door &&
-                    (r.cash || r.wallet || r.guest) &&
-                    button("issue", "", "Emitir entrada", "primary")}
+                    v.entry_enabled &&
+                    (door.price === 0 || r.cash || r.admin || r.tpv) &&
+                    (r.cash || r.wallet || r.guest || r.admin) &&
+                    button(
+                      "issue",
+                      "",
+                      "Emitir entrada",
+                      online ? "secondary" : "primary",
+                    )}
+                  {door && online && canBuy && !archived && (
+                    <button
+                      className="primary"
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        own
+                          ? payment({
+                              action: "resume_entry",
+                              order: own.order_code,
+                            })
+                          : open("reserve_entry", id())
+                      }
+                    >
+                      <Ticket size={17} />
+                      {tr(
+                        own
+                          ? "Continuar pago"
+                          : r.cash
+                            ? "Cobrar con QR"
+                            : "Comprar entrada",
+                      )}{" "}
+                      · {money(door.price)}
+                    </button>
+                  )}
                 </div>
               )}
               {door && (
@@ -790,6 +903,104 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                   {door.reentry ? tr("Con reentrada") : tr("Un solo acceso")}
                 </p>
               )}
+              {door && door.price > 0 && !online && !r.cash && !r.tpv && (
+                <p className="hint">
+                  {tr("Consulta la venta de entradas en caja.")}
+                </p>
+              )}
+              {pending.length > 0 && (
+                <div className="entry-orders">
+                  <div className="line bill-wrap">
+                    <h3>{tr("Pagos de entradas")}</h3>
+                    <button
+                      className="link"
+                      disabled={busy}
+                      onClick={props.refresh}
+                    >
+                      {tr("Actualizar estado")}
+                    </button>
+                  </div>
+                  {pending.map((o) => (
+                    <div key={o.order_code} className="bill-record">
+                      <div>
+                        <strong>
+                          {v.events.find((m) => m.id === o.meeting)?.title ||
+                            o.yr}{" "}
+                          · {money(o.cents)}
+                        </strong>
+                        <small>
+                          {o.order_code} ·{" "}
+                          {tr(
+                            o.status === "review"
+                              ? "Revisión por tesorería"
+                              : saleStatus[o.status],
+                          )}
+                        </small>
+                        <small>
+                          {o.status === "open"
+                            ? tr("Reserva hasta") + " " + when(o.expires)
+                            : tr(
+                                o.pass_id
+                                  ? "Ya se emitió una entrada."
+                                  : "Sin entrada emitida.",
+                              )}
+                        </small>
+                      </div>
+                      <div className="club-actions">
+                        {!!o.own &&
+                          o.status === "open" &&
+                          canBuy &&
+                          !archived && (
+                            <button
+                              className="link"
+                              disabled={busy}
+                              onClick={() =>
+                                payment({
+                                  action: "resume_entry",
+                                  order: o.order_code,
+                                })
+                              }
+                            >
+                              {tr("Ver el pago")}
+                            </button>
+                          )}
+                        {r.admin &&
+                          button(
+                            "close_entry",
+                            o.order_code,
+                            "Revisar",
+                            "link",
+                          )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {history.some(
+                (o) =>
+                  o.meeting === selected?.id &&
+                  !["open", "review"].includes(o.status),
+              ) && (
+                <details className="entry-history">
+                  <summary>{tr("Historial de pagos de entradas")}</summary>
+                  {history
+                    .filter(
+                      (o) =>
+                        o.meeting === selected?.id &&
+                        !["open", "review"].includes(o.status),
+                    )
+                    .map((o) => (
+                      <div className="bill-record" key={o.order_code}>
+                        <span>
+                          {o.order_code} · {money(o.cents)}
+                        </span>
+                        <small>
+                          {tr(o.revoked ? "Anulada" : saleStatus[o.status])}
+                        </small>
+                      </div>
+                    ))}
+                </details>
+              )}
               {v.tickets
                 .filter((a) => a.meeting === selected?.id)
                 .map((a) => (
@@ -798,10 +1009,14 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                       <strong>{a.label}</strong>
                       <small>
                         {a.method} · {money(a.cents)}
+                        {a.order && " · " + a.order}
                       </small>
                     </div>
                     {a.revoked ? (
-                      <small>{tr("Anulada")}</small>
+                      <small>
+                        {tr("Anulada")}
+                        {a.refund && " · " + a.refund}
+                      </small>
                     ) : (
                       <div className="club-actions">
                         {!!a.pass && (
@@ -820,7 +1035,41 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                             {tr("Ver QR")}
                           </button>
                         )}
-                        {r.admin && button("revoke", a.id, "Anular", "link")}
+                        {!!a.held && (
+                          <small>{tr("Bloqueada por devolución")}</small>
+                        )}
+                        {a.used ? (
+                          <small>{tr("Entrada utilizada")}</small>
+                        ) : (
+                          r.admin &&
+                          (a.order ? (
+                            a.held ? (
+                              <>
+                                {button(
+                                  "release_refund",
+                                  a.id,
+                                  "Desbloquear entrada",
+                                  "link",
+                                )}
+                                {button(
+                                  "revoke",
+                                  a.id,
+                                  "Registrar devolución",
+                                  "secondary",
+                                )}
+                              </>
+                            ) : (
+                              button(
+                                "hold_refund",
+                                a.id,
+                                "Preparar devolución",
+                                "link",
+                              )
+                            )
+                          ) : (
+                            button("revoke", a.id, "Anular", "link")
+                          ))
+                        )}
                       </div>
                     )}
                   </div>
@@ -920,6 +1169,67 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                 door?.reentry,
               )}
               {check(tr("Venta anticipada"), "advance", door?.advance)}
+              {gateway && (
+                <>
+                  {check(
+                    tr("Autorizar el TPV para las entradas de este evento"),
+                    "entries",
+                    online,
+                  )}
+                  <small className="hint">
+                    {tr(
+                      "Solo para entradas de pago. Cada reserva retiene una plaza durante",
+                    )}{" "}
+                    {gateway.minutes} min.
+                  </small>
+                </>
+              )}
+            </>
+          )}
+          {mode === "reserve_entry" && door && gateway && (
+            <>
+              <div className="note stack">
+                <strong>
+                  {selected.title} · {money(door.price)}
+                </strong>
+                <span>{selected.begins.replace("T", " ")}</span>
+                <small>
+                  {tr("Plazo para pagar")} · {gateway.minutes} min
+                </small>
+              </div>
+              {input(tr("Nombre o referencia"), "description")}
+              {pick(
+                tr("Método de pago"),
+                "channel",
+                translateLabels(tr, topupMethods(gateway)),
+              )}
+              <p className="hint">
+                {tr(
+                  r.cash
+                    ? "Muestra el QR de pago al cliente. Cuando el comercio confirme el cobro podrás imprimir la entrada."
+                    : "La entrada aparecerá en tu cuenta cuando el comercio confirme el pago.",
+                )}
+              </p>
+            </>
+          )}
+          {mode === "close_entry" && closing && (
+            <>
+              <strong>
+                {closing.order_code} · {money(closing.cents)}
+              </strong>
+              <p>
+                {tr(
+                  closing.status === "open"
+                    ? "Confirma con el comercio que no hay un cargo en curso. Cerrar libera la plaza."
+                    : "Revisa el cargo y cualquier devolución con el comercio antes de cerrar.",
+                )}
+              </p>
+              <p className="note">
+                {tr(
+                  "El cierre no devuelve dinero ni modifica las entradas emitidas.",
+                )}
+              </p>
+              {input(tr("Motivo y referencia del comercio"), "reason")}
             </>
           )}
           {["lookup", "link", "verify", "block", "purchase"].includes(mode) &&
@@ -973,6 +1283,21 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
               />
             </>
           )}
+          {(mode === "hold_refund" || mode === "release_refund") &&
+            revoking && (
+              <>
+                <strong>
+                  {revoking.label} · {revoking.order} · {money(revoking.cents)}
+                </strong>
+                <p className="note">
+                  {tr(
+                    mode === "hold_refund"
+                      ? "El QR quedará bloqueado mientras tramitas la devolución en el comercio. La plaza seguirá ocupada."
+                      : "Desbloquea el QR solo si el comercio ha descartado la devolución. La entrada volverá a ser válida.",
+                  )}
+                </p>
+              </>
+            )}
           {mode === "revoke" && (
             <>
               {revoking && (
@@ -981,10 +1306,21 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                   {money(revoking.cents)}
                 </strong>
               )}
-              <CashDestination
-                data={data}
-                refund={{ kind: "entry", source: key }}
-              />
+              {revoking && revoking.order ? (
+                <>
+                  <p className="note">
+                    {tr(
+                      "El QR está bloqueado. Registra la referencia solo si el comercio ha completado la devolución total.",
+                    )}
+                  </p>
+                  {input(tr("Referencia de devolución del TPV"), "refund")}
+                </>
+              ) : (
+                <CashDestination
+                  data={data}
+                  refund={{ kind: "entry", source: key }}
+                />
+              )}
               <p>
                 {tr(
                   "El QR dejará de permitir el acceso. Solo se pueden anular entradas sin uso.",
@@ -993,6 +1329,11 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
             </>
           )}
         </>,
+        mode === "reserve_entry"
+          ? "Reservar entrada"
+          : mode === "close_entry"
+            ? "Confirmar cierre"
+            : "Guardar",
       )}
     </div>
   );

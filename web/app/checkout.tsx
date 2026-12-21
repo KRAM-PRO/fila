@@ -115,7 +115,12 @@ function LiveTerminal({
                 "Las recargas requieren autorización adicional en Recibos. "}
               {m.orders &&
                 "Los pedidos se autorizan en la configuración de caja. "}
-              {!m.orders &&
+              {m.entries &&
+                tr(
+                  "Las entradas se autorizan por evento en Invitados y entradas.",
+                )}
+              {!m.entries &&
+                !m.orders &&
                 !m.topups &&
                 "El operador ha limitado el comercio a las cuotas."}
             </p>
@@ -567,11 +572,14 @@ export function CheckoutDialog({
     let timer: number;
     async function read() {
       try {
-        const r = await api<SaleResponse>("/api/pedido", {
-          action: "watch",
-          order,
-          key: sale!.key,
-        });
+        const r = await api<SaleResponse>(
+          sale!.entry ? "/api/entrada" : "/api/pedido",
+          {
+            action: "watch",
+            order,
+            key: sale!.key,
+          },
+        );
         if (stopped) return;
         update((old) => (old && old.status !== "open" ? old : r));
         warn(false);
@@ -596,11 +604,13 @@ export function CheckoutDialog({
   return (
     <Modal
       title={
-        sale
-          ? tr("Pago del pedido")
-          : topup
-            ? tr("Recarga de puntos")
-            : tr("Pago de cuota")
+        sale?.entry
+          ? tr("Pago de entrada")
+          : sale
+            ? tr("Pago del pedido")
+            : topup
+              ? tr("Recarga de puntos")
+              : tr("Pago de cuota")
       }
       close={close}
     >
@@ -629,16 +639,28 @@ export function CheckoutDialog({
                   {tr(
                     sale.reader && receipt.status === "declined"
                       ? "Cobro cancelado"
-                      : saleStatus[receipt.status],
+                      : sale.entry && receipt.status === "review"
+                        ? "Revisión por tesorería"
+                        : saleStatus[receipt.status],
                   )}
                   {receipt.ticket > 0 ? " · Ticket #" + receipt.ticket : ""}
                 </h2>
                 <p>
-                  {receipt.status === "authorized"
-                    ? tr("Pedido registrado. Puedes cerrar esta ventana.")
-                    : tr(
-                        "Si ves un cargo, consulta a la barra antes de volver a pagar.",
-                      )}
+                  {sale.entry
+                    ? tr(
+                        receipt.status === "authorized"
+                          ? buyer
+                            ? "Pago confirmado. Recoge tu entrada en caja."
+                            : sale.mobile
+                              ? "Cierra esta ventana para ver el QR de acceso."
+                              : "Cierra esta ventana para imprimir la entrada."
+                          : "Si ves un cargo, consulta a la organización antes de repetir el pago.",
+                      )
+                    : receipt.status === "authorized"
+                      ? tr("Pedido registrado. Puedes cerrar esta ventana.")
+                      : tr(
+                          "Si ves un cargo, consulta a la barra antes de volver a pagar.",
+                        )}
                 </p>
               </>
             ) : (
@@ -649,13 +671,19 @@ export function CheckoutDialog({
                 </strong>
                 {!sale.reader && (
                   <p>
-                    {!sale.mobile && !buyer
+                    {sale.entry
                       ? tr(
-                          "Pide al cliente que escanee este QR con su móvil. Espera la confirmación antes de servir.",
+                          !sale.mobile && !buyer
+                            ? "El cliente puede escanear este QR para pagar. Entrega la entrada cuando se confirme el cobro."
+                            : "Este pago reserva una entrada. Espera la confirmación antes de cerrar.",
                         )
-                      : tr(
-                          "Comprueba el importe y paga una sola vez. Vuelve aquí para ver tu ticket.",
-                        )}
+                      : !sale.mobile && !buyer
+                        ? tr(
+                            "Pide al cliente que escanee este QR con su móvil. Espera la confirmación antes de servir.",
+                          )
+                        : tr(
+                            "Comprueba el importe y paga una sola vez. Vuelve aquí para ver tu ticket.",
+                          )}
                   </p>
                 )}
                 {stripe && !sale.reader && (
@@ -726,7 +754,11 @@ export function CheckoutDialog({
               key={order}
               label={money(checkout.cents)}
               detail={tr("· Pedido") + " " + order}
-              title={tr("Pagar este pedido en el móvil")}
+              title={tr(
+                sale.entry
+                  ? "Pagar entrada en el móvil"
+                  : "Pagar este pedido en el móvil",
+              )}
             />
           </div>
         ) : stripe ? (

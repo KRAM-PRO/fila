@@ -21,6 +21,25 @@ export type GuestCard = {
 };
 export type Visitors = {
   online?: Shop;
+  admissions?: {
+    gateway?: Pick<Shop, "adapter" | "bizum"> & {
+      version: string;
+      events: string[];
+      minutes: number;
+    };
+    orders: {
+      order_code: string;
+      channel: string;
+      meeting: string;
+      yr: number;
+      status: string;
+      cents: number;
+      expires: number;
+      own: number;
+      pass_id: string;
+      revoked: number;
+    }[];
+  } | null;
   guest_enabled: boolean;
   entry_enabled: boolean;
   config: {
@@ -51,6 +70,7 @@ export type Visitors = {
     inside: number;
     visits: number;
     issued: number;
+    held?: number;
   }[];
   tickets: {
     id: string;
@@ -60,6 +80,10 @@ export type Visitors = {
     method: string;
     pass: string;
     revoked: number;
+    order?: string;
+    used?: boolean;
+    held?: number;
+    refund?: string;
   }[];
   visitors: { pass: string; balance: number }[];
 };

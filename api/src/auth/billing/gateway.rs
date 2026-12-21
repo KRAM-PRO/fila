@@ -2,6 +2,7 @@
 //! initiates checkout. A browser return never settles one.
 use super::*;
 pub(crate) mod debit;
+pub(crate) mod entries;
 pub(crate) mod live;
 pub(crate) mod sales;
 pub(crate) mod stripe;
@@ -35,6 +36,8 @@ pub(super) struct Config {
     sepa: bool,
     #[serde(default)]
     orders: bool,
+    #[serde(default)]
+    entries: bool,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     readers: std::collections::BTreeMap<String, sales::reader::Reader>,
 }
@@ -498,11 +501,15 @@ pub(crate) async fn notify(
             .await?
         {
             Some(order) => order,
-            None => sqlx::query_as(&format!("{} AND p.callback=$1", sales::ORDER))
-                .bind(&callback)
-                .fetch_optional(&pool)
-                .await?
-                .ok_or_else(denied)?,
+            None => sqlx::query_as(&format!(
+                "{} AND p.callback=$1 UNION ALL {} AND p.callback=$1",
+                sales::ORDER,
+                entries::ORDER
+            ))
+            .bind(&callback)
+            .fetch_optional(&pool)
+            .await?
+            .ok_or_else(denied)?,
         },
     };
     let config = Config::open(&vault, &order.settings)?;
@@ -516,6 +523,9 @@ pub(crate) async fn notify(
         .merchant(&config.notify(&callback))
         .check(&p, &form)
         .map_err(|_| denied())?;
+    if order.purpose == "entry" {
+        return entries::settle(&pool, &vault, &order, decision, None).await;
+    }
     if order.purpose == "sale" {
         return sales::settle(&pool, &vault, &order, decision, None).await;
     }

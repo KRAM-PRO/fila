@@ -410,6 +410,15 @@ pub async fn change(
             "Edición de evento".into()
         }
         Change::Cancel { id } => {
+            billing::gateway::entries::can_edit(c, &org, yr, &id.to_string()).await?;
+            let active:i64=sqlx::query_scalar("SELECT COUNT(*) FROM event_pass e JOIN entry_order p ON p.pass_id=e.id
+                WHERE e.org=$1 AND e.yr=$2 AND e.meeting=$3 AND e.revoked=0
+                AND NOT EXISTS(SELECT 1 FROM attendance a WHERE a.org=e.org AND a.yr=e.yr AND a.meeting=e.meeting AND a.subject='E'||e.id)")
+                .bind(&org).bind(yr).bind(id.to_string()).fetch_one(&mut *c).await?;
+            ensure(
+                active == 0,
+                "Resuelve las entradas por TPV sin usar antes de cancelar el evento.",
+            )?;
             let n = sqlx::query(
                 "UPDATE meeting SET cancelled=1 WHERE org=$1 AND yr=$2 AND id=$3 AND cancelled=0",
             )

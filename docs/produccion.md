@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.38 Beta
+# Servicios de producción · Filà 0.15.39 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -139,7 +139,7 @@ Para recibir extractos depositados por un proveedor, configura `FILA_N43_DIR` en
 
 ## TPV de cuotas
 
-El operador instala las credenciales del comercio. La administración de la cábila autoriza su uso y elige cuándo ofrecer TPV. El comercio admite el pago completo o parcial de cuotas. También puede autorizarse para [recargas de puntos](#recargas-por-tpv) y [pedidos por TPV](#pedidos-por-tpv). Para cobros presenciales de barra, consulta [Datáfonos Stripe Terminal](#datáfonos-stripe-terminal).
+El operador instala las credenciales del comercio. La administración de la cábila autoriza su uso y elige cuándo ofrecer TPV. El comercio admite el pago completo o parcial de cuotas. También puede autorizarse para [recargas de puntos](#recargas-por-tpv), [entradas](#entradas-por-tpv) y [pedidos por TPV](#pedidos-por-tpv). Para cobros presenciales de barra, consulta [Datáfonos Stripe Terminal](#datáfonos-stripe-terminal).
 
 ### Preparar el comercio
 
@@ -172,6 +172,7 @@ Para un TPV de redirección compatible con [Redsys](https://pagosonline.redsys.e
     "origin": "https://fila.ejemplo.es",
     "topups": false,
     "orders": false,
+    "entries": false,
     "fuc": "<codigo-de-comercio>",
     "terminal": "001",
     "key": "<clave-de-firma>",
@@ -195,6 +196,7 @@ Registra en la cuenta del comercio el destino `https://fila.ejemplo.es/api/payme
     "origin": "https://fila.ejemplo.es",
     "topups": false,
     "orders": false,
+    "entries": false,
     "sepa": false,
     "key": "<clave-rk_live_o_sk_live>",
     "webhook": "<secreto-whsec>"
@@ -279,6 +281,40 @@ En **Recibos → Recargas por TPV** se muestran hasta 100 pedidos, con prioridad
 - Para cerrar una incidencia, contrasta el estado del comercio y los movimientos del monedero. Resuelve primero con el proveedor cualquier cobro pendiente de devolución. **Revisar cierre** exige una justificación y conserva el saldo. El cierre administrativo no ejecuta una devolución ni desactiva el enlace externo.
 - Resuelve los pedidos abiertos o en revisión antes de cambiar de temporada. En el diario se contabilizan las recargas acreditadas, separadas de las cuotas.
 
+## Entradas por TPV
+
+La venta de entradas tiene su propia autorización. Puedes mantener el TPV desactivado y seguir usando invitaciones, entradas gratuitas y venta en efectivo. Para cobrar por Internet necesitas el comercio de la cábila y una conexión al proveedor.
+
+### Abrir la venta
+
+1. **Operador**. Confirma con la entidad que el comercio admite la venta de entradas. En el [archivo privado del TPV](#preparar-el-comercio), dentro de `config`, cambia `"entries": false` a `"entries": true`. Si el comercio estaba activo, utiliza un UUID nuevo. En Stripe registra el nuevo destino y su secreto. Conserva los destinos anteriores para las notificaciones pendientes.
+2. **Administración**. Activa la versión del comercio en **Cobros y banco → Recibos → TPV de cuotas**. Al cambiar o desconectar el comercio se retiran los permisos de entradas. Revisa antes los pedidos pendientes y vuelve a autorizar los servicios necesarios.
+3. En **Invitados y entradas → Entradas**, selecciona el evento y abre **Configurar acceso**. Fija el precio en euros, elige si admites venta anticipada y marca **Autorizar el TPV para las entradas de este evento**. Deja un precio de al menos 0,50 € con Stripe. El permiso solo cubre este evento, temporada y versión del comercio.
+4. Si necesitas que cada asistente presente una entrada, marca **Solo con entrada**. Si admites carnets, revisa también las opciones de cuota al día y reentrada. El control de puerta y la inscripción en la agenda tienen funciones distintas. Inscribirse en la agenda no emite una entrada de pago.
+
+### Comprar o cobrar
+
+- **Desde una cuenta de socio adulto o invitado registrado**, abre **Entradas → Comprar entrada**. Escribe un nombre o referencia y elige tarjeta o Bizum cuando esté habilitado. Al recibir la confirmación, cierra la ventana de pago y pulsa **Ver QR** en la entrada. El QR se puede ampliar para enseñarlo en la puerta.
+- **Desde caja**, abre **Entradas → Cobrar con QR**. El asistente escanea el código de pago con su móvil y paga sin iniciar sesión. Tras la confirmación, abre **Ver QR** en caja y entrega la entrada impresa. El enlace de pago sirve para pagar y consultar el estado. El código de acceso se entrega por separado.
+- Hay una reserva pendiente por cuenta y evento. Si cierras la ventana, usa **Continuar pago** o **Ver el pago**. Antes de repetir un cobro, pulsa **Actualizar estado** y contrasta el número del pedido con el comercio.
+
+| Pasarela | Reserva de Filà | Cómo usarla |
+|---|---|---|
+| Redsys o Bizum | 15 minutos | Abre la página de pago durante la reserva. El resultado se comunica a Filà mediante la [notificación del comercio](https://pagosonline.redsys.es/desarrolladores-inicio/integrate-con-nosotros/parametros-de-entrada-y-salida/). |
+| Stripe Checkout | 40 minutos | Abre la sesión en los primeros 7 minutos. Una sesión creada se puede recuperar hasta el minuto 38. El margen permite recibir la confirmación antes de liberar la plaza. Consulta los [plazos de Checkout](https://docs.stripe.com/api/checkout/sessions/create). |
+
+Los plazos de reserva los fija Filà. Si queda menos tiempo de evento, la venta por TPV se cierra. La plaza reservada cuenta para el aforo y queda libre si se deniega el cobro o caduca el plazo. Cerrar el navegador conserva la reserva. La vuelta desde el banco nunca emite el QR por sí sola. Filà espera la confirmación firmada y tramita las [notificaciones de Stripe](https://docs.stripe.com/webhooks) sin duplicar la entrada.
+
+### Incidencias y devoluciones
+
+**Pagos de entradas** reúne los pedidos pendientes y en revisión. Una autorización tardía o una respuesta contradictoria requiere comprobar el cobro, la emisión de la entrada y el resultado del proveedor. Anota el motivo y la referencia al cerrar la incidencia. El cierre de un pedido pendiente libera su plaza. El cierre de una incidencia conserva la entrada que ya se hubiera emitido. Ambas acciones dejan los movimientos del banco en manos del comercio.
+
+Para devolver una entrada de TPV sin usar, realiza los siguientes pasos como administrador.
+
+1. Pulsa **Preparar devolución** y confirma el bloqueo. Durante el trámite se conserva la plaza. El lector de acceso rechaza el QR y la cola de impresión deja de entregar nuevas copias.
+2. Tramita la devolución en el comercio. Cuando se complete la devolución total, pulsa **Registrar devolución** e indica su referencia única. Filà anula la entrada, libera la plaza y deja de contar el ingreso. Si el proveedor descarta el reembolso, utiliza **Desbloquear entrada**.
+3. Mantén el bloqueo mientras haya dudas. Antes de cancelar un evento, resuelve los pedidos pendientes y las entradas de TPV sin usar. Comprueba también las incidencias y las devoluciones pendientes antes de cambiar de temporada.
+
 ## Arqueo integrado
 
 Por defecto, cada apertura cuenta su fondo inicial y el efectivo de barra una vez descontados los tickets devueltos. Cuando la misma caja recibe dinero de cuotas, recargas de socios o invitados y entradas, administración puede incluir también esos cobros durante la temporada.
@@ -303,7 +339,7 @@ La cábila puede ofrecer pago desde la carta móvil, por QR en la barra y median
 ### Activación por temporada
 
 1. Confirma con el proveedor que el comercio puede cobrar pedidos. En el archivo privado de la cábila, dentro de `config`, cambia `"orders": false` a `"orders": true`. Conserva `topups` según corresponda. Si el TPV ya estaba activo, resuelve los cobros pendientes antes del cambio y usa un nuevo UUID en `endpoint`. En Stripe registra el nuevo destino y su secreto.
-2. En **Cobros y banco → Recibos → TPV de cuotas**, activa esa versión del comercio. Al cambiar de comercio se retiran los permisos anteriores de pedidos y recargas.
+2. En **Cobros y banco → Recibos → TPV de cuotas**, activa esa versión del comercio. Al cambiar de comercio se retiran los permisos anteriores de pedidos, entradas y recargas.
 3. En **Caja y tickets → Configuración → Pedidos por TPV → Configurar cobros**, elige los canales de pago. Puedes activar **Pedidos desde el móvil**, **QR de pago en la barra** y, si hay lectores configurados, **Datáfonos Stripe Terminal**. Confirma y guarda. Repite la autorización al empezar otra temporada.
 4. Activa **TPV** en las reglas de venta de cada ubicación o evento, asigna precios en euros y configura la conversión si se admiten pagos mixtos. Para la carta móvil habilita también los pedidos, la entrega, el horario y la capacidad de cocina. En barra, abre la caja de la ubicación.
 
@@ -957,7 +993,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.38
+programa=/opt/fila-0.15.39
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos

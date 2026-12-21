@@ -14,6 +14,7 @@ export default function OrderPage() {
 function Order() {
   const tr = useText(true);
   const token = useRef("");
+  const [entry, ticket] = useState(false);
   const [message, setMessage] = useState("Consultando tu pedido…");
   const [response, setResponse] = useState<SaleResponse>();
   const [dialog, show] = useState(false);
@@ -22,18 +23,29 @@ function Order() {
     const [order, key] = token.current.split(".");
     wait(true);
     try {
-      const data = await api<SaleResponse>("/api/pedido", {
-        action: "status",
-        order,
-        key,
-      });
+      const data = await api<SaleResponse>(
+        order.length === 9 ? "/api/entrada" : "/api/pedido",
+        {
+          action: "status",
+          order,
+          key,
+        },
+      );
       setResponse(data);
-      setMessage(saleStatus[data.status]);
+      setMessage(
+        order.length === 9 && data.status === "authorized"
+          ? "Pago confirmado. Recoge tu entrada en caja."
+          : order.length === 9 && data.status === "review"
+            ? "Revisión por tesorería"
+            : saleStatus[data.status],
+      );
       show(open && !!data.checkout);
     } catch {
       setResponse(undefined);
       setMessage(
-        "No se pudo consultar el pedido. Vuelve a escanear el QR de la barra. Si ya pagaste, consulta el cargo antes de continuar.",
+        order.length === 9
+          ? "No se pudo consultar el pago. Solicita el QR en caja."
+          : "No se pudo consultar el pedido. Vuelve a escanear el QR de la barra. Si ya pagaste, consulta el cargo antes de continuar.",
       );
     } finally {
       wait(false);
@@ -43,10 +55,16 @@ function Order() {
     // Keep the capability in this tab only, outside the URL and persistent storage.
     if (token.current) return;
     const value = location.hash.slice(1);
+    const isEntry =
+      value.split(".")[0].length === 9 ||
+      new URLSearchParams(location.search).has("entrada");
+    ticket(isEntry);
     history.replaceState(null, "", "/pedido");
-    if (!/^[A-Za-z0-9]{10}\.[A-Za-z0-9_-]{43}$/.test(value)) {
+    if (!/^[A-Za-z0-9]{9,10}\.[A-Za-z0-9_-]{43}$/.test(value)) {
       setMessage(
-        "Vuelve a la pestaña del pedido o consulta el estado en la barra. El TPV enviará la confirmación directamente a Filà.",
+        isEntry
+          ? "Vuelve a la ventana de la entrada o consulta en caja. El TPV enviará la confirmación a Filà."
+          : "Vuelve a la pestaña del pedido o consulta el estado en la barra. El TPV enviará la confirmación directamente a Filà.",
       );
       return;
     }
@@ -62,7 +80,7 @@ function Order() {
           <LanguagePicker />
         </div>
         <h2>
-          {tr("Pedido de barra")} {response?.order}
+          {tr(entry ? "Pago de entrada" : "Pedido de barra")} {response?.order}
         </h2>
         <p className="note" role="status">
           {tr(message)}
@@ -87,7 +105,7 @@ function Order() {
         {dialog && response?.checkout && (
           <CheckoutDialog
             buyer
-            path="/api/pedido"
+            path={entry ? "/api/entrada" : "/api/pedido"}
             checkout={response.checkout}
             close={() => {
               show(false);

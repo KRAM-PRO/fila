@@ -63,3 +63,33 @@
     width: 77mm;
   }
 }
+
+.entry-orders {
+  padding: 18px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--faint);
+}
+.entry-orders .bill-record,
+.entry-history .bill-record {
+  flex-wrap: wrap;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.entry-orders .bill-record strong {
+  font-variant-numeric: tabular-nums;
+}
+.entry-history summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--link);
+}
+@media (max-width: 540px) {
+  .entry-orders {
+    padding: 14px;
+  }
+  .entry-orders .bill-record {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

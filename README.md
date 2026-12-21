@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.38/Fila-0.15.38-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.39/Fila-0.15.39-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.38 · BETA</strong>
+  <strong>Filà 0.15.39 · BETA</strong>
   <br>
-  <sub>68,0 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.38/Fila-0.15.38-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.38">Notas de versión</a></sub>
+  <sub>68,1 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.39/Fila-0.15.39-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.39">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -88,6 +88,7 @@ La tesorería puede conciliar un único abono de **100 €** con dos recibos de 
 | [Caja Rural y Ruralvía](docs/bancos.md#caja-rural-y-ruralvía) | Reconocer las 30 cajas del grupo por el IBAN, preparar el XML para N19 y conciliar el extracto de la cuenta elegida. El responsable firma la remesa en Ruralvía Empresas. |
 | [TPV de cuotas](docs/produccion.md#tpv-de-cuotas) | Cobrar cuotas completas o parciales con Redsys, Bizum si está contratado o Stripe Checkout. Cada cábila activa su propio comercio. Las autorizaciones llegan por notificación firmada. |
 | [Pedidos por TPV](docs/produccion.md#pedidos-por-tpv) | Pagar desde la carta móvil, escanear el QR de la barra o usar un [datáfono Stripe Terminal](docs/produccion.md#datáfonos-stripe-terminal). Filà reserva los productos y los puntos, y envía el pedido a cocina cuando llega la confirmación del comercio. |
+| [Entradas por TPV](docs/produccion.md#entradas-por-tpv) | Abrir la venta anticipada por evento, reservar aforo durante el pago y emitir el QR de acceso tras la confirmación del comercio. |
 | [Recargas por TPV](docs/produccion.md#recargas-por-tpv) | Autorizar las ventas de puntos a socios e invitados por separado en cada temporada. Consultar pedidos, revisar incidencias y acreditar puntos tras la confirmación del proveedor. |
 | Contabilidad | Llevar un diario simplificado o por partida doble, controlar presupuestos y deudas, registrar subvenciones y patrocinios y preparar el informe de la asamblea. |
 | Temporadas | Renovar familias, conservar carnets y comparar socios, cuotas, puntos, ingresos y gastos entre temporadas. Exportar el diario a CSV. |
@@ -112,7 +113,7 @@ Los perfiles de administración central, administración de cábila, socio, invi
 
 En [Estado de servicios](docs/produccion.md#estado-de-servicios-y-soporte) la cábila consulta las incidencias de cobro, banco, comunicaciones, impresión y sincronización. Puede compartir estos recuentos con soporte durante 30 minutos. El panel central muestra la actividad de las tareas del servidor.
 
-La agenda incluye reservas, entradas, invitaciones, control de aforo, horarios y reentradas. El personal de acceso comprueba el estado del carnet y la cuota sin ver el saldo.
+La agenda incluye reservas, entradas, invitaciones, control de aforo, horarios y reentradas. El socio o invitado registrado puede comprar su entrada desde su cuenta. En caja puede pagar con el móvil y recoger el ticket impreso. El personal de acceso comprueba el estado del carnet y la cuota sin ver el saldo.
 
 </details>
 

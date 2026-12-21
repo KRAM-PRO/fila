@@ -38,6 +38,17 @@ impl Rights {
     pub(crate) fn at(&self, role: &str, site: &str, meeting: Option<&str>) -> bool {
         self.permanent(role) || self.coverage.permits(role, site, meeting)
     }
+    // A hosted ticket sale has an event but no physical till. A printer
+    // or a cash payment must still satisfy its site-specific checks.
+    pub(crate) fn ticket_desk(&self, meeting: &str) -> bool {
+        self.cash
+            && (self.permanent("cajero")
+                || self
+                    .coverage
+                    .active
+                    .iter()
+                    .any(|(role, _, m)| role == "cajero" && (m.is_empty() || m == meeting)))
+    }
     pub(crate) fn allows_fee(&self, method: &str) -> bool {
         if method == "TPV" {
             self.fee_tpv

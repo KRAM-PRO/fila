@@ -77,6 +77,7 @@ export type Channel =
   | "redsys_live_bizum";
 export type Checkout = {
   sale?: {
+    entry?: boolean;
     key: string;
     mobile: boolean;
     points: number;
@@ -231,6 +232,7 @@ export type BillingData = {
   submissions?: Record<string, { reference: string; recorded: number }>;
   production?: boolean;
   merchant?: {
+    entries?: boolean;
     sepa?: boolean;
     orders?: boolean;
     topups?: boolean;

@@ -64,7 +64,7 @@ Los números corresponden a [los requisitos acordados](requisitos.md). Las prueb
 | 28 | Lectores como teclado, formatos de 58 y 80 mm y agente Rust para ESC/POS, cajón y visor. Se probaron bytes de salida. Faltan equipos concretos y datáfonos. |
 | 29 | Comandas por zona y número, notas, alérgenos, preparación, estados y pantalla de recogida. |
 | 30 | Carta, pedidos de socio e invitado vinculado, QR de mesa, entrega, seguimiento y capacidad. El cobro de tarjeta es simulado. |
-| 31 | Entradas, invitación, anticipada, horarios, cuota, aforo, salida, reentrada y protección contra reutilización. |
+| 31 | Entradas, invitación, anticipada, horarios, cuota, aforo, salida, reentrada y protección contra reutilización. La Beta 0.15.39 incorpora [reservas y cobros por TPV](produccion.md#entradas-por-tpv) después de este informe. |
 | 32 | Borrador interno por cábila con unidad de licencia, número de socios, importes, descuentos y comisiones. No genera cobros por Filà. |
 | 33 | Contraseña, segundo factor, recuperación, passkeys, PIN, inactividad, cierre y registro. Faltan Google, Apple y enlaces de acceso por correo. Las llaves requieren navegador y dispositivo compatibles. |
 | 34 | Campos privados o compartidos, PDF cifrado, consentimiento, declaración nominal del titular, caducidad, exportación y supresión de esos campos. La Beta 0.15.29 incorpora [confirmación con llave y exportación ampliada](produccion.md#autorizaciones-y-privacidad) después de este informe. La Beta 0.15.35 incorpora [solicitudes por categorías y respuesta al titular](produccion.md#solicitudes-de-supresión). Quedan fuera el borrado automático de la cuenta y todo su historial, la firma certificada y una revisión de cumplimiento. |
