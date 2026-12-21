@@ -62,6 +62,14 @@ La web lee el CSV o la primera hoja XLSX localmente. El servidor recibe los dato
 
 La escritura bloquea la fila de la cábila antes de consultar el ejercicio activo. Las modificaciones administrativas de fichas y calendario comprueban la revisión leída. Una reserva se valida con el aforo y las inscripciones actuales en la misma transacción, incluso si dos clientes compiten por una plaza. Solo la administración recibe la lista de asistentes. Cada socio ve el contador, su inscripción y las de sus menores a cargo. El límite de plazas corresponde a reservas. Las entradas y el control físico del aforo corresponden a la fase 10.
 
+### Cuentas supervisadas
+
+La migración 0049 conserva la política de cada cábila en `minor_policy`. El valor 18 reserva las fichas al titular y los valores del 1 al 17 indican el mínimo declarado. Las cábilas existentes sin política mantienen las vinculaciones anteriores. La creación, edición y aceptación de nuevas vinculaciones de menores exige una política de supervisión, ficha activa, rol exclusivo `socio` y ausencia de permisos adicionales.
+
+En `POST /api/club/{org}/{yr}`, `minor_policy` se reserva a administración. `approve_minor` y `withdraw_minor` requieren una sesión personal del adulto titular. El servidor verifica la cuenta y la composición de la familia en la temporada activa. La autorización se liga a las dos cuentas y a la ficha en `minor_approval`. Los años declarados se usan dentro de la solicitud y el registro de acceso conserva el umbral. La exportación personal incluye la aprobación vigente.
+
+La vista `minor_hold` identifica los vínculos pendientes o restringidos. La consultan los permisos por petición, el selector de cábilas, la revisión de sesión y los destinatarios de campañas y recordatorios. Las cuentas supervisadas solo consultan la temporada activa en el espacio de trabajo. El detalle de movimientos se limita al socio. Las bajas, sustituciones, cambios de política y aperturas de temporada retiran la autorización bajo el bloqueo de la cábila. El cambio de QR elimina los códigos temporales y conserva los saldos. Los dispositivos sin conexión dependen de la actualización de su copia.
+
 ## Identidad y aislamiento
 
 Las migraciones 0003 y 0004 añaden cuentas y permisos sin regenerar las tablas de demostración. Cada cuenta tiene un correo único. Cada pertenencia enlaza una cuenta con una sola cábila y, para un socio, con una ficha de esa cábila. El servidor obtiene los permisos de esa pertenencia en cada solicitud. Las operaciones de escritura comprueban los permisos dentro de la transacción.

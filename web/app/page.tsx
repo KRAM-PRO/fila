@@ -101,6 +101,7 @@ import type { BillResult } from "./billing-model";
 import { PointTools } from "./points";
 import { InventoryPanel } from "./inventory";
 import { Terminal, Counter, Kitchen } from "./pos";
+import { MinorPolicy, FamilyAccess } from "./supervision";
 const screens = [
   ["Resumen", LayoutDashboard],
   ["Socios y cuotas", Users],
@@ -282,13 +283,29 @@ function Workspace() {
       <div className="content">
         <section className="card padding stack">
           <h2>
-            {idx.paused ? tr("Acceso suspendido") : tr("Sin cábilas asignadas")}
+            {idx.family_pending
+              ? tr("Acceso familiar")
+              : idx.paused
+                ? tr("Acceso suspendido")
+                : tr("Sin cábilas asignadas")}
           </h2>
           <p>
-            {idx.paused
-              ? tr("Contacta con la administración de tu cábila.")
-              : tr("Abre un enlace de invitación para unirte a una cábila.")}
+            {idx.family_pending
+              ? tr(
+                  "Tu ficha necesita autorización familiar para entrar. Consulta con el titular de tu familia o con la cábila.",
+                )
+              : idx.paused
+                ? tr("Contacta con la administración de tu cábila.")
+                : tr("Abre un enlace de invitación para unirte a una cábila.")}
           </p>
+          {!!idx.family_pending && (
+            <button
+              className="secondary"
+              onClick={() => setRefresh((n) => n + 1)}
+            >
+              {tr("Actualizar")}
+            </button>
+          )}
           {!idx.user.terminal && <PersonalCases />}
           <button className="primary" onClick={logout}>
             {tr("Cerrar sesión")}
@@ -1230,13 +1247,31 @@ function Workspace() {
               />
             )}
             {screen === 7 && (
-              <Team
-                org={current}
-                who={who}
-                members={members.filter((m) => m.enabled)}
-              />
+              <>
+                {!archived && <MinorPolicy {...clubProps} />}
+                <Team
+                  key={current.org + "-" + data.club.supervision?.minimum}
+                  org={current}
+                  who={who}
+                  members={members.filter((m) => m.enabled)}
+                  supervision={data.club.supervision}
+                  changed={() => setRefresh((n) => n + 1)}
+                />
+              </>
             )}
-            {screen === 8 && <Profile who={who} org={current} />}
+            {screen === 8 && (
+              <>
+                {!!idx.family_pending && (
+                  <p className="note">
+                    {tr(
+                      "Tienes otra cábila pendiente de autorización familiar.",
+                    )}
+                  </p>
+                )}
+                {!archived && <FamilyAccess {...clubProps} />}
+                <Profile who={who} org={current} />
+              </>
+            )}
             {screen === 13 && (
               <InventoryPanel
                 data={data}

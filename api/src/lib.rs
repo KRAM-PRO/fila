@@ -351,7 +351,10 @@ async fn summary(
             entries=sqlx::query_as::<_,Entry>("SELECT e.* FROM demo_entry e JOIN roster m ON m.org=e.org AND m.yr=e.yr AND m.id=e.member_id WHERE e.org=$1 AND e.yr=$2 AND ($3=0 OR m.household=(SELECT household FROM roster WHERE org=$1 AND yr=$2 AND id=$3 AND enabled=1)) AND ($4=1 OR e.cents>0 OR m.household=(SELECT household FROM roster WHERE org=$1 AND yr=$2 AND id=$5 AND enabled=1)) ORDER BY instant DESC,request_id").bind(&org).bind(yr).bind(own).bind(i64::from(r.admin||!r.cash)).bind(r.member).fetch_all(&mut *tx).await?;
         }
     }
-    let club = auth::club::read(&mut tx, &org, yr, &r, &members).await?;
+    if r.supervised {
+        entries.retain(|e| e.member_id == r.member);
+    }
+    let club = auth::club::read(&mut tx, &org, yr, &r, &members, &u).await?;
     let shifts = auth::shifts::overview(&mut tx, &org, yr, &r, &u).await?;
     let finance = auth::finance::overview(&mut tx, &org, yr, &r, &u).await?;
     let messages = auth::messages::overview(&mut tx, &org, yr, &r, &u, &vault).await?;

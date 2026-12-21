@@ -178,6 +178,34 @@ pub(super) async fn edit(
             )
             .await?;
         } else {
+            let previous: i64 =
+                sqlx::query_scalar("SELECT minor FROM roster WHERE org=$1 AND yr=$2 AND id=$3")
+                    .bind(org)
+                    .bind(yr)
+                    .bind(p.id)
+                    .fetch_one(&mut *c)
+                    .await?;
+            if previous != i64::from(p.minor) {
+                let attached: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM membership WHERE org=$1 AND member_id=$2",
+                )
+                .bind(org)
+                .bind(p.id)
+                .fetch_one(&mut *c)
+                .await?;
+                ensure(
+                    attached == 0,
+                    "Retira el acceso de esta ficha en Equipo y roles antes de cambiar su condición de menor.",
+                )?;
+                sqlx::query("DELETE FROM invitation WHERE org=$1 AND member_id=$2")
+                    .bind(org)
+                    .bind(p.id)
+                    .execute(&mut *c)
+                    .await?;
+            }
+            if !p.enabled && previous == 1 {
+                supervision::retire(c, org, "", p.id).await?;
+            }
             sqlx::query("UPDATE roster SET fullname=$1,minor=$2,enabled=$3,contact=$4 WHERE org=$5 AND yr=$6 AND id=$7")
                 .bind(p.fullname.trim()).bind(i64::from(p.minor)).bind(i64::from(p.enabled)).bind(if i==0{&contact}else{""}).bind(org).bind(yr).bind(p.id).execute(&mut *c).await?;
             sqlx::query("UPDATE demo_member SET fullname=$1,minor=$2 WHERE org=$3 AND id=$4")

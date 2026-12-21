@@ -422,3 +422,59 @@ dialog input::file-selector-button {
 .year-row:not(:has(> :nth-child(3))) {
   grid-template-columns: 1fr 1fr;
 }
+
+.family-access {
+  margin-bottom: 18px;
+}
+.family-access .family-row,
+.family-counts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.family-access small {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+}
+.family-person {
+  border-top: 1px solid var(--line);
+  padding-block: 14px 0;
+  overflow-wrap: anywhere;
+}
+.family-person strong,
+.child-name {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.child-name {
+  font-size: 19px;
+}
+.family-icon {
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  color: var(--link);
+  border-radius: 12px;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+}
+.family-counts {
+  justify-content: flex-start;
+  font-size: 13px;
+}
+.family-counts span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--faint);
+  border-radius: 10px;
+}
+.family-counts b {
+  font-variant-numeric: tabular-nums;
+}

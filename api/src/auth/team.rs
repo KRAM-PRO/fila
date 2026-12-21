@@ -1,4 +1,6 @@
+use super::club::supervision;
 use super::*;
+use crate::write::ensure;
 use crate::{ORG_SELECT, Org};
 
 pub const ROLES: [&str; 7] = [
@@ -12,6 +14,7 @@ pub struct Rights {
     fixed: Vec<String>,
     pub roles: Vec<String>,
     pub member: i64,
+    pub supervised: bool,
     pub admin: bool,
     pub catalog: bool,
     pub settings: bool,
@@ -53,16 +56,19 @@ impl Rights {
 pub async fn scope(db: &mut AnyConnection, u: &User, org: &str) -> Result<Rights> {
     require(u.terminal.is_empty() || u.terminal == org)?;
     require(u.preview_org.is_empty() || u.preview_org == org)?;
-    let pair: Option<(String, i64, String, String, String, String)> = sqlx::query_as(
-        "SELECT m.roles,coalesce(m.member_id,0),m.grants,p.disabled,COALESCE(NULLIF(m.language_code,''),NULLIF(m.menu_locale,''),NULLIF(p.language_code,''),p.locale),p.labels
+    let pair: Option<(String, i64, String, String, String, String, i64)> = sqlx::query_as(
+        "SELECT m.roles,coalesce(m.member_id,0),m.grants,p.disabled,COALESCE(NULLIF(m.language_code,''),NULLIF(m.menu_locale,''),NULLIF(p.language_code,''),p.locale),p.labels,
+         (SELECT COUNT(*) FROM minor_approval k WHERE k.org=m.org AND k.uid=m.uid AND k.member=m.member_id)
          FROM membership m JOIN org_policy p ON p.org=m.org
-         WHERE m.org=$1 AND m.uid=$2 AND p.paused=0",
+         WHERE m.org=$1 AND m.uid=$2 AND p.paused=0
+           AND NOT EXISTS(SELECT 1 FROM minor_hold x WHERE x.org=m.org AND x.uid=m.uid)",
     )
     .bind(org)
     .bind(&u.uid)
     .fetch_optional(&mut *db)
     .await?;
-    let (mut roles, mut member, mut grants, disabled, locale, labels) = pair.ok_or_else(denied)?;
+    let (mut roles, mut member, mut grants, disabled, locale, labels, supervised) =
+        pair.ok_or_else(denied)?;
     let enabled = |key: &str| !disabled.split(',').any(|k| k == key);
     let coverage = if u.preview_role.is_empty() {
         shifts::coverage(db, org, &u.uid).await?
@@ -123,6 +129,7 @@ pub async fn scope(db: &mut AnyConnection, u: &User, org: &str) -> Result<Rights
         settings: allowed("settings"),
         enrol: allowed("enrol") && (admin || duty("cajero")),
         member,
+        supervised: supervised > 0,
         admin,
         cash: enabled("cash") && duty("cajero"),
         bar: enabled("bar") && duty("camarero"),
@@ -143,18 +150,21 @@ pub async fn scope(db: &mut AnyConnection, u: &User, org: &str) -> Result<Rights
 pub async fn index(State(db): State<AnyPool>, h: HeaderMap) -> Output {
     let u = user(&db, &h).await?;
     let mut conn = db.acquire().await?;
-    let rows=sqlx::query_as::<_,Org>(&format!("{ORG_SELECT} JOIN membership m ON m.org=o.org WHERE m.uid=$1 AND ($2='' OR m.org=$2) ORDER BY CASE o.org WHEN 'lluna' THEN 0 ELSE 1 END,o.label")).bind(&u.uid).bind(&u.terminal).fetch_all(&mut *conn).await?;
+    let rows=sqlx::query_as::<_,Org>(&format!("{ORG_SELECT} JOIN membership m ON m.org=o.org WHERE m.uid=$1 AND ($2='' OR m.org=$2) AND NOT EXISTS(SELECT 1 FROM minor_hold x WHERE x.org=m.org AND x.uid=m.uid) ORDER BY CASE o.org WHEN 'lluna' THEN 0 ELSE 1 END,o.label")).bind(&u.uid).bind(&u.terminal).fetch_all(&mut *conn).await?;
     let mut orgs = vec![];
     for o in rows {
         if !u.preview_org.is_empty() && u.preview_org != o.org {
             continue;
         }
         let rights = scope(&mut conn, &u, &o.org).await?;
-        let years: Vec<i64> =
+        let mut years: Vec<i64> =
             sqlx::query_scalar("SELECT yr FROM demo_season WHERE org=$1 AND (yr<=(SELECT active FROM club WHERE org=$1) OR $2=1) ORDER BY yr DESC")
                 .bind(&o.org).bind(i64::from(rights.admin))
                 .fetch_all(&mut *conn)
                 .await?;
+        if rights.supervised {
+            years = vec![club::active(&mut conn, &o.org).await?];
+        }
         let mut row = json!(o);
         if (rights.admin || !u.preview_role.is_empty())
             && showcase::allowed(&mut conn, &u, &o.org).await?
@@ -171,9 +181,12 @@ pub async fn index(State(db): State<AnyPool>, h: HeaderMap) -> Output {
         orgs.push(row);
     }
     let paused:i64=sqlx::query_scalar("SELECT COUNT(*) FROM membership m JOIN org_policy p ON p.org=m.org WHERE m.uid=$1 AND p.paused=1").bind(&u.uid).fetch_one(&mut *conn).await?;
+    let family_pending:i64=sqlx::query_scalar(
+        "SELECT COUNT(*) FROM minor_hold h JOIN org_policy p ON h.org=p.org WHERE h.uid=$1 AND p.paused=0 AND ($2='' OR h.org=$2)")
+        .bind(&u.uid).bind(&u.terminal).fetch_one(&mut *conn).await?;
     let who = json!({"name":u.name,"email":u.email,"uid":u.uid,"root":u.root==1,"terminal":!u.terminal.is_empty()});
     Ok(Json(
-        json!({"local":local(&mut conn).await?,"paused":paused,"orgs":orgs,"current":crate::seed::current(),"user":who}),
+        json!({"local":local(&mut conn).await?,"paused":paused,"family_pending":family_pending,"orgs":orgs,"current":crate::seed::current(),"user":who}),
     ))
 }
 pub async fn list(State(db): State<AnyPool>, h: HeaderMap, Path(org): Path<String>) -> Output {
@@ -251,8 +264,10 @@ pub async fn change(
 ) -> Output {
     let u = user(&db, &h).await?;
     let mut tx = db.begin().await?;
-    sqlx::query("UPDATE org_policy SET data_rev=data_rev WHERE org=$1")
+    let modified = matches!(i, Manage::Update { .. } | Manage::Remove { .. });
+    sqlx::query("UPDATE org_policy SET data_rev=data_rev+$2 WHERE org=$1")
         .bind(&org)
+        .bind(i64::from(modified))
         .execute(&mut *tx)
         .await?;
     require(scope(&mut tx, &u, &org).await?.admin)?;
@@ -272,7 +287,6 @@ pub async fn change(
             .execute(&mut *tx)
             .await?;
     }
-    let modified = matches!(i, Manage::Update { .. } | Manage::Remove { .. });
     let msg = match i {
         Manage::Invite {
             email: mail,
@@ -280,6 +294,7 @@ pub async fn change(
         } => {
             let mail = email(&mail)?;
             let (roles, member, grants) = assignment.values()?;
+            supervision::validate_link(&mut tx, &org, member, &roles, &grants).await?;
             let n:i64=sqlx::query_scalar("SELECT count(*) FROM membership m JOIN account a ON a.uid=m.uid WHERE m.org=$1 AND a.email=$2").bind(&org).bind(&mail).fetch_one(&mut *tx).await?;
             if n > 0 {
                 return Err(invalid("Esta cuenta ya pertenece a la cábila."));
@@ -324,6 +339,17 @@ pub async fn change(
         }
         Manage::Update { uid, assignment } => {
             let (roles, member, grants) = assignment.values()?;
+            let (before,old_minor):(i64,i64)=sqlx::query_as(
+                "SELECT COALESCE(m.member_id,0),COALESCE(d.minor,0) FROM membership m LEFT JOIN demo_member d ON d.org=m.org AND d.id=m.member_id WHERE m.org=$1 AND m.uid=$2")
+                .bind(&org).bind(&uid).fetch_one(&mut *tx).await?;
+            ensure(
+                old_minor == 0 || member == Some(before),
+                "Retira el acceso del menor antes de cambiar su vinculación.",
+            )?;
+            supervision::validate_link(&mut tx, &org, member, &roles, &grants).await?;
+            if before != member.unwrap_or(0) {
+                supervision::retire(&mut tx, &org, &uid, 0).await?;
+            }
             sqlx::query(
                 "UPDATE membership SET roles=$1,member_id=$2,grants=$5 WHERE uid=$3 AND org=$4",
             )
@@ -349,6 +375,7 @@ pub async fn change(
             )
         }
         Manage::Remove { uid } => {
+            supervision::retire(&mut tx, &org, &uid, 0).await?;
             sqlx::query("UPDATE duty SET stopped=CASE WHEN started>0 THEN $3 ELSE 0 END,cancelled=CASE WHEN started=0 THEN $3 ELSE 0 END WHERE org=$1 AND assignee=$2 AND stopped=0 AND cancelled=0 AND (ends>$3 OR started>0)").bind(&org).bind(&uid).bind(now()).execute(&mut *tx).await?;
             sqlx::query("UPDATE duty SET candidate='' WHERE org=$1 AND candidate=$2")
                 .bind(&org)
@@ -389,7 +416,11 @@ pub(super) async fn redeem(
     mail: &str,
     token: &str,
 ) -> Result<()> {
+    // Lock in the same order as team changes before consuming the invitation.
+    sqlx::query("UPDATE org_policy SET data_rev=data_rev+1 WHERE org=(SELECT org FROM invitation WHERE digest=$1 AND email=$2)")
+        .bind(digest(token)).bind(mail).execute(&mut *conn).await?;
     let (org,roles,member,grants):(String,String,i64,String)=sqlx::query_as("DELETE FROM invitation WHERE digest=$1 AND email=$2 AND expires>$3 AND org IN (SELECT org FROM org_policy WHERE paused=0) RETURNING org,roles,coalesce(member_id,0),grants").bind(digest(token)).bind(mail).bind(now()).fetch_optional(&mut *conn).await?.ok_or(invalid("Invitación caducada, usada o de otro correo."))?;
+    supervision::validate_link(conn, &org, (member > 0).then_some(member), &roles, &grants).await?;
     sqlx::query("INSERT INTO membership(org,uid,roles,member_id,grants) VALUES ($1,$2,$3,$4,$5)")
         .bind(&org)
         .bind(uid)
@@ -491,6 +522,10 @@ pub async fn create(
             .await?;
     }
     club::bootstrap(&mut tx, &org, input.sample).await?;
+    sqlx::query("INSERT INTO minor_policy(org,minimum) VALUES($1,18)")
+        .bind(&org)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("INSERT INTO membership(org,uid,roles) VALUES ($1,$2,'admin')")
         .bind(&org)
         .bind(&u.uid)

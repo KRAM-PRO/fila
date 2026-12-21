@@ -5,6 +5,7 @@ use crate::{
 };
 pub(crate) mod calendar;
 mod families;
+pub(in crate::auth) mod supervision;
 use calendar::*;
 use families::*;
 pub use families::{Family, apply, enrol, preview};
@@ -129,11 +130,15 @@ pub(crate) async fn read(
     yr: i64,
     r: &team::Rights,
     members: &[Member],
+    u: &User,
 ) -> Result<Value> {
     let current = active(c, org).await?;
-    require(yr <= current || r.admin)?;
+    require((yr <= current || r.admin) && (!r.supervised || yr == current))?;
     let policy = policy(c, org).await?;
     let mut out = json!({"manual":policy.manual==1});
+    if yr == current {
+        out["supervision"] = supervision::overview(c, org, yr, r, u).await?;
+    }
     if r.admin {
         out["policy"] = json!(policy);
         out["calendar"] = json!(calendar::summary(c, org).await?);
@@ -173,6 +178,15 @@ pub struct Command {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Change {
+    MinorPolicy {
+        minimum: i64,
+    },
+    ApproveMinor {
+        consent: supervision::Consent,
+    },
+    WithdrawMinor {
+        member: i64,
+    },
     Channels {
         manual: bool,
         imports: bool,
@@ -236,7 +250,14 @@ pub async fn change(
     .await?;
     let r = team::scope(c, &u, &org).await?;
     let reserve = matches!(input.change, Change::Reserve { .. });
-    require(r.admin || reserve && r.member > 0 && u.terminal.is_empty())?;
+    let family = matches!(
+        input.change,
+        Change::ApproveMinor { .. } | Change::WithdrawMinor { .. }
+    );
+    if family || matches!(input.change, Change::MinorPolicy { .. }) {
+        require(u.terminal.is_empty() && u.preview_role.is_empty())?;
+    }
+    require(r.admin || (reserve || family) && r.member > 0 && u.terminal.is_empty())?;
     if !reserve && revision - 1 != input.revision {
         return Err(Problem(
             StatusCode::CONFLICT,
@@ -258,6 +279,13 @@ pub async fn change(
         "Selecciona la temporada activa.",
     )?;
     let msg = match input.change {
+        Change::MinorPolicy { minimum } => supervision::configure(c, &org, minimum).await?,
+        Change::ApproveMinor { consent } => {
+            supervision::approve(c, &org, yr, r.member, &u.uid, consent).await?
+        }
+        Change::WithdrawMinor { member } => {
+            supervision::withdraw(c, &org, yr, r.member, &u.uid, member).await?
+        }
         Change::Channels {
             manual,
             imports,

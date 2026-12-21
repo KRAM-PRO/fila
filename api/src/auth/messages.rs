@@ -171,7 +171,7 @@ async fn deliver(c: &mut AnyConnection, v: &Campaign) -> Result<()> {
  (SELECT COUNT(*) FROM point_lot l WHERE l.org=m.org AND l.yr=$2 AND l.member=m.member_id AND l.remaining>0 AND l.expires>$3 AND l.expires<=$5) AS expiry
  FROM membership m LEFT JOIN contact_opt p ON p.org=m.org AND p.uid=m.uid
  LEFT JOIN roster r ON r.org=m.org AND r.yr=$2 AND r.id=m.member_id
- WHERE m.org=$1 AND (m.member_id IS NULL OR r.enabled=1)").bind(&v.org).bind(v.yr).bind(now()).bind(now()+86400).bind(now()+604800).fetch_all(&mut *c).await?;
+ WHERE m.org=$1 AND (m.member_id IS NULL OR r.enabled=1) AND NOT EXISTS(SELECT 1 FROM minor_hold h WHERE h.org=m.org AND h.uid=m.uid)").bind(&v.org).bind(v.yr).bind(now()).bind(now()+86400).bind(now()+604800).fetch_all(&mut *c).await?;
     for t in targets {
         if !match v.segment.as_str() {
             "all" => true,
@@ -672,7 +672,11 @@ async fn dispatch_relay(pool: AnyPool, vault: Vault, input: Relay) -> Output {
         c.commit().await?;
         return Ok(Json(json!({"ok":true})));
     }
-    let row:Option<(String,String,String,String)>=sqlx::query_as("UPDATE delivery SET status='sending',tries=tries+1,retry=$2 WHERE id=(SELECT d.id FROM delivery d JOIN campaign v ON v.id=d.campaign JOIN org_policy p ON p.org=d.org JOIN club b ON b.org=d.org JOIN contact_opt t ON t.org=d.org AND t.uid=d.uid WHERE d.status IN ('sending','queued') AND d.twilio_route='' AND d.channel NOT IN ('google_wallet','apple_wallet') AND d.retry<=$1 AND (d.channel<>'email' OR v.sender='') AND p.paused=0 AND v.cancelled=0 AND v.yr=b.active AND (','||t.channels||',') LIKE ('%,'||d.channel||',%') ORDER BY d.instant,d.id LIMIT 1) AND twilio_route='' AND channel NOT IN ('google_wallet','apple_wallet') AND status IN ('sending','queued') AND retry<=$1 RETURNING id,org,uid,channel").bind(stamp).bind(stamp+120).fetch_optional(&mut *c).await?;
+    let row:Option<(String,String,String,String)>=sqlx::query_as("UPDATE delivery SET status='sending',tries=tries+1,retry=$2 WHERE id=(SELECT d.id FROM delivery d JOIN campaign v ON v.id=d.campaign JOIN org_policy p ON p.org=d.org JOIN club b ON b.org=d.org JOIN contact_opt t ON t.org=d.org AND t.uid=d.uid
+        JOIN membership m ON m.org=d.org AND m.uid=d.uid
+        LEFT JOIN roster r ON r.org=d.org AND r.yr=v.yr AND r.id=m.member_id
+        WHERE (m.member_id IS NULL OR (r.enabled=1 AND r.minor=0))
+        AND d.status IN ('sending','queued') AND d.twilio_route='' AND d.channel NOT IN ('google_wallet','apple_wallet') AND d.retry<=$1 AND (d.channel<>'email' OR v.sender='') AND p.paused=0 AND v.cancelled=0 AND v.yr=b.active AND (','||t.channels||',') LIKE ('%,'||d.channel||',%') ORDER BY d.instant,d.id LIMIT 1) AND twilio_route='' AND channel NOT IN ('google_wallet','apple_wallet') AND status IN ('sending','queued') AND retry<=$1 RETURNING id,org,uid,channel").bind(stamp).bind(stamp+120).fetch_optional(&mut *c).await?;
     let Some((id, org, _uid, channel)) = row else {
         return Ok(Json(Value::Null));
     };

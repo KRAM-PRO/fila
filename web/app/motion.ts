@@ -5,6 +5,7 @@ const shared = {
   receipt: "fila-amount",
   backup: "fila-fingerprint",
   product: "fila-product",
+  child: "fila-child",
 };
 let running: ViewTransition | undefined;
 let sequence = 0;

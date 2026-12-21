@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.36/Fila-0.15.36-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.37/Fila-0.15.37-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.36 · BETA</strong>
+  <strong>Filà 0.15.37 · BETA</strong>
   <br>
-  <sub>67,9 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.36/Fila-0.15.36-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.36">Notas de versión</a></sub>
+  <sub>68,0 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.37/Fila-0.15.37-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.37">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -46,6 +46,8 @@ Una familia comparte una cuota de **300 €** que incluye **150 puntos**. Cada i
 | El banco confirma los 100 € del recibo | **300 €** | **150** |
 
 La administración fija los importes por adulto y menor, descuentos, plazos, prórrogas y recargos. El titular puede compartir los puntos, repartirlos o combinar ambas opciones. También puede limitar consumos por día o producto y consultar los movimientos de cada carnet.
+
+**[Acceso familiar](docs/produccion.md#cuentas-supervisadas)** permite que el titular gestione los carnets de menores o autorice una cuenta propia a partir de la edad que fije la cábila. Puede retirar la autorización y renovar el QR sin perder el saldo.
 
 **Para enseñar el carnet en la barra**, toca el QR. Se amplía sobre el fondo desenfocado y, si usas un código temporal, sigue renovándose mientras está abierto. Toca otra vez para volver al carnet. También puedes [ampliar los QR](docs/produccion.md#navegación-y-lectura-del-carnet) de invitados, entradas, invitaciones, mesas y pagos.
 

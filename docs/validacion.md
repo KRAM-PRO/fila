@@ -40,7 +40,7 @@ Los números corresponden a [los requisitos acordados](requisitos.md). Las prueb
 | 04 | Altas, enlaces y QR de invitación, solicitudes, CSV y Excel. El correo de invitación se prepara en el cliente del operador. |
 | 05 | Cuotas individuales y familiares, base, suplementos por adulto y menor, descuento y puntos. Sin un motor de fórmulas arbitrarias o tramos de edad adicionales. |
 | 06 | QR individual, saldo común, individual o mixto, reparto y límites de consumo. |
-| 07 | Supervisión por titular, restricciones de categoría y producto, alcohol bloqueado para menores y autorizaciones de la familia. La edad depende de la ficha declarada. |
+| 07 | Supervisión por titular, restricciones de categoría y producto, alcohol bloqueado para menores y autorizaciones de la familia. La edad depende de la ficha declarada. La Beta 0.15.37 añade [acceso propio por edad con autorización del titular](produccion.md#cuentas-supervisadas) después de este informe. |
 | 08 | Fechas, pago único, plazos fijos, aportaciones y combinación de métodos. La administración puede asignar el plan elegido. |
 | 09 | Vencimientos, gracia, recargos, prórroga individual y aviso de pendiente. Los plazos usan UTC. |
 | 10 | Adaptador de [Redsys, Bizum y Stripe Checkout para cuotas](tpv.md) con pedidos y comprobación de firmas en la demo. Se ensayó la notificación de forma local. Pendientes las pruebas con un comercio externo, el circuito de devoluciones del proveedor, y los pagos fuera de cuotas. |

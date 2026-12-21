@@ -306,3 +306,170 @@ async fn individual_renewals_keep_qrs_and_are_atomic() {
         1
     );
 }
+
+fn approve_child(age: i64, mail: &str) -> Value {
+    json!({"action":"approve_minor","consent":{"member":3,"minimum":14,"years":age,"email":mail,"confirm":true}})
+}
+
+#[tokio::test]
+async fn guardian_approves_the_bound_account_and_can_replace_its_qr() {
+    let a = fixture().await;
+    let policy = json!({"action":"minor_policy","minimum":14});
+    edit(&a, 0, "soc", policy.clone(), 403).await;
+    edit(&a, 0, "admin", policy, 200).await;
+    let pending = call(&a, "/api/demo", "kid", Value::Null, 200).await.0;
+    assert_eq!(pending["family_pending"], 1);
+    assert_eq!(pending["orgs"], json!([]));
+    call(&a, &url("lluna"), "kid", Value::Null, 403).await;
+    let family = read(&a, 0, "soc").await;
+    assert!(!family.to_string().contains("kid@example.invalid"));
+    assert_eq!(family["club"]["supervision"]["family"][0]["approved"], 0);
+    let ok = approve_child(14, "kid@example.invalid");
+    edit(&a, 0, "other", ok.clone(), 403).await;
+    edit(&a, 0, "admin", ok.clone(), 403).await;
+    for invalid in [
+        approve_child(13, "kid@example.invalid"),
+        approve_child(18, "kid@example.invalid"),
+        approve_child(15, "other@example.invalid"),
+    ] {
+        edit(&a, 0, "soc", invalid, 422).await;
+    }
+    let mut unconfirmed = ok.clone();
+    unconfirmed["consent"]["confirm"] = json!(false);
+    edit(&a, 0, "soc", unconfirmed, 422).await;
+    edit(&a, 0, "soc", ok.clone(), 200).await;
+    edit(&a, 0, "soc", ok, 422).await;
+    let kid = read(&a, 0, "kid").await;
+    assert_eq!(kid["rights"]["supervised"], true);
+    assert!(
+        kid["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["member_id"] == 3)
+    );
+    let old = &kid["members"][2]["pass"];
+    assert_eq!(kid["members"][0]["pass"], "");
+    call(
+        &a,
+        &format!("/api/demo/lluna/{}", seed::current() - 1),
+        "kid",
+        Value::Null,
+        403,
+    )
+    .await;
+    let stop = json!({"action":"withdraw_minor","member":3});
+    edit(&a, 0, "kid", stop.clone(), 403).await;
+    edit(&a, 0, "soc", stop, 200).await;
+    call(&a, &url("lluna"), "kid", Value::Null, 403).await;
+    let after = read(&a, 0, "soc").await;
+    assert_ne!(&after["members"][2]["pass"], old);
+    assert_eq!(after["fees"], family["fees"]);
+    call(&a, "/api/check/lluna", "admin", json!({"pass":old}), 422).await;
+}
+
+#[tokio::test]
+async fn approval_expires_on_renewal_and_does_not_follow_the_guardian() {
+    let a = fixture().await;
+    edit(
+        &a,
+        0,
+        "admin",
+        json!({"action":"minor_policy","minimum":14}),
+        200,
+    )
+    .await;
+    edit(&a, 0, "soc", approve_child(15, "kid@example.invalid"), 200).await;
+    prepare(&a).await;
+    edit(
+        &a,
+        1,
+        "admin",
+        json!({"action":"activate","renew":true,"catalog":true}),
+        200,
+    )
+    .await;
+    let s = read(&a, 1, "admin").await;
+    let policy = &s["club"]["supervision"];
+    assert_eq!(policy["minimum"], 14);
+    assert_eq!(policy["waiting"], json!([3]));
+    call(
+        &a,
+        &path(1),
+        "soc",
+        json!({"revision":s["revision"],"change":approve_child(16,"kid@example.invalid")}),
+        200,
+    )
+    .await;
+    assert_eq!(read(&a, 1, "kid").await["rights"]["supervised"], true);
+    call(
+        &a,
+        "/api/team/lluna",
+        "admin",
+        json!({"action":"update","uid":"soc","assignment":{"roles":["socio"],"member":2}}),
+        200,
+    )
+    .await;
+    call(
+        &a,
+        "/api/team/lluna",
+        "admin",
+        json!({"action":"update","uid":"soc","assignment":{"roles":["socio"],"member":1}}),
+        200,
+    )
+    .await;
+    call(
+        &a,
+        &format!("/api/demo/lluna/{}", seed::current() + 1),
+        "kid",
+        Value::Null,
+        403,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn supervised_accounts_require_socio_and_hold_only_one_club() {
+    let pool = init("sqlite::memory:").await.unwrap();
+    common::fixture(&pool, "admin", "admin", None).await;
+    common::fixture(&pool, "kid", "socio", Some(3)).await;
+    sqlx::query("INSERT INTO membership(org,uid,roles) VALUES('alba','kid','invitado')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let a = app(pool);
+    let link = |roles: Value| json!({"action":"invite","email":"new@example.invalid","assignment":{"member":12,"roles":roles}});
+    call(&a, "/api/team/lluna", "admin", link(json!(["socio"])), 422).await;
+    edit(
+        &a,
+        0,
+        "admin",
+        json!({"action":"minor_policy","minimum":18}),
+        200,
+    )
+    .await;
+    call(&a, "/api/team/lluna", "admin", link(json!(["socio"])), 422).await;
+    edit(
+        &a,
+        0,
+        "admin",
+        json!({"action":"minor_policy","minimum":14}),
+        200,
+    )
+    .await;
+    call(
+        &a,
+        "/api/team/lluna",
+        "admin",
+        link(json!(["socio", "admin"])),
+        422,
+    )
+    .await;
+    call(&a, "/api/team/lluna", "admin", link(json!(["socio"])), 200).await;
+    let idx = call(&a, "/api/demo", "kid", Value::Null, 200).await.0;
+    assert_eq!(idx["family_pending"], 1);
+    assert_eq!(idx["orgs"].as_array().unwrap().len(), 1);
+    assert_eq!(idx["orgs"][0]["org"], "alba");
+    call(&a, &url("alba"), "kid", Value::Null, 200).await;
+    call(&a, &url("lluna"), "kid", Value::Null, 403).await;
+}

@@ -171,6 +171,7 @@ impl Rule {
             LEFT JOIN reminder_preference x ON x.org=m.org AND x.uid=m.uid
             WHERE m.org=$1 AND ($3='' OR m.uid=$3) AND p.paused=0 AND ($5 IN ('instalment','overdue') OR (a.begins<=$4 AND a.finishes>=$4))
             AND (m.member_id IS NULL OR r.enabled=1)
+            AND NOT EXISTS(SELECT 1 FROM minor_hold h WHERE h.org=m.org AND h.uid=m.uid)
             AND (','||COALESCE(x.muted,'')||',') NOT LIKE ('%,'||$5||',%')
             AND ($5='shift' OR (r.enabled=1 AND (','||p.disabled||',') NOT LIKE '%,wallet,%'
                 AND ((','||m.roles||',') LIKE '%,socio,%' OR (','||m.roles||',') LIKE '%,admin,%')))")

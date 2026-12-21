@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.36 Beta
+# Servicios de producción · Filà 0.15.37 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -50,6 +50,38 @@ En **Plataforma → Copias de seguridad**, usa **Ampliar huella** para ver y cop
 Pulsa el QR fijo o temporal del carnet para ampliarlo. El código temporal sigue renovándose. Puedes volver a pulsar el QR, usar el botón de cierre o pulsar Escape. La vista ampliada se cierra al ocultar la pestaña. Los carnets bloqueados no muestran un código para ampliar.
 
 El mismo gesto amplía los QR de entradas y monederos de invitado, consulta de saldo, compra de puntos, invitaciones de alta, mesas y pagos de pedidos en el móvil. La ampliación del pago muestra el importe y el pedido. Al cerrarse el pedido desaparece su QR. Usa el enlace de compra para difundir la tienda. Reserva el código personal de cada invitado para su titular.
+
+## Cuentas supervisadas
+
+Cada cábila decide cómo acceden los menores. El titular de la familia es el primer integrante adulto de la cuota. Para gestionar las autorizaciones debe tener su propia cuenta de socio vinculada a esa ficha activa.
+
+### Configuración de administración
+
+En **Equipo y roles → Acceso de menores → Configurar acceso**, selecciona una opción.
+
+| Opción | Acceso |
+|---|---|
+| **Solo el titular** | El adulto muestra y gestiona los carnets de la familia. Los menores carecen de acceso propio a la cábila. Es la opción inicial para cábilas nuevas. |
+| **Cuenta propia supervisada** | Elige la edad mínima en años cumplidos, entre 1 y 17. El titular debe confirmar la edad y autorizar cada cuenta durante la temporada activa. |
+
+**Al actualizar una instalación**, las cábilas anteriores conservan sus vinculaciones hasta que el administrador elige una política. Las nuevas vinculaciones de menores requieren activar la supervisión. Revisa las cuentas existentes y retira cualquier vínculo de menor con funciones de equipo antes de guardar. La primera configuración renueva los QR de los menores que ya tenían cuenta vinculada. Guarda y sustituye los carnets impresos afectados.
+
+Cada cambio de política cancela las invitaciones pendientes de menores y retira las autorizaciones vigentes. La elección se conserva para las próximas temporadas. El cambio de temporada exige que el titular vuelva a autorizar a cada menor.
+
+### Vinculación y autorización
+
+1. **Administración** comprueba que la ficha del menor está activa y forma parte de la cuota del titular. En **Socios y cuotas → Vías de alta**, habilita las invitaciones. En **Equipo y roles → Invitar**, utiliza un correo propio del menor, elige únicamente **Socio** y selecciona su ficha sin permisos adicionales.
+2. **El menor** acepta la invitación con la cuenta del correo indicado. La cábila queda pendiente de autorización familiar. Si utiliza Filà en otras cábilas, conserva el acceso que tenga en ellas.
+3. **El titular** entra en la temporada activa y abre **Mi cuenta → Acceso familiar**. Si la invitación se acaba de aceptar, pulsa **Actualizar**. Busca al menor, pulsa **Autorizar**, escribe el correo completo de la cuenta y los años cumplidos. Revisa la cábila y la temporada y confirma.
+4. **El menor** actualiza su pantalla. Puede consultar su carnet y sus propios movimientos de la temporada activa. En el móvil puede pedir con puntos si la cábila lo permite. Siguen vigentes los límites de la familia, las reglas de saldo y el bloqueo de alcohol.
+
+La edad procede de la declaración del titular. El servidor comprueba que alcanza el mínimo y es inferior a 18 años. Conserva el mínimo autorizado, la relación entre cuentas, la ficha, la temporada y la fecha de aprobación. Descarta los años exactos y no solicita una fecha de nacimiento. Esta autorización de acceso se gestiona por separado de las [autorizaciones y documentos](#autorizaciones-y-privacidad).
+
+### Retirar el acceso
+
+En **Mi cuenta → Acceso familiar**, pulsa **Retirar acceso** junto al menor y confirma. El servidor deja de admitir solicitudes de esa cuenta para la cábila, renueva el QR fijo e invalida sus códigos temporales. Se mantienen los puntos y el titular puede seguir usando el nuevo carnet. Sustituye las copias impresas. Si hay barras desconectadas, vuelve a conectarlas y actualiza sus datos antes de admitir el carnet.
+
+Dar de baja la ficha, retirar la vinculación de cualquiera de las dos cuentas o cambiar el responsable invalida la autorización. Si el integrante pasa a ser adulto, retira primero el acceso en **Equipo y roles**, actualiza su ficha y vuelve a invitarlo como socio adulto.
 
 ## Cuotas por edad y descuentos
 
@@ -911,7 +943,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.36
+programa=/opt/fila-0.15.37
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos

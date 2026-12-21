@@ -1313,10 +1313,14 @@ export function Team({
   org,
   who,
   members,
+  supervision,
+  changed,
 }: {
   org: Org;
   who: Who;
   members: Member[];
+  supervision?: import("./supervision").Supervision | null;
+  changed: () => void;
 }) {
   const tr = useText();
 
@@ -1343,6 +1347,11 @@ export function Team({
   useEffect(() => {
     refresh();
   }, [path]);
+  const allowMinor = !!supervision?.minimum && supervision.minimum < 18;
+  const isMinor =
+    roles.includes("socio") && !!members.find((m) => m.id === member)?.minor;
+  const incompatible =
+    isMinor && (!allowMinor || roles.length !== 1 || grants.length > 0);
   const manage = (mode: string, user?: Person) => {
     select(user);
     assign(user?.roles || []);
@@ -1383,6 +1392,7 @@ export function Team({
         open("link");
       } else open("");
       await refresh();
+      changed();
     } catch (e) {
       err(message(e));
     } finally {
@@ -1480,6 +1490,17 @@ export function Team({
               <small>{u.email}</small>
             </div>
             <div className="badges">
+              {supervision?.linked?.includes(u.member) && (
+                <span className="pill">
+                  {system(
+                    supervision.minimum === null
+                      ? "Pendiente de configurar"
+                      : supervision.waiting?.includes(u.member)
+                        ? "Sin acceso"
+                        : "Cuenta propia supervisada",
+                  )}
+                </span>
+              )}
               {u.root ? (
                 <span className="pill">{tr("Superadministrador")}</span>
               ) : (
@@ -1690,8 +1711,13 @@ export function Team({
                   >
                     <option value="">{tr("Seleccionar ficha")}</option>
                     {members.map((m) => (
-                      <option key={m.id} value={m.id}>
+                      <option
+                        key={m.id}
+                        value={m.id}
+                        disabled={!!m.minor && !allowMinor}
+                      >
                         {memberLabel(m)}
+                        {m.minor ? system(" · Menor") : ""}
                       </option>
                     ))}
                   </select>
@@ -1706,7 +1732,19 @@ export function Team({
                     "Cuando se asigne la administración local, tu cuenta central dejará de tener acceso directo. Se anularán tus demás invitaciones pendientes a esta cábila."}
                 </p>
               )}
-              <button className="primary" disabled={!roles.length || busy}>
+              {isMinor && (
+                <p className={incompatible ? "error" : "hint"}>
+                  {system(
+                    incompatible
+                      ? "Activa la supervisión y selecciona solo el rol de socio sin permisos adicionales."
+                      : "El menor podrá entrar cuando el titular autorice la cuenta en Mi cuenta → Acceso familiar.",
+                  )}
+                </p>
+              )}
+              <button
+                className="primary"
+                disabled={!roles.length || busy || incompatible}
+              >
                 {form === "invite"
                   ? tr("Crear enlace")
                   : tr("Guardar permisos")}

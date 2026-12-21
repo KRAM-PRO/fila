@@ -24,12 +24,18 @@
 :root[data-fila-motion="product"] dialog[open] .product-full img {
   view-transition-name: fila-product;
 }
+:root[data-fila-motion="child"] dialog[open] .child-name {
+  view-transition-name: fila-child;
+}
+::view-transition-group(fila-child),
 ::view-transition-group(fila-product),
 ::view-transition-group(fila-fingerprint),
 ::view-transition-group(fila-amount) {
   animation-duration: 285ms;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+::view-transition-old(fila-child),
+::view-transition-new(fila-child),
 ::view-transition-old(fila-product),
 ::view-transition-new(fila-product),
 ::view-transition-old(fila-fingerprint),
@@ -221,11 +227,16 @@ button.qr-full {
   }
 }
 @media screen and (prefers-reduced-motion: no-preference) {
-  dialog[open]:has(.receipt-amount, .p-fingerprint, .product-full) {
+  dialog[open]:has(
+      .receipt-amount,
+      .p-fingerprint,
+      .product-full,
+      .child-name
+    ) {
     animation: fila-fade-in 175ms ease-out;
   }
   dialog[open]:not(.qr-popup):not(
-      :has(.receipt-amount, .p-fingerprint, .product-full)
+      :has(.receipt-amount, .p-fingerprint, .product-full, .child-name)
     ) {
     animation: fila-focus 175ms cubic-bezier(0.2, 0.76, 0.23, 1);
   }

@@ -6,6 +6,7 @@ export type Who = {
   terminal: boolean;
 };
 export type Rights = {
+  supervised?: boolean;
   admin: boolean;
   catalog: boolean;
   settings: boolean;
@@ -59,6 +60,7 @@ export type Org = {
 export type Index = {
   local: boolean;
   paused: number;
+  family_pending?: number;
   orgs: Org[];
   current: number;
   user: Who;
@@ -210,6 +212,7 @@ export type Application = {
   created: number;
 };
 export type Club = {
+  supervision?: import("./supervision").Supervision | null;
   manual: boolean;
   policy?: { manual: number; imports: number; invites: number; code: string };
   calendar?: Term[];

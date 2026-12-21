@@ -25,6 +25,9 @@ pub(super) async fn extend(
     }
     // Zero denotes a user with no member record. In particular it must never
     // grant access to all the tickets issued to guest wallets.
+    section!("supervision",
+        "SELECT yr,member,minimum,approved FROM minor_approval WHERE org=$1 AND (guardian=$2 OR uid=$2) ORDER BY yr,member",
+        [uid],{yr:i64,member:i64,minimum:i64,approved:i64});
     section!("fees",
         "SELECT yr,due,paid,award,balance FROM demo_fee WHERE org=$1 AND household=$2 AND household>0 ORDER BY yr",
         [member],{yr:i64,due:i64,paid:i64,award:i64,balance:i64});
