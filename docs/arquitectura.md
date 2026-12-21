@@ -1,6 +1,6 @@
 # Arquitectura de Filà
 
-## Versión local de la fase 10
+## Versión local de la fase 11
 
 El navegador utiliza un único origen local. Next.js sirve la interfaz y reenvía las peticiones de `/api` al proceso Axum. El backend controla precios en puntos, estado de la cuota, permisos de venta por edad y disponibilidad. SQLx ejecuta migraciones versionadas. La demo utiliza SQLite con claves foráneas activas y una conexión para serializar escrituras. La ruta de PostgreSQL emplea el mismo esquema, marcadores de parámetros numerados y tipos comunes.
 
@@ -76,7 +76,7 @@ Las migraciones 0003 y 0004 añaden cuentas y permisos sin regenerar las tablas 
 | Cocina | Consultar y actualizar comandas por zona y revisar disponibilidad y alérgenos. |
 | Invitado | Consultar la carta y disponibilidad. Las recargas y tickets corresponden a otra fase. |
 
-Se pueden combinar roles y delegar la edición de productos, los ajustes de la cábila y el alta de socios desde caja. Las sesiones de PIN están limitadas al terminal bloqueado y a los roles expresos de caja o barra. Los permisos adicionales y la administración quedan excluidos. El calendario de turnos sigue pendiente.
+Se pueden combinar roles y delegar la edición de productos, los ajustes de la cábila y el alta de socios desde caja. Las sesiones de PIN están limitadas al terminal bloqueado y a los roles expresos de caja o barra. Los permisos adicionales y la administración quedan excluidos. La disponibilidad, los relevos y los fichajes se gestionan por temporada.
 
 Las contraseñas y PIN se guardan mediante Argon2id y los secretos TOTP se cifran con ChaCha20-Poly1305. La cookie de sesión es opaca, HttpOnly y SameSite Strict. La sesión caduca tras 30 minutos sin actividad en la API o 12 horas en total. El servidor guarda resúmenes de los tokens de sesión, recuperación e invitación. Los enlaces de invitación llevan el secreto en el fragmento de la URL y se canjean una vez. Los cambios de cuenta se comunican a las otras pestañas del navegador sin enviar credenciales. Las páginas consultan periódicamente la vigencia de la sesión y los cambios de permisos.
 
@@ -104,7 +104,7 @@ En SQLite, [VACUUM INTO](https://www.sqlite.org/lang_vacuum.html) genera una ins
 
 | Área | Siguiente separación prevista |
 |---|---|
-| Acceso | Proveedores de identidad externos, entrega de enlaces de acceso, permisos temporales asociados a turnos y nuevos flujos de recuperación. |
+| Acceso | Proveedores de identidad externos, entrega de enlaces de acceso, nuevos flujos de recuperación. |
 | Cuotas | Versionar las reglas por temporada, planes de vencimientos, titulares y personas cubiertas. Mantener el importe contratado aunque cambien las tarifas. |
 | Tesorería | Adaptadores por proveedor. Conciliar identificadores externos y extractos Norma 43 con pagos y recibos. Registrar devoluciones y correcciones como movimientos compensatorios. |
 | Monederos | Distinguir puntos por origen, vencimiento y titular. Aplicar primero el lote elegible que venza antes. Registrar transferencias con sus dos anotaciones. |
@@ -155,3 +155,9 @@ La acción de venta de `POST /api/demo/{org}/{yr}` verifica el importe esperado 
 La migración 0012 incorpora monederos de invitado, movimientos, compras web, entradas y accesos. Las claves de presentación son aleatorias. Se localizan por huella y se cifran para su recuperación autorizada. El enlace de recarga lleva el secreto en el fragmento y se trata como un título al portador. El contacto opcional se cifra. El registro de edad guarda el resultado y la hora. El terminal móvil exige un monedero vinculado a la propia cuenta y no puede dar por hecha una comprobación presencial.
 
 La compra pública de demostración en `/api/visitor/{org}` exige habilitar invitados y TPV y deduplica la clave de petición. En producción necesitará confirmación del proveedor antes de acreditar puntos. El resto de acciones de caja y puerta usa `/api/visitors/{org}/{yr}` y la revisión de la cábila. Un QR de entrada y un monedero son credenciales distintas. La validación en puerta registra el paso y comprueba horario, aforo y reutilización en una misma transacción. La impresión está preparada en CSS, pendiente de comprobar en impresoras físicas.
+
+## Permisos por horario
+
+La migración 0013 añade el cuadrante, las limitaciones de rol y la disponibilidad. El horario se guarda en segundos Unix. Las fechas de temporada y evento se validan en la zona del servidor. `POST /api/shifts/{org}/{yr}` serializa los cambios por revisión. Una vacante o un relevo tiene una candidatura a la vez. Aceptarla requiere administración y vuelve a comprobar la disponibilidad de quien se incorpora. Los invitados sin otra función y las fichas de menor no participan en turnos.
+
+Cada consulta de permisos evalúa la temporada activa y el intervalo de comienzo incluido y fin excluido. No depende de una tarea periódica. Una salida anticipada retira el acceso temporal. El horario de caja o barra no condiciona la configuración de administración. La venta en barra comprueba ubicación y evento, la apertura y cierre de caja comprueban ubicación y el registro en puerta comprueba el evento. Al quitar a una persona del equipo se cancelan sus asignaciones vigentes y se cierran los fichajes. Los voluntarios ven sus propios horarios y las plazas abiertas sin los nombres de otras personas. Los avisos del calendario son internos.

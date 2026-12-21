@@ -368,8 +368,8 @@ pub(super) async fn change(
             }
             let eligible:i64 = sqlx::query_scalar(
                 "SELECT COUNT(*) FROM membership WHERE uid=$1 AND
-                 ((',' || roles || ',') LIKE '%,cajero,%' OR (',' || roles || ',') LIKE '%,camarero,%')",
-            ).bind(&u.uid).fetch_one(&db).await?;
+                 ((',' || roles || ',') LIKE '%,cajero,%' OR (',' || roles || ',') LIKE '%,camarero,%' OR EXISTS(SELECT 1 FROM duty d WHERE d.org=membership.org AND d.assignee=membership.uid AND d.duty_role IN ('cajero','camarero') AND d.cancelled=0 AND d.ends>$2))",
+            ).bind(&u.uid).bind(now()).fetch_one(&db).await?;
             require(u.root == 0 && eligible > 0)?;
             let p = hash(pin).await?;
             let mut tx = db.begin().await?;

@@ -248,7 +248,7 @@ pub(crate) async fn checkout(c: &mut AnyConnection, input: Checkout<'_>) -> Resu
             r.wallet && r.member == member
         })?
     } else {
-        require(r.bar)?
+        require(r.bar && r.at("camarero", site, Some(&opt.meeting)))?
     }
     let adult = if let Some(v) = &guest {
         visitors::age_ok(c, o, y, v, opt.checked && !opt.mobile).await?
@@ -572,7 +572,7 @@ pub(crate) async fn change(
             "Foto de producto".into()
         }
         Change::Open { site, cents } => {
-            require(r.cash)?;
+            require(r.cash && r.at("cajero", &site, None))?;
             let stock = inventory::Stock::load(&mut c, &o, y).await?;
             ensure(
                 stock.sites.contains_key(&site) && (0..=100000000).contains(&cents),
@@ -593,7 +593,7 @@ pub(crate) async fn change(
                     .bind(&id)
                     .fetch_one(&mut *c)
                     .await?;
-            require(r.admin || drawer.operator == u.uid)?;
+            require((r.admin || drawer.operator == u.uid) && r.at("cajero", &drawer.site, None))?;
             let expected = cash_expected(&mut c, &id).await?;
             ensure(
                 (0..=1000000000).contains(&cents)
@@ -619,6 +619,20 @@ pub(crate) async fn change(
             note,
         } => {
             require(r.kitchen || r.admin || r.bar)?;
+            if !r.admin {
+                let (site, meeting): (String, String) = sqlx::query_as(
+                    "SELECT site,meeting FROM sale_ticket WHERE org=$1 AND yr=$2 AND id=$3",
+                )
+                .bind(&o)
+                .bind(y)
+                .bind(&id)
+                .fetch_one(&mut *c)
+                .await?;
+                require(
+                    r.kitchen && r.at("cocina", &site, Some(&meeting))
+                        || r.bar && r.at("camarero", &site, Some(&meeting)),
+                )?
+            }
             let (prev,history):(String,String)=sqlx::query_as("SELECT status,changes FROM kitchen WHERE org=$1 AND yr=$2 AND ticket=$3 AND zone=$4").bind(&o).bind(y).bind(&id).bind(&zone).fetch_one(&mut *c).await?;
             ensure(
                 note.len() <= 280

@@ -65,6 +65,12 @@ Los socios pueden consultar la carta y los alérgenos, pedir desde el móvil o a
 - Consulta, recarga y consumo con un mismo QR en pantalla o ticket de 58 u 80 mm. Tarifas propias y verificación de edad en caja, con pulsera o antes de cada venta.
 - Entradas gratuitas, de pago e invitaciones con venta anticipada. Control de aforo, horarios, cuota, salidas y reentradas por evento.
 
+### Turnos y fichajes
+
+- Calendario por persona, día, horario, evento y ubicación. Disponibilidad, vacantes, inscripción voluntaria y relevos con aprobación y control de solapamientos.
+- Asignación temporal de funciones de caja, barra, cocina y acceso. Un administrador puede limitar sus turnos de caja sin perder sus ajustes.
+- Avisos en el calendario, fichajes e informe de horas previstas y realizadas con exportación CSV.
+
 ### Administración de la plataforma
 
 - Alta, suspensión y reactivación de cábilas, con módulos configurables por entidad.

@@ -6,6 +6,10 @@ pub const ROLES: [&str; 7] = [
 ];
 #[derive(Serialize, Clone)]
 pub struct Rights {
+    #[serde(skip)]
+    coverage: std::sync::Arc<shifts::Coverage>,
+    #[serde(skip)]
+    fixed: Vec<String>,
     pub roles: Vec<String>,
     pub member: i64,
     pub admin: bool,
@@ -24,6 +28,9 @@ pub struct Rights {
     pub labels: Value,
 }
 impl Rights {
+    pub(crate) fn at(&self, role: &str, site: &str, meeting: Option<&str>) -> bool {
+        self.fixed.iter().any(|v| v == role) || self.coverage.permits(role, site, meeting)
+    }
     pub fn allows_payment(&self, method: &str) -> bool {
         match method {
             "TPV" => self.tpv,
@@ -41,36 +48,52 @@ pub async fn scope(db: &mut AnyConnection, u: &User, org: &str) -> Result<Rights
     )
     .bind(org)
     .bind(&u.uid)
-    .fetch_optional(db)
+    .fetch_optional(&mut *db)
     .await?;
     let (roles, mut member, grants, disabled, locale, labels) = pair.ok_or_else(denied)?;
     let enabled = |key: &str| !disabled.split(',').any(|k| k == key);
     let mut list = roles.split(',').map(str::to_owned).collect::<Vec<_>>();
+    let coverage = shifts::coverage(db, org, &u.uid).await?;
+    let admin = list.iter().any(|v| v == "admin") && u.terminal.is_empty();
+    let mut fixed = list.clone();
+    if admin {
+        fixed.extend(["cajero".into(), "camarero".into(), "acceso".into()]);
+    }
+    fixed.retain(|v| !coverage.only.contains(v));
+    list.retain(|v| !coverage.only.contains(v));
+    for (role, _, _) in &coverage.active {
+        if !list.contains(role) {
+            list.push(role.clone())
+        }
+    }
     if !u.terminal.is_empty() {
         list.retain(|v| matches!(v.as_str(), "cajero" | "camarero"));
+        fixed.retain(|v| matches!(v.as_str(), "cajero" | "camarero"));
         member = 0;
     }
-    require(!list.is_empty())?;
+    require(u.terminal.is_empty() || !list.is_empty())?;
     let has = |role: &str| list.iter().any(|r| r == role);
-    let admin = has("admin") && u.terminal.is_empty();
+    let duty = |role: &str| has(role) || fixed.iter().any(|v| v == role);
     let allowed =
         |key: &str| admin || (u.terminal.is_empty() && grants.split(',').any(|v| v == key));
     Ok(Rights {
         catalog: allowed("catalog"),
         settings: allowed("settings"),
-        enrol: allowed("enrol") && (admin || has("cajero")),
+        enrol: allowed("enrol") && (admin || duty("cajero")),
         member,
         admin,
-        cash: enabled("cash") && (admin || has("cajero")),
-        bar: enabled("bar") && (admin || has("camarero")),
+        cash: enabled("cash") && duty("cajero"),
+        bar: enabled("bar") && duty("camarero"),
         wallet: enabled("wallet") && (admin || has("socio") && member > 0),
-        gate: enabled("gate") && (admin || has("acceso")),
+        gate: enabled("gate") && duty("acceso"),
         kitchen: enabled("kitchen") && (has("cocina")),
         guest: enabled("guest") && (has("invitado")),
         tpv: enabled("tpv"),
         debit: enabled("debit"),
         locale,
         labels: serde_json::from_str(&labels).map_err(fail)?,
+        coverage: std::sync::Arc::new(coverage),
+        fixed,
         roles: list,
     })
 }
@@ -263,6 +286,12 @@ pub async fn change(
             )
         }
         Manage::Remove { uid } => {
+            sqlx::query("UPDATE duty SET stopped=CASE WHEN started>0 THEN $3 ELSE 0 END,cancelled=CASE WHEN started=0 THEN $3 ELSE 0 END WHERE org=$1 AND assignee=$2 AND stopped=0 AND cancelled=0 AND (ends>$3 OR started>0)").bind(&org).bind(&uid).bind(now()).execute(&mut *tx).await?;
+            sqlx::query("UPDATE duty SET candidate='' WHERE org=$1 AND candidate=$2")
+                .bind(&org)
+                .bind(&uid)
+                .execute(&mut *tx)
+                .await?;
             sqlx::query("DELETE FROM membership WHERE uid=$1 AND org=$2")
                 .bind(&uid)
                 .bind(&org)

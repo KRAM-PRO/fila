@@ -29,6 +29,7 @@ mod keys;
 pub mod ops;
 pub mod platform;
 pub mod pos;
+pub mod shifts;
 pub mod team;
 pub mod visitors;
 pub mod wallet;

@@ -75,6 +75,7 @@ export type Data = {
   billing: import("./billing-model").BillingData;
   purse: import("./purse").Purse;
   inventory: import("./inventory-model").Inventory;
+  shifts: import("./shifts-model").State;
   visitors: import("./visitor-model").Visitors;
   pos: import("./pos-model").Pos;
   club: Club;

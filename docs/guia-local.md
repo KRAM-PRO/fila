@@ -24,7 +24,7 @@ Necesitas Rust estable con Cargo y Node.js con npm. La compilación de WebAuthn 
 4. Abre el enlace en una ventana privada del mismo equipo para probar otra cuenta. Usa la dirección invitada. Si la cuenta ya existe, inicia sesión y confirma la invitación. El enlace otorga acceso a quien pueda usarlo, así que trátalo como una credencial. Un administrador puede anularlo, cambiar permisos o retirar el acceso a su cábila.
 5. En **Mi cuenta** puedes cerrar otras sesiones, cambiar la contraseña, activar el segundo factor o registrar una llave de acceso en un navegador compatible en `localhost:3275`. El origen `127.0.0.1` usa otra sesión y no permite registrar esas llaves.
 
-Los permisos adicionales de catálogo, configuración o alta en caja se asignan por cábila. Para un terminal compartido, asigna el rol explícito de cajero o camarero a la cuenta operativa y configura su PIN en **Mi cuenta**. Pulsa **Cambiar turno** en el terminal. Al entrar con correo y PIN solo se habilitan las funciones de caja o barra de esa cábila. Para salir del modo terminal, cierra la sesión. La programación de turnos por fecha corresponde a la fase 11.
+Los permisos adicionales de catálogo, configuración o alta en caja se asignan por cábila. Para un terminal compartido, asigna el rol explícito de cajero o camarero a la cuenta operativa y configura su PIN en **Mi cuenta**. Pulsa **Cambiar turno** en el terminal. Al entrar con correo y PIN solo se habilitan las funciones de caja o barra de esa cábila. Para salir del modo terminal, cierra la sesión. El calendario permite limitar estos permisos al horario asignado.
 
 ## Gestión de la plataforma
 
@@ -169,3 +169,11 @@ En **Invitados y entradas → Reglas** elige la equivalencia, el límite acumula
 Guarda el enlace privado después de comprar. El primer QR del ticket identifica el monedero en la barra y el segundo permite ver y recargar su saldo. Cualquiera con el código puede usarlo. Puedes bloquearlo y vincularlo una vez desde una cuenta con el rol de invitado. Si eliges comprobación presencial de edad, indica el resultado en caja sin guardar el documento. Una marca de menor impide comprar alcohol. Al imprimir, selecciona el ancho y la impresora desde el navegador.
 
 En **Entradas** configura el tipo de pase y la venta anticipada de un evento. Emite una entrada y prueba el QR en **Control de acceso → Control de aforo** dentro del horario. Registra la salida antes de volver a entrar si se admite reentrada. La anulación de una entrada sin usar invalida su QR y no mueve dinero real.
+
+## Planificar el equipo
+
+En **Turnos y fichajes → Permisos**, selecciona una persona y una función. Usa **Solo en turnos aprobados** si ya tiene ese permiso y quieres limitarlo al horario de trabajo. Los permisos habituales de administración no cambian. Para deshacer la restricción elige **Según el rol habitual**.
+
+En **Disponibilidad** marca tus horas libres u ocupadas. En **Calendario** la administración puede asignar el turno directamente o dejarlo vacante. Una persona puede apuntarse y otra puede pedir un relevo. La solicitud necesita aprobación. El relevo solo se hace efectivo al aprobarlo. Los horarios no disponibles impiden la asignación y el sistema vuelve a comprobar los solapamientos al aprobar.
+
+Abre el calendario al empezar y ficha la entrada. Cierra la caja antes de fichar la salida. Los permisos temporales se extinguen al salir o al terminar el horario, lo que suceda antes. Un fichaje olvidado puede cerrarse desde administración y debe quedar resuelto antes de cambiar de temporada. En **Horas**, descarga el CSV para comparar el tiempo previsto con el registrado. Usa la misma zona horaria en el servidor y los equipos.

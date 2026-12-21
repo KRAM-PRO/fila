@@ -1,8 +1,10 @@
 "use client";
+import { ShiftsPanel } from "./shifts";
 import { VisitorsPanel } from "./visitors";
 import { useState, useEffect, useRef } from "react";
 import {
   Ticket,
+  CalendarClock,
   LayoutDashboard,
   Users,
   ArrowLeftRight,
@@ -106,6 +108,7 @@ const screens = [
   ["Cocina", ChefHat],
   ["Pedir desde el móvil", Smartphone],
   ["Invitados y entradas", Ticket],
+  ["Turnos y fichajes", CalendarClock],
 ] as const;
 type Form = "payment" | "enrol" | "product" | null;
 const blankItem: Item = {
@@ -190,6 +193,22 @@ function Workspace() {
       stale = true;
     };
   }, [year, org, refresh]);
+  useEffect(() => {
+    const plan = data?.shifts;
+    if (!plan || busy) return;
+    const t = Math.min(
+      ...plan.duties
+        .filter((d) => d.assignee === plan.me && !d.cancelled && !d.stopped)
+        .flatMap((d) => [d.begins, d.ends])
+        .filter((t) => t > plan.stamp),
+    );
+    if (!Number.isFinite(t)) return;
+    const timer = setTimeout(
+      () => setRefresh((x) => x + 1),
+      Math.min(2147483000, Math.max(900, t * 1000 - Date.now() + 500)),
+    );
+    return () => clearTimeout(timer);
+  }, [data, busy]);
   useEffect(() => {
     if (
       data &&
@@ -290,6 +309,7 @@ function Workspace() {
       ((data.visitors.guest_enabled && (r.cash || r.guest || r.admin)) ||
         (data.visitors.entry_enabled &&
           (r.wallet || r.guest || r.cash || r.admin))),
+    !!data.shifts,
   ];
   const defaultScreen =
     pages[16] && new URLSearchParams(location.search).has("mesa")
@@ -567,7 +587,7 @@ function Workspace() {
           {(pages[0] || pages[1] || pages[3] || pages[7]) && (
             <small>Gestión</small>
           )}
-          {[0, 1, 12, 11, 2, 3, 13, 7, 9].map(group)}
+          {[0, 1, 12, 11, 2, 3, 13, 18, 7, 9].map(group)}
           {(pages[5] || pages[6] || pages[10] || pages[14] || pages[15]) && (
             <small>Operaciones</small>
           )}
@@ -1073,6 +1093,15 @@ function Workspace() {
                 />
               )}
             </>
+          )}
+          {screen === 18 && (
+            <ShiftsPanel
+              data={data}
+              busy={busy}
+              submit={operate}
+              archived={archived}
+              org={current}
+            />
           )}
           {screen === 17 && (
             <VisitorsPanel

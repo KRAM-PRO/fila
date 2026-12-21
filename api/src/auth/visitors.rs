@@ -533,7 +533,7 @@ pub(crate) async fn change(
             pass,
             enter,
         } => {
-            require(r.gate)?;
+            require(r.gate && r.at("acceso", "", Some(&meeting)))?;
             let m = event(&mut c, &o, y, &meeting).await?;
             let p = cfg
                 .rules

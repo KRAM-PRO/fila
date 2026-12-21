@@ -377,3 +377,6 @@ mod pos;
 mod visitors;
 #[path = "access/wallet.rs"]
 mod wallet;
+
+#[path = "access/shifts.rs"]
+mod shifts;
