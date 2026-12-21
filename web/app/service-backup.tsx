@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   CircleCheck,
   Clock3,
+  CloudUpload,
   Copy,
   HardDrive,
   Maximize2,
@@ -33,7 +34,70 @@ export type ServiceReport = {
   attempt?: number;
   latest?: Summary;
   engineMatches?: boolean;
+  external?: {
+    state: "invalid" | "running" | "failed" | "complete";
+    at?: number;
+  } | null;
 };
+
+function ExternalStatus({
+  report,
+  date,
+}: {
+  report: ServiceReport["external"];
+  date: (ts: number) => string;
+}) {
+  const tr = useText(true);
+  const title = {
+    missing: "Sin registro de envío para esta copia",
+    invalid: "Informe no disponible",
+    running: "Transferencia iniciada",
+    failed: "Envío pendiente de revisión",
+    complete: "Transferencia confirmada",
+  };
+  const state = report?.state || "missing";
+  const bad = state === "failed" || state === "invalid";
+  const Icon = bad
+    ? TriangleAlert
+    : state === "complete"
+      ? CircleCheck
+      : state === "running"
+        ? Clock3
+        : CloudUpload;
+  return (
+    <div className="p-backup">
+      <div>
+        <small>{tr("Archivo externo en S3")}</small>
+        <strong className="row">
+          <Icon size={17} aria-hidden />
+          {tr(title[state])}
+        </strong>
+        {report?.at && <small>{date(report.at)}</small>}
+        {state === "missing" && (
+          <small>
+            {tr(
+              "El archivo externo es opcional y se configura en el servidor.",
+            )}
+          </small>
+        )}
+        {state === "complete" && (
+          <small>
+            {tr(
+              "Filà comprobó el tamaño y la suma SHA-256 de los bloques al completar el envío. Guarda la huella para localizar esta copia.",
+            )}
+          </small>
+        )}
+        {bad && (
+          <small>
+            {tr(
+              "Consulta el registro de fila-s3 en el servidor. La copia local se conserva.",
+            )}
+          </small>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function ServiceBackup({
   report,
@@ -120,6 +184,7 @@ export function ServiceBackup({
               {tr("Ampliar huella")}
             </button>
           </div>
+          <ExternalStatus report={report.external} date={date} />
           {report.engineMatches === false && (
             <p className="row">
               <TriangleAlert size={18} />

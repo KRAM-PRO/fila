@@ -119,6 +119,16 @@ En el perfil Linux estándar, el proceso de mantenimiento publica `intento.json`
 
 La [recuperación](linux.md#recuperar-en-un-equipo-aislado) trabaja sin privilegios en un árbol privado y exige un destino nuevo. Acepta directorios y archivos regulares de las rutas previstas. Guarda permisos de referencia sin aplicarlos. SQLite se abre con esquema no confiable y consultas de solo lectura para comprobar integridad, relaciones y modo. El identificador se compara cuando se proporciona. La importación PostgreSQL solo se habilita con socket local explícito, huella e instancia. Crea una base distinta, restringe el acceso público antes de aceptar conexiones y evita usar la URL y credenciales del perfil recuperado.
 
+### Archivo externo de copias completas
+
+En el formato 3, `indice.age` incluye el contenido exacto del manifiesto de versión y las sumas del perfil cifrado, el posible volcado y el manifiesto. El índice y los datos se cifran con la misma clave pública durante la copia. La recuperación sigue admitiendo los formatos anteriores en local. El manifiesto de versión en claro se queda en el servidor cuando se envía la copia a S3.
+
+El [operador de archivo](linux.md#archivar-copias-completas-en-s3) usa un bloqueo de proceso separado, una fecha de inicio explícita para la cola y un perfil de credenciales independiente de los servicios web. En el servidor, AWS CLI v2 se ejecuta con el usuario y el grupo dedicados `fila-s3`, sin grupos secundarios. El cliente recibe un bloque de 32 MiB como máximo, un perfil temporal de acceso restringido y la dirección HTTPS del almacenamiento. El envío no depende de la conexión de un usuario de la web.
+
+Las claves de objeto tienen la forma `<prefijo>/v1/<huella>/<componente>/<número>`. Se comprueba tamaño y SHA-256 con [HeadObject](https://docs.aws.amazon.com/cli/latest/reference/s3api/head-object.html). La creación usa [If-None-Match](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html). La marca `completa.json` incluye tamaños y la lista de sumas. Se publica después de confirmar todos los bloques. La descarga exige la huella externa y una lista cerrada de nombres, limita espacio y número de bytes, comprueba los objetos y vuelve a calcular las sumas de cada componente antes de publicar el directorio. La identidad privada de age interviene en la recuperación aislada.
+
+El recibo privado de cada lote registra la huella, la fecha y un resumen del destino. La API solo lee el informe reducido `externa.json` y lo asocia al último lote por huella exacta. Este estado histórico no implica que el proveedor conserve los objetos tras aplicar sus políticas de retención.
+
 ## Despliegue de prueba
 
 Consulta [el procedimiento de distribución](distribucion.md) y [el informe de validación](validacion.md). Antes de usar datos reales quedan por revisar el aprovisionamiento inicial, la protección de los puestos, la conservación de datos y copias, la zona horaria por entidad, el acceso público, la carga concurrente y la recuperación ante pérdida del equipo. Las pruebas de integración locales utilizan datos ficticios.

@@ -35,7 +35,19 @@ fn report(engine: &str) -> Option<Value> {
         Ok(m) if trusted(&m) && m.is_dir() => {
             let attempt = read("intento.json")??;
             let latest = read("ultima.json")?;
-            parse(&attempt, latest.as_deref(), engine, now())
+            let time = now();
+            let mut value = parse(&attempt, latest.as_deref(), engine, time)?;
+            if let Some(pin) = value["latest"]["fingerprint"].as_str() {
+                let external = match read("externa.json") {
+                    Some(None) => Value::Null,
+                    Some(Some(data)) => {
+                        transfer(&data, pin, time).unwrap_or_else(|| json!({"state":"invalid"}))
+                    }
+                    None => json!({"state":"invalid"}),
+                };
+                value["external"] = external;
+            }
+            Some(value)
         }
         _ => None,
     }
@@ -90,9 +102,44 @@ fn parse(attempt: &[u8], latest: Option<&[u8]>, engine: &str, time: i64) -> Opti
     Some(value)
 }
 
+#[cfg(any(test, target_os = "linux"))]
+fn transfer(raw: &[u8], current: &str, time: i64) -> Option<Value> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Transfer {
+        fingerprint: String,
+        state: String,
+        at: i64,
+    }
+    let report: Transfer = serde_json::from_slice(raw).ok()?;
+    if !(1..=time + 300).contains(&report.at)
+        || !matches!(report.state.as_str(), "running" | "failed" | "complete")
+    {
+        return None;
+    }
+    // A previous receipt never confirms transfer of the latest local archive.
+    if report.fingerprint != current {
+        return Some(Value::Null);
+    }
+    Some(json!({"state":report.state,"at":report.at}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn external_report_only_applies_to_the_same_fingerprint() {
+        let pin = "b".repeat(64);
+        let mut row = json!({"at":50,"state":"complete","fingerprint":pin});
+        let read = |row: &Value, id: &str| transfer(&serde_json::to_vec(row).unwrap(), id, 100);
+        assert!(read(&row, &"a".repeat(64)).unwrap().is_null());
+        assert_eq!(
+            read(&row, &pin).unwrap(),
+            json!({"at":50,"state":"complete"})
+        );
+        row["path"] = json!("private");
+        assert!(read(&row, &pin).is_none());
+    }
     #[test]
     fn report_keeps_last_success_separate_from_last_attempt() {
         let a = br#"{"at":80,"state":"failed"}"#;

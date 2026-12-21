@@ -1994,5 +1994,13 @@
   "Revisa el registro del servicio de copias en el servidor.": ["Revisa el registre del servici de còpies en el servidor.","Review the backup service log on the server.","Plataforma","system"],
   "El informe registra la creación de la copia. Comprueba por separado que sigue disponible.": ["L’informe registra la creació de la còpia. Comprova per separat que continua disponible.","The report records when the backup was created. Check separately that it is still available.","Plataforma","system"],
   "Crear copia de SQLite": ["Crea una còpia de SQLite","Create SQLite backup","Plataforma","system"],
-  "Copias cifradas de SQLite": ["Còpies xifrades de SQLite","Encrypted SQLite backups","Plataforma","system"]
+  "Copias cifradas de SQLite": ["Còpies xifrades de SQLite","Encrypted SQLite backups","Plataforma","system"],
+  "Archivo externo en S3": ["Arxiu extern en S3","External S3 archive","Plataforma","system"],
+  "Sin registro de envío para esta copia": ["Sense registre d’enviament per a esta còpia","No upload record for this backup","Plataforma","system"],
+  "Transferencia iniciada": ["Transferència iniciada","Transfer started","Plataforma","system"],
+  "Envío pendiente de revisión": ["Enviament pendent de revisió","Upload needs review","Plataforma","system"],
+  "Transferencia confirmada": ["Transferència confirmada","Transfer confirmed","Plataforma","system"],
+  "Filà comprobó el tamaño y la suma SHA-256 de los bloques al completar el envío. Guarda la huella para localizar esta copia.": ["Filà comprovà la mida i la suma SHA-256 dels blocs en completar l’enviament. Guarda l’empremta per a localitzar esta còpia.","Filà checked each block’s size and SHA-256 on upload. Keep the fingerprint to locate this backup.","Plataforma","system"],
+  "Consulta el registro de fila-s3 en el servidor. La copia local se conserva.": ["Consulta el registre de fila-s3 en el servidor. La còpia local es conserva.","Review the server’s fila-s3 log. The local backup is retained.","Plataforma","system"],
+  "El archivo externo es opcional y se configura en el servidor.": ["L’arxiu extern és opcional i es configura en el servidor.","Off-site storage is optional and configured on the server.","Plataforma","system"]
 }

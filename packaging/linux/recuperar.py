@@ -74,35 +74,61 @@ def plaintext(encrypted, identity):
 
 
 def manifest(source, identity, pin, legacy):
-    regular(source / "version.json", 8192)
     regular(source / "SHA256SUMS", 4096)
     sums = (source / "SHA256SUMS").read_bytes()
     fingerprint = hashlib.sha256(sums).hexdigest()
     if pin is not None:
         require(re.fullmatch(r"[a-f0-9]{64}", pin) and fingerprint == pin,
                 "La huella de SHA256SUMS difiere de la conservada fuera de la copia.")
-    meta = json.loads((source / "version.json").read_text(encoding="utf-8"))
+    version = source / "version.json"
+    files = {entry.name for entry in source.iterdir()}
+    remote = version.name not in files
+    index = None
+    archived_version = None
+    if not legacy:
+        regular(source / "indice.age", 32768)
+        with plaintext(source / "indice.age", identity) as content:
+            index = content.read(16385)
+            require(0 < len(index) <= 16384)
+        if index.startswith(b"{"):
+            data = json.loads(index)
+            require(isinstance(data, dict) and set(data) == {"version", "checksums"})
+            archived_version = data["version"].encode("utf-8")
+            index = data["checksums"].encode("ascii")
+    if remote:
+        require(pin and archived_version, "La copia externa requiere el índice cifrado y --huella.")
+        raw = archived_version
+    else:
+        regular(version, 8192)
+        raw = version.read_bytes()
+        require(archived_version is None or raw == archived_version)
+    require(0 < len(raw) <= 8192)
+    meta = json.loads(raw.decode("utf-8"))
     require(isinstance(meta, dict) and meta.get("motor") in ("SQLite", "PostgreSQL"))
     require(re.fullmatch(r"/opt/fila-[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}", meta.get("anterior", "")))
     require(isinstance(meta.get("temporizador_activo"), bool))
     require(meta.get("unidades") in ([UNITS[0]], list(UNITS)))
-    require(("formato" not in meta and legacy) or (meta.get("formato") == 2 and not legacy),
+    expected_format = 3 if archived_version is not None else 2
+    require(("formato" not in meta and legacy) or (meta.get("formato") == expected_format and not legacy),
             "Revisa la versión de la copia. Usa --formato-anterior solo para copias previas a 0.15.33.")
     names = ["perfil.tar.age"]
     if meta["motor"] == "PostgreSQL":
         names.append("postgres.dump.age")
+    allowed_files = set(names) | {"SHA256SUMS"}
+    if not remote:
+        allowed_files.add(version.name)
     if not legacy:
-        names.extend(["version.json", "indice.age"])
-        regular(source / "indice.age", 4096)
-    require({entry.name for entry in source.iterdir()} == set(names) | {"SHA256SUMS", "version.json"})
+        allowed_files.add("indice.age")
+    require(files == allowed_files)
     expected = b""
     for name in names:
         regular(source / name)
         expected += checksum(source / name)
-    require(sums == expected)
     if not legacy:
-        with plaintext(source / "indice.age", identity) as content:
-            require(content.read(4097) == sums[:-len(checksum(source / "indice.age"))])
+        expected += (hashlib.sha256(raw).hexdigest() + "  version.json\n").encode("ascii")
+        require(index == expected)
+        expected += checksum(source / "indice.age")
+    require(sums == expected)
     return meta, fingerprint
 
 

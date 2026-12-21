@@ -1,4 +1,4 @@
-# Construcción de Filà 0.15.33 Beta
+# Construcción de Filà 0.15.34 Beta
 
 Para instalar y administrar el servidor utiliza la [guía de producción de Linux](linux.md). Este documento describe el entorno de desarrollo y la construcción de los paquetes.
 
@@ -47,7 +47,7 @@ Usa imágenes oficiales ya descargadas en arquitectura amd64. El comando siguien
 docker run --rm --platform linux/amd64 --network none --user 65534:65534 \
   --cap-drop=ALL --security-opt=no-new-privileges -e HOME=/tmp/user -w /tmp \
   -v "$PWD/target/distribucion:/release:ro" -v "$PWD/packaging:/tests:ro" \
-  python:3.13-slim-bookworm python3 -u /tests/linux/smoke.py /release/Fila-0.15.33-Linux-x86_64.run
+  python:3.13-slim-bookworm python3 -u /tests/linux/smoke.py /release/Fila-0.15.34-Linux-x86_64.run
 ```
 
 ## Construcción para Mac
@@ -82,6 +82,12 @@ La prueba necesita el comando OpenSSL con soporte para `-addext`. Solo usa bucle
 Para actualizaciones, verifica la versión en un entorno desechable y guarda una copia verificable antes de volver a construir la imagen con el volumen existente. No hay un despliegue automático a producción.
 
 ## Copia externa opcional
+
+### Copias completas en Linux
+
+El instalador incorpora `archivo_s3.py` y las unidades opcionales `fila-s3.service` y `fila-s3.timer`. El cliente AWS CLI v2 se instala por separado. La [guía del servidor](linux.md#archivar-copias-completas-en-s3) explica la selección, el envío y la recuperación con el formato 3. `packaging/linux/test_archivo_s3.py` contiene casos con un almacén en memoria para el envío interrumpido, la descarga por huella y la recuperación del manifiesto sin red.
+
+### Instantáneas de SQLite desde el código fuente
 
 Verifica primero la copia cifrada en el panel central. El programa auxiliar `scripts/backup-s3.py` acepta un único archivo `copias/<instancia>/<identificador>.fila`. Por defecto solo prepara y muestra el destino. No lee la clave de Filà ni envía datos en este modo.
 

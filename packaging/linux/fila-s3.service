@@ -1,0 +1,25 @@
+[Unit]
+Description=Filà · Archivar copias cifradas en S3
+After=network-online.target fila-copia.service
+Wants=network-online.target
+ConditionPathExists=/etc/fila-s3/destino.json
+ConditionPathExists=/etc/fila-s3/credenciales
+ConditionPathExists=/var/backups/fila
+ConditionPathExists=!/etc/fila-mantenimiento
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/
+ExecStart=/usr/bin/python3 -I -B /opt/fila/archivo_s3.py pendientes --enviar
+UMask=0077
+TimeoutStartSec=6h
+Restart=no
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+InaccessiblePaths=-/etc/fila -/var/lib/fila

@@ -1,14 +1,14 @@
-# Filà 0.15.33 Beta · Despliegue en producción
+# Filà 0.15.34 Beta · Despliegue en producción
 
 Instala Filà en un servidor **Linux x86-64** (amd64). La aplicación se entrega con la web, el servidor Rust, SQLite, Node y el agente de tickets. Los socios acceden desde el navegador por HTTPS. El primer acceso se hace en privado para que solo el responsable del servidor pueda crear la cuenta administradora.
 
-[Descargar el instalador](https://github.com/KRAM-PRO/fila/releases/download/v0.15.33/Fila-0.15.33-Linux-x86_64.run) · [SHA-256](https://github.com/KRAM-PRO/fila/releases/download/v0.15.33/Fila-0.15.33-Linux-x86_64.run.sha256) · [Configurar los servicios externos](produccion.md) · [Caja Rural y otros bancos](bancos.md)
+[Descargar el instalador](https://github.com/KRAM-PRO/fila/releases/download/v0.15.34/Fila-0.15.34-Linux-x86_64.run) · [SHA-256](https://github.com/KRAM-PRO/fila/releases/download/v0.15.34/Fila-0.15.34-Linux-x86_64.run.sha256) · [Configurar los servicios externos](produccion.md) · [Caja Rural y otros bancos](bancos.md)
 
 | Componente | Ubicación |
 |---|---|
 | Web y API | `127.0.0.1:3275` y `127.0.0.1:4275` |
 | Acceso de los usuarios | `https://fila.ejemplo.es`, sustituido por tu dominio |
-| Programa | `/opt/fila` apunta a `/opt/fila-0.15.33` |
+| Programa | `/opt/fila` apunta a `/opt/fila-0.15.34` |
 | Configuración privada | `/etc/fila/fila.env` |
 | Datos y clave de cifrado | `/var/lib/fila/local/` |
 | Arranque automático | `fila.service` |
@@ -37,15 +37,15 @@ Usa un directorio de trabajo privado. La suma comprueba la integridad del archiv
 
 ```sh
 umask 077
-base=https://github.com/KRAM-PRO/fila/releases/download/v0.15.33
-pkg=Fila-0.15.33-Linux-x86_64.run
+base=https://github.com/KRAM-PRO/fila/releases/download/v0.15.34
+pkg=Fila-0.15.34-Linux-x86_64.run
 curl -fLO "$base/$pkg"
 curl -fLO "$base/$pkg.sha256"
 sha256sum -c "$pkg.sha256" &&
-  sudo sh "$pkg" --destino /opt/fila-0.15.33
-sudo chown -R root:fila /opt/fila-0.15.33
-sudo chmod -R g+rX,o-rwx /opt/fila-0.15.33
-sudo ln -sT /opt/fila-0.15.33 /opt/fila
+  sudo sh "$pkg" --destino /opt/fila-0.15.34
+sudo chown -R root:fila /opt/fila-0.15.34
+sudo chmod -R g+rX,o-rwx /opt/fila-0.15.34
+sudo ln -sT /opt/fila-0.15.34 /opt/fila
 sudo install -m 0644 /opt/fila/fila.service /etc/systemd/system/fila.service
 sudo systemctl daemon-reload
 ```
@@ -171,19 +171,19 @@ En un servidor con la instalación de esta guía, `--actualizar` instala una **v
 Descarga los dos archivos del paso 2 en una carpeta privada y usa este comando en lugar de la instalación inicial. Reserva espacio para ambas versiones y la copia completa. Si utilizas unidades personalizadas, enlaces dentro del perfil, otra ruta de SQLite o una conexión PostgreSQL distinta, sigue el [procedimiento manual](#actualización-manual).
 
 ```sh
-sha256sum -c Fila-0.15.33-Linux-x86_64.run.sha256 &&
-  sudo sh Fila-0.15.33-Linux-x86_64.run --actualizar
+sha256sum -c Fila-0.15.34-Linux-x86_64.run.sha256 &&
+  sudo sh Fila-0.15.34-Linux-x86_64.run --actualizar
 ```
 
 El actualizador suspende el temporizador si estaba en marcha. Si hay envíos en curso, espera a que terminen y vuelve a intentarlo. Con el servidor parado, el proceso cifra el perfil, la configuración y las unidades. Si hay PostgreSQL, cifra también el volcado. Solo después sustituye el enlace y arranca la aplicación. La API y la web deben responder en sus puertos locales antes de reabrir el acceso. El temporizador vuelve a su estado anterior.
 
-Si el instalador ya extrajo la versión y se detuvo **antes de activarla**, corrige la causa y usa `sudo /usr/bin/python3 -I -B /opt/fila-0.15.33/desplegar.py activar`. Si aparece `/etc/fila-mantenimiento`, revisa antes [cómo recuperar el servicio](#recuperar-el-servicio). Nunca borres una carpeta de programa para repetir la extracción encima.
+Si el instalador ya extrajo la versión y se detuvo **antes de activarla**, corrige la causa y usa `sudo /usr/bin/python3 -I -B /opt/fila-0.15.34/desplegar.py activar`. Si aparece `/etc/fila-mantenimiento`, revisa antes [cómo recuperar el servicio](#recuperar-el-servicio). Nunca borres una carpeta de programa para repetir la extracción encima.
 
 **Hacer una copia sin cambiar de versión**
 
 Con esta versión activa y los mismos requisitos, utiliza `sudo /usr/bin/python3 -I -B /opt/fila/desplegar.py copia`. También implica una parada del servicio. Se puede programar en una ventana sin actividad.
 
-Cada operación finalizada crea `/var/backups/fila/<fecha-e-identificador>/completa/`. Traslada esta carpeta a almacenamiento privado independiente. Conserva también el instalador original y una copia de las claves y archivos externos a `/etc/fila` y `/var/lib/fila`, como el sitio Nginx, los certificados TLS y posibles directorios de recepción bancaria. Define una retención según tu actividad y revisa el espacio libre. Filà no elimina copias antiguas.
+Cada operación finalizada crea `/var/backups/fila/<fecha-e-identificador>/completa/`. Traslada esta carpeta a almacenamiento privado independiente. Conserva también el instalador original y una copia de las claves y archivos externos a `/etc/fila` y `/var/lib/fila`, como el sitio Nginx, los certificados TLS y posibles directorios de recepción bancaria. Define una retención según tu actividad y revisa el espacio libre. Filà no elimina copias antiguas. Si dispones de un depósito privado puedes [archivar las copias en S3](#archivar-copias-completas-en-s3).
 
 Desde la versión 0.15.33, la carpeta incluye `perfil.tar.age`, `version.json`, `indice.age` y `SHA256SUMS`. Para PostgreSQL se añade `postgres.dump.age`. El perfil completo y el volcado se cifran por separado. El índice cifrado reúne sus sumas y la del manifiesto. El manifiesto de versión y las sumas se conservan en claro dentro de la carpeta restringida.
 
@@ -208,11 +208,88 @@ El [temporizador de systemd](https://www.freedesktop.org/software/systemd/man/la
 3. Revisa `sudo journalctl -u fila-copia.service -n 60 --no-pager` y traslada las copias a almacenamiento independiente. El temporizador no envía archivos ni aplica una política de borrado.
 4. Antes de actualizar, recuperar o suspender la programación, ejecuta `sudo systemctl disable --now fila-copia.timer`. Si hay una copia en marcha, espera a que termine. Las unidades de copia son independientes de `fila-canales.timer`. Vuelve a instalarlas y actívalas por separado en un servidor recuperado.
 
+### Archivar copias completas en S3
+
+Puedes conservar otra copia en un depósito privado compatible con S3 que ya administres. Esta opción viene desactivada. **La transferencia no detiene Filà**. Se ejecuta por separado, después del mantenimiento. Si el proveedor interrumpe la conexión, conserva el lote local y repite el envío al mismo destino.
+
+Utiliza copias **creadas con la herramienta 0.15.34 o posterior**. El índice cifrado del formato 3 incluye la versión original, incluso cuando la copia se hizo al actualizar una versión anterior. Los datos del perfil, la clave de Filà, las unidades y el volcado solo salen cifrados. El proveedor puede ver el prefijo, la huella, los nombres de los componentes, el uso de PostgreSQL, las sumas, los tamaños y las fechas. Elige un prefijo sin datos personales y guarda la huella, el UUID, la versión y los ajustes del destino en un registro independiente. Mantén la identidad privada de age fuera del servidor y del depósito.
+
+**Preparar el destino**
+
+1. Reserva un prefijo exclusivo por instalación en un depósito con [acceso público bloqueado](https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html). Define la retención del conjunto completo de objetos. Protege las copias frente a borrados según las prestaciones del proveedor. El programa no crea depósitos, no establece retenciones y no elimina objetos ni archivos locales.
+2. En el servidor, habilita una identidad con `s3:PutObject` y `s3:GetObject` solo para `<prefijo>/v1/*`. La lectura permite [consultar las sumas](https://docs.aws.amazon.com/cli/latest/reference/s3api/head-object.html). Para descargar usa otra identidad con solo lectura. No se necesitan permisos para enumerar el depósito ni borrar objetos. Si el destino usa una clave KMS propia, configura también los permisos de la clave según el proveedor.
+3. Utiliza Python 3.10 o posterior y una versión de AWS CLI v2 que admita [cargas condicionales con SHA-256](https://docs.aws.amazon.com/cli/latest/reference/s3api/put-object.html). El cliente debe estar en `/usr/local/bin/aws` o `/usr/bin/aws`. El destino debe admitir HTTPS con certificado de confianza, direccionamiento por ruta, `If-None-Match: *` y `ChecksumSHA256` en `HeadObject` con `ChecksumMode=ENABLED`. Los servicios que solo devuelven un ETag no bastan. Reserva espacio para un bloque de 32 MiB y los archivos temporales en `/run`.
+4. En la primera configuración, crea una cuenta de sistema independiente para el cliente de red y una carpeta privada fuera del perfil de Filà.
+
+   ```sh
+   sudo groupadd --system fila-s3
+   sudo useradd --system --gid fila-s3 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin fila-s3
+   sudo install -d -o root -g root -m 0700 /etc/fila-s3
+   sudo touch /etc/fila-s3/destino.json /etc/fila-s3/credenciales
+   sudo chmod 0600 /etc/fila-s3/destino.json /etc/fila-s3/credenciales
+   date -u +%Y%m%dT%H%M%SZ
+   ```
+
+5. Edita `sudoedit /etc/fila-s3/destino.json`. Sustituye el ejemplo por tu depósito, la región, el prefijo y el [endpoint HTTPS](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-endpoints.html) exacto del proveedor. Solo se admite el nombre del servidor en minúsculas con puerto opcional. Para `desde_utc` usa la fecha UTC del paso anterior si quieres enviar únicamente las copias nuevas. Una fecha anterior incorpora a la cola los lotes locales desde ese instante, inclusive.
+
+   ```json
+   {
+     "bucket": "copias-privadas",
+     "region": "eu-west-1",
+     "prefix": "servidor-01",
+     "endpoint": "https://s3.eu-west-1.amazonaws.com",
+     "desde_utc": "20261222T000000Z"
+   }
+   ```
+
+6. Abre `sudoedit /etc/fila-s3/credenciales`. Utiliza un [perfil de credenciales](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html) exclusivo. Reemplaza ambos valores dentro del editor y añade `aws_session_token` si son credenciales temporales. Renovarlas corresponde al operador. No guardes este archivo en el repositorio ni en `/etc/fila`.
+
+   ```ini
+   [default]
+   aws_access_key_id = IDENTIFICADOR
+   aws_secret_access_key = SECRETO
+   ```
+
+**Seleccionar y enviar**
+
+Para preparar la selección local sin contactar con el proveedor, ejecuta `sudo /usr/bin/python3 -I -B /opt/fila/archivo_s3.py pendientes`. Se muestran hasta tres lotes, empezando por los más recientes. El comando siguiente autoriza un envío de la cola disponible en ese momento. Para seleccionar explícitamente un lote, sustituye `pendientes` por `subir FECHA-IDENTIFICADOR` con el nombre exacto de la carpeta de `/var/backups/fila`. La selección manual es independiente de `desde_utc` y permite volver a contrastar una copia ya enviada.
+
+```sh
+sudo /usr/bin/python3 -I -B /opt/fila/archivo_s3.py pendientes --enviar
+```
+
+El comando reutiliza los bloques que ya tengan la misma suma y tamaño. Si una clave existe con otro contenido se detiene el envío del lote. La confirmación `completa.json` se publica al final. El recibo local `archivo-s3.json` queda junto a la carpeta `completa` y evita repetir envíos confirmados en el mismo destino. Si cambias de proveedor, fija una fecha nueva y selecciona a mano las copias históricas que quieras transferir.
+
+Para **automatizar los envíos**, instala y habilita el temporizador siguiente. Revisa la cola a los minutos 10 y 40 de cada hora local. Se omite la ejecución durante el mantenimiento. El temporizador de archivo es independiente del de creación de copias.
+
+```sh
+sudo install -o root -g root -m 0644 /opt/fila/fila-s3.service /opt/fila/fila-s3.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now fila-s3.timer
+```
+
+En **Plataforma → Copias de seguridad**, el estado del archivo externo solo corresponde a la huella de la última copia local. Indica el resultado del envío en ese momento. Revisa `sudo journalctl -u fila-s3.service -n 60 --no-pager` para consultar los demás lotes y errores. Para suspender nuevos envíos usa `sudo systemctl disable --now fila-s3.timer` y espera a que termine el proceso activo antes de modificar el destino. Un envío puede generar costes de almacenamiento y operaciones según el proveedor.
+
+### Descargar una copia externa
+
+En un equipo Linux de transferencia, utiliza una cuenta **sin privilegios** con AWS CLI v2 y Python 3.10 o posterior. Copia `archivo_s3.py` desde el instalador de confianza. Prepara una carpeta propia `ajustes` con permisos `0700` y los archivos `destino.json` y `credenciales` con permisos `0600`. Usa los ajustes originales y la identidad de solo lectura. No necesitas la clave de age en este equipo.
+
+En un directorio propio con permisos `0700`, ejecuta los comandos siguientes. Usa la huella de 64 caracteres guardada al crear la copia. El límite de descarga predeterminado es de 32 GiB. Puedes cambiarlo mediante `--max-gib`.
+
+```sh
+umask 077
+read -r -p 'Huella de la copia: ' huella
+/usr/bin/python3 -I -B ./archivo_s3.py descargar --ajustes ./ajustes \
+  --huella "$huella" --destino ./lote-descargado
+```
+
+La descarga comprueba los bloques, recompone los archivos cifrados y contrasta sus sumas con la huella externa. Usa un destino nuevo. Transfiere únicamente `lote-descargado/completa` al equipo aislado. Contiene `SHA256SUMS` y los archivos `.age`. El recuperador lee los datos de `version.json` dentro del índice cifrado y exige la huella. Continúa con el procedimiento siguiente.
+
 ### Recuperar en un equipo aislado
 
 Trabaja en **otro equipo Linux**, sin acceso a los servicios externos ni a la base activa. Necesitas una cuenta sin privilegios, Python 3.10 o posterior, SQLite 3.31 o posterior para perfiles SQLite y [age](https://manpages.debian.org/bookworm/age/age.1.en.html). Utiliza solo material de procedencia conocida. Un [volcado de PostgreSQL](https://www.postgresql.org/docs/current/app-pgrestore.html) puede ejecutar instrucciones elegidas por el origen.
 
-- Obtén `recuperar.py` de un instalador de confianza de Filà 0.15.33 o posterior. En el equipo aislado, el administrador puede instalar la herramienta con `sudo install -o root -g root -m 0755 /opt/fila-0.15.33/recuperar.py /usr/local/bin/fila-recuperar.py`.
+- Obtén `recuperar.py` de un instalador de confianza de Filà 0.15.34 o posterior. En el equipo aislado, el administrador puede instalar la herramienta con `sudo install -o root -g root -m 0755 /opt/fila-0.15.34/recuperar.py /usr/local/bin/fila-recuperar.py`.
 - Prepara un volumen privado con espacio para el perfil descifrado y, si usas PostgreSQL, también para el volcado y la base nueva. En el ejemplo, la cuenta de recuperación es propietaria de `/srv/recuperacion` y de la copia `/srv/recuperacion/completa`, ambas con permisos `0700`. Conserva solo los archivos originales en `completa` y usa permisos `0600`. La identidad privada de age debe pertenecer a esa cuenta, con permisos `0600`, en otra carpeta segura. Evita enlaces.
 - Usa la huella externa y el UUID guardados en el momento de la copia. Los siguientes comandos solicitan esos valores. Ejecuta las operaciones como la cuenta de recuperación, sin sudo.
 
@@ -265,7 +342,7 @@ Ante un fallo anterior al primer arranque, el actualizador intenta recuperar el 
    pg_restore --exit-on-error --single-transaction --no-owner --no-acl --dbname=fila_recuperada postgres.dump
    ```
 
-4. Restablece el enlace al programa que figura como `anterior` en `version.json`, con su base y su `fila.key` del mismo instante. Revisa la validez de credenciales, sesiones, accesos de soporte, códigos temporales y colas que puedan haber recuperado un estado antiguo. Mantén bloqueadas las salidas a proveedores y el acceso público. Ejecuta `sudo systemctl daemon-reload` y `sudo systemctl start fila`. Comprueba que `http://127.0.0.1:4275/api/health` y `http://127.0.0.1:3275/api/health` muestran `status=ok` y `mode=local`.
+4. Restablece el enlace al programa que figura como `version` en `recuperacion.json` o como `anterior` en el manifiesto local `version.json`, con su base y su `fila.key` del mismo instante. Revisa la validez de credenciales, sesiones, accesos de soporte, códigos temporales y colas que puedan haber recuperado un estado antiguo. Mantén bloqueadas las salidas a proveedores y el acceso público. Ejecuta `sudo systemctl daemon-reload` y `sudo systemctl start fila`. Comprueba que `http://127.0.0.1:4275/api/health` y `http://127.0.0.1:3275/api/health` muestran `status=ok` y `mode=local`.
 5. Concilia las operaciones externas que hayan podido completarse durante el corte. Cuando sea seguro reabrir el acceso y reanudar las tareas, retira la marca con `sudo unlink /etc/fila-mantenimiento` si existe. Activa `sudo systemctl start fila-canales.timer` solo si estaba en marcha. Reanuda las entradas externas y guarda el material de recuperación con acceso restringido.
 
 ### Actualización manual
@@ -273,9 +350,9 @@ Ante un fallo anterior al primer arranque, el actualizador intenta recuperar el 
 1. Planifica una ventana de mantenimiento. Si el relé está activo, detén `fila-canales.timer` y espera a que termine `fila-canales.service`. Detén Filà con `sudo systemctl stop fila`.
 2. Conserva una copia cifrada de `/var/lib/fila` y `/etc/fila`, con permisos y propietarios. Incluye la base SQLite, los archivos auxiliares que existan y **`fila.key`**. Protege una copia separada de la clave. Para PostgreSQL conserva también una copia coherente hecha con las herramientas del motor. Guarda las copias fuera del servidor y mantén una política de recuperación.
 3. Para migrar desde una instalación por usuario, conserva el perfil de producción completo. La ruta habitual es `~/.local/share/fila/local/`. Con el servicio detenido copia ese directorio al destino vacío `/var/lib/fila/local/`, conserva su clave y asigna `fila:fila` con directorios `0700` y archivos `0600`. Configura el mismo motor y crea el administrador en privado solo si la base está vacía.
-4. Instala la nueva versión en una carpeta distinta de `/opt`, con los permisos del paso 2. Cambia el enlace `/opt/fila` con `sudo ln -sfnT /opt/fila-0.15.33 /opt/fila` para esta versión. Actualiza la unidad de systemd, revisa los cambios de Nginx y conserva la configuración privada.
+4. Instala la nueva versión en una carpeta distinta de `/opt`, con los permisos del paso 2. Cambia el enlace `/opt/fila` con `sudo ln -sfnT /opt/fila-0.15.34 /opt/fila` para esta versión. Actualiza la unidad de systemd, revisa los cambios de Nginx y conserva la configuración privada.
 5. Ejecuta `sudo systemctl daemon-reload` y `sudo systemctl start fila`. El arranque aplica las migraciones. Reactiva el temporizador si procede. Para retroceder, recupera juntos el programa, la base y la clave de la misma copia antes de reabrir el acceso.
 
 ## Otros supervisores de Linux
 
-Puedes usar un supervisor que ejecute `/opt/fila/fila servicio` en primer plano como usuario `fila`, con `FILA_HOME=/var/lib/fila`, máscara `0077` y las variables privadas de los pasos 3 y 4. Configura el reinicio automático y la entrega de SIGTERM al detenerlo. El programa no lee por sí solo el archivo de systemd. El supervisor debe inyectar el entorno. En una instalación sin privilegios, `sh Fila-0.15.33-Linux-x86_64.run` extrae el programa en `~/.local/opt/fila-0.15.33` y `fila iniciar` arranca en la interfaz local.
+Puedes usar un supervisor que ejecute `/opt/fila/fila servicio` en primer plano como usuario `fila`, con `FILA_HOME=/var/lib/fila`, máscara `0077` y las variables privadas de los pasos 3 y 4. Configura el reinicio automático y la entrega de SIGTERM al detenerlo. El programa no lee por sí solo el archivo de systemd. El supervisor debe inyectar el entorno. En una instalación sin privilegios, `sh Fila-0.15.34-Linux-x86_64.run` extrae el programa en `~/.local/opt/fila-0.15.34` y `fila iniciar` arranca en la interfaz local.

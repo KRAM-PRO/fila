@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.33 Beta
+# Servicios de producción · Filà 0.15.34 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -45,7 +45,7 @@ En navegadores compatibles, las secciones y las pestañas de **Cobros y banco** 
 
 En el catálogo y la carta móvil, pulsa la foto con la lupa. La miniatura se amplía y muestra el precio, la disponibilidad y los alérgenos registrados. Vuelve a tocar la imagen o pulsa Escape para cerrar. Abrir la foto mantiene el pedido sin cambios. En la carta, toca el resto de la ficha para añadir una unidad. En la barra, toda la ficha sigue siendo un botón de venta.
 
-En **Plataforma → Copias de seguridad**, usa **Ampliar huella** para ver y copiar los 64 caracteres de la huella SHA-256 de la última [copia completa de Linux](linux.md#programar-la-copia-completa).
+En **Plataforma → Copias de seguridad**, usa **Ampliar huella** para ver y copiar los 64 caracteres de la huella SHA-256 de la última [copia completa de Linux](linux.md#programar-la-copia-completa). Si el operador configura el [archivo externo en S3](linux.md#archivar-copias-completas-en-s3), la misma pantalla muestra el estado de envío de esa copia. Guarda su huella para [localizarla y descargarla](linux.md#descargar-una-copia-externa).
 
 Pulsa el QR fijo o temporal del carnet para ampliarlo. El código temporal sigue renovándose. Puedes volver a pulsar el QR, usar el botón de cierre o pulsar Escape. La vista ampliada se cierra al ocultar la pestaña. Los carnets bloqueados no muestran un código para ampliar.
 
@@ -863,7 +863,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.33
+programa=/opt/fila-0.15.34
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos

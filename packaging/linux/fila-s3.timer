@@ -1,0 +1,11 @@
+[Unit]
+Description=Filà · Revisar el archivo externo de copias cifradas
+
+[Timer]
+OnCalendar=*-*-* *:10,40:00
+Persistent=false
+AccuracySec=1min
+Unit=fila-s3.service
+
+[Install]
+WantedBy=timers.target

@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.33/Fila-0.15.33-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.34/Fila-0.15.34-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.33 · BETA</strong>
+  <strong>Filà 0.15.34 · BETA</strong>
   <br>
-  <sub>67,9 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.33/Fila-0.15.33-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.33">Notas de versión</a></sub>
+  <sub>67,9 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.34/Fila-0.15.34-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.34">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -126,7 +126,7 @@ Para las campañas de correo puedes elegir [Resend o un relé HTTPS](docs/produc
 <details>
 <summary><strong>Administración central y copias</strong></summary>
 
-El equipo central activa módulos, supervisa sesiones e indicadores agregados y presta soporte temporal con autorización y registro de actividad. Las copias locales de SQLite se cifran y se pueden verificar y restaurar en un archivo separado. En Linux puedes [programar copias completas](docs/linux.md#programar-la-copia-completa) con parada del servicio, consultar el último resultado y [recuperar el perfil y la base en otro equipo](docs/linux.md#recuperar-en-un-equipo-aislado) con SQLite o PostgreSQL.
+El equipo central activa módulos, supervisa sesiones e indicadores agregados y presta soporte temporal con autorización y registro de actividad. Las copias locales de SQLite se cifran y se pueden verificar y restaurar en un archivo separado. En Linux puedes [programar copias completas](docs/linux.md#programar-la-copia-completa) con parada del servicio, consultar el último resultado y [recuperar el perfil y la base en otro equipo](docs/linux.md#recuperar-en-un-equipo-aislado) con SQLite o PostgreSQL. Si administras un depósito [compatible con S3](docs/linux.md#archivar-copias-completas-en-s3), puedes enviar las copias cifradas, consultar la confirmación y [descargar una copia por su huella](docs/linux.md#descargar-una-copia-externa).
 
 Se pueden preparar planes por temporada, socio o evento. La facturación de Filà permanece desactivada.
 

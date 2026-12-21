@@ -313,7 +313,9 @@ def snapshot(folder, key, selected, pg, user, metadata):
                                   user=user.pw_uid, group=user.pw_gid, extra_groups=[])
         save(stage / "version.json", metadata)
         sums += checksum(stage / "version.json")
-        sums += encrypted_index(stage / "indice.age", key, sums)
+        # Format 3 can be recovered without exposing version.json to the object store.
+        index = json.dumps({"checksums": sums, "version": metadata}, separators=(",", ":"))
+        sums += encrypted_index(stage / "indice.age", key, index)
         save(stage / "SHA256SUMS", sums)
         size = sum(item.stat().st_size for item in stage.iterdir())
         stage.rename(folder / "completa")
@@ -431,7 +433,7 @@ def deploy(action):
     folder.mkdir(mode=0o700)
     sync_dir(STORE)
     metadata = json.dumps({
-        "formato": 2,
+        "formato": 3,
         "anterior": str(old), "destino": str(new), "copia": str(folder / "completa"),
         "motor": "PostgreSQL" if pg else "SQLite", "temporizador_activo": timer == "active",
         "unidades": selected,
