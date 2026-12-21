@@ -170,3 +170,56 @@
 .offline-prepare form label {
   max-width: 100%;
 }
+
+.print-devices {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.device-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+}
+.device-tile {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  border: 1px solid var(--line);
+  padding: 15px;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.device-tile .link {
+  justify-self: start;
+}
+.device-tile small,
+.device-job small {
+  color: var(--muted);
+  display: block;
+}
+.device-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.device-status::before {
+  content: "";
+  background: currentColor;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.device-status.live {
+  color: var(--link);
+}
+.device-job {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

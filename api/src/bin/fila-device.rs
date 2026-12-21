@@ -1,23 +1,14 @@
 //! Local bridge. Hardware paths and drawer permission are never selected by a web job.
-use serde::Deserialize;
+#[path = "fila-device/agent.rs"]
+mod agent;
+use fila_api::peripheral::Job;
 use std::io::{self, Read, Write};
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Job {
-    kind: String,
-    width: u16,
-    lines: Vec<String>,
-    #[serde(default)]
-    qr: String,
-    #[serde(default)]
-    wallet_url: String,
-}
 fn encode(j: &Job, allow_drawer: bool) -> Result<Vec<u8>, &'static str> {
     if !matches!(j.width, 58 | 80)
-        || j.lines.len() > 120
+        || j.lines.len() > 600
         || j.lines
             .iter()
-            .any(|s| s.chars().any(char::is_control) || s.len() > 300)
+            .any(|s| s.chars().any(char::is_control) || s.len() > 600)
     {
         return Err("Trabajo no válido.");
     }
@@ -139,44 +130,67 @@ fn append_qr(out: &mut Vec<u8>, code: &str) -> Result<(), &'static str> {
     out.extend_from_slice(&[29, 40, 107, 3, 0, 49, 81, 48, 27, 97, 0]);
     Ok(())
 }
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn send(output: &str, data: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(addr) = output.strip_prefix("tcp:") {
+        let a: std::net::SocketAddrV4 = addr.parse()?;
+        if !(a.ip().is_loopback() || a.ip().is_private()) {
+            return Err("Solo equipos de red local.".into());
+        }
+        let timeout = std::time::Duration::from_secs(3);
+        let mut conn = std::net::TcpStream::connect_timeout(&a.into(), timeout)?;
+        conn.set_write_timeout(Some(timeout))?;
+        conn.write_all(data)?;
+    } else {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::FileTypeExt;
+            if !std::fs::symlink_metadata(output)?
+                .file_type()
+                .is_char_device()
+            {
+                return Err("Selecciona un dispositivo de caracteres.".into());
+            }
+            use std::os::unix::fs::OpenOptionsExt;
+            let mut device = std::fs::OpenOptions::new()
+                .write(true)
+                .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+                .open(output)?;
+            if !device.metadata()?.file_type().is_char_device() {
+                return Err("Salida local no válida.".into());
+            }
+            device.write_all(data)?;
+        }
+        #[cfg(not(unix))]
+        return Err("Utiliza una impresora de red.".into());
+    }
+
+    Ok(())
+}
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [queue, file, send] = args.as_slice()
+        && queue == "--cola"
+        && send == "--send"
+    {
+        return agent::run(file).await;
+    }
+    if args
+        .iter()
+        .any(|a| !matches!(a.as_str(), "--allow-drawer" | "--send"))
+    {
+        return Err("Usa --cola ARCHIVO --send o envía un trabajo por la entrada estándar.".into());
+    }
     let mut raw = Vec::new();
     io::stdin().take(65537).read_to_end(&mut raw)?;
     if raw.len() > 65536 {
         return Err("Trabajo demasiado grande.".into());
     }
     let j: Job = serde_json::from_slice(&raw)?;
-    let args: Vec<_> = std::env::args().skip(1).collect();
     let data = encode(&j, args.iter().any(|v| v == "--allow-drawer"))?;
     if args.iter().any(|v| v == "--send") {
         let output = std::env::var("FILA_DEVICE_OUTPUT")?;
-        if let Some(addr) = output.strip_prefix("tcp:") {
-            let a: std::net::SocketAddrV4 = addr.parse()?;
-            if !(a.ip().is_loopback() || a.ip().is_private()) {
-                return Err("Solo equipos de red local.".into());
-            }
-            let timeout = std::time::Duration::from_secs(3);
-            let mut conn = std::net::TcpStream::connect_timeout(&a.into(), timeout)?;
-            conn.set_write_timeout(Some(timeout))?;
-            conn.write_all(&data)?;
-        } else {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::FileTypeExt;
-                if !std::fs::symlink_metadata(&output)?
-                    .file_type()
-                    .is_char_device()
-                {
-                    return Err("Selecciona un dispositivo de caracteres.".into());
-                }
-                std::fs::OpenOptions::new()
-                    .write(true)
-                    .open(output)?
-                    .write_all(&data)?;
-            }
-            #[cfg(not(unix))]
-            return Err("Utiliza una impresora de red.".into());
-        }
+        send(&output, &data)?;
     } else {
         use std::io::IsTerminal;
         if io::stdout().is_terminal() {

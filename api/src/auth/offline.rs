@@ -291,7 +291,7 @@ pub(crate) async fn overview(
         }
     }
     Ok(
-        json!({"eligibility":{"nonce":nonce,"valid":valid},"sites":sites,"reviews":reviews,"me":u.uid,"rules":rules,"holds":holds,"used":used,"events":events,"allowed":safe}),
+        json!({"direct":devices::available() && local(c).await?,"eligibility":{"nonce":nonce,"valid":valid},"sites":sites,"reviews":reviews,"me":u.uid,"rules":rules,"holds":holds,"used":used,"events":events,"allowed":safe}),
     )
 }
 

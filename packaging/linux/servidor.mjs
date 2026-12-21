@@ -96,6 +96,7 @@ try {
         "FILA_PUBLIC_ORIGIN",
         "FILA_TPV_CUOTAS_DIR",
         "FILA_N43_DIR",
+        "FILA_EQUIPOS",
         "FILA_OCR",
         "FILA_OCR_LANG",
         "FILA_RELAY_KEY",

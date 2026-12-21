@@ -243,6 +243,14 @@ Las nuevas ventas incluyen el precio en puntos por artículo y la hora declarada
 
 El límite de riesgo se verifica al guardar y en el servidor al sincronizar. Dos navegadores aislados pueden superar la previsión conjunta y generar incidencias. No existe replicación entre dos bases independientes. La LAN comparte una sola autoridad de saldo. La cola persiste al cerrar la página. La aplicación completa se carga con conexión. La ruta de barra se puede preparar por separado. El agente Rust acepta un JSON local de hasta 64 KiB, genera datos ESC/POS y separa el destino físico del contenido del trabajo.
 
+### Impresión desde la barra
+
+La migración 0041 separa el registro de equipos y la cola en `print_device` y `print_job`. El operador habilita la función mediante `FILA_EQUIPOS=1` en el servidor local con origen HTTPS. El alta desde `/api/devices/{org}/{yr}` requiere administración. La API entrega una credencial por equipo una sola vez y guarda su huella. Las peticiones del [agente local](produccion.md#impresión-directa-con-el-agente-local) a `POST /api/device` utilizan [Authorization Bearer](https://www.rfc-editor.org/rfc/rfc6750.html#section-2.1) por HTTPS, sin cookies. El [cliente HTTP](https://docs.rs/reqwest/latest/reqwest/struct.ClientBuilder.html) excluye redirecciones y proxies. El servidor solo elige el documento. La salida física y las capacidades se limitan localmente.
+
+La venta y sus referencias automáticas se escriben en la misma transacción. Las solicitudes manuales comprueban permisos, turno, ubicación, temporada, documento y clave de petición. Cada agente recoge trabajos de su propia cola. Al conceder el trabajo se comprueban otra vez la temporada activa, la suspensión de la cábila, la credencial y el documento. Los QR privados se reconstruyen con la clave de la instalación. La cola conserva referencias internas durante siete días y por separado se registra la operación administrativa.
+
+La transición de pendiente a recogido termina antes de contestar al agente. El agente puede repetir la confirmación final sin repetir la escritura. Un corte deja el resultado incierto. Una segunda emisión requiere petición expresa. La cancelación de trabajos pendientes y la retirada del equipo se ordenan con la entrega mediante la fila de la cábila. El canal remoto carece de órdenes de apertura de cajón.
+
 ### Reapertura de una barra
 
 La acción `prepare` de `POST /api/offline/{org}/{yr}` exige la revisión vigente, el operador de la sesión, la temporada activa, una política habilitada, permiso de camarero y puntos admitidos en esa barra. Filà registra la preparación en auditoría. El plazo se recorta al final del turno que confiere permiso, del evento o de la temporada y se limita a cuatro horas. Si va a cambiar el desfase horario del servidor, también se limita a ese cambio.

@@ -1,5 +1,6 @@
 pub mod auth;
 mod brand;
+pub mod peripheral;
 pub mod seed;
 mod write;
 use axum::{
@@ -179,6 +180,12 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
             axum::routing::post(auth::messages::change).get(auth::messages::poll),
         )
         .route(
+            "/api/devices/{org}/{yr}",
+            axum::routing::post(auth::devices::change)
+                .get(auth::devices::list)
+                .layer(axum::extract::DefaultBodyLimit::max(4096)),
+        )
+        .route(
             "/api/offline/{org}/{yr}",
             axum::routing::post(auth::offline::change),
         )
@@ -206,6 +213,11 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
         .merge(auth::routes())
         .layer(axum::middleware::from_fn(auth::guard))
         // Machine endpoints authenticate independently of browser cookies.
+        .route(
+            "/api/device",
+            axum::routing::post(auth::devices::agent)
+                .layer(axum::extract::DefaultBodyLimit::max(1024)),
+        )
         .route(
             "/api/apple-wallet",
             axum::routing::post(auth::messages::apple::bridge)

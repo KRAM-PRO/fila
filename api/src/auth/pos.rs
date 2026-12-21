@@ -514,6 +514,7 @@ pub(crate) async fn finish(c: &mut AnyConnection, o: &str, y: i64, d: &Draft) ->
             sqlx::query("INSERT INTO kitchen(org,yr,ticket,zone,status,changed,changes) VALUES($1,$2,$3,$4,'queued',$5,'[]') ON CONFLICT DO NOTHING").bind(o).bind(y).bind(&d.key).bind(&line.zone).bind(now()).execute(&mut *c).await?;
         }
     }
+    devices::automatic(c, o, y, &d.key, &d.site).await?;
     if d.guest.is_empty() {
         let detail = d
             .lines

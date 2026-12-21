@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.26 Beta
+# Servicios de producción · Filà 0.15.27 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -660,6 +660,68 @@ Si el envío se interrumpe, vuelve a pulsar **Sincronizar todo**. Evita volver a
 Sincroniza cada equipo antes de terminar el turno o cerrar la temporada. El servidor impide el cierre con incidencias pendientes o reservas abiertas. Solo conoce las ventas que llegaron a enviarse.
 
 ## Lectores, tickets y justificantes
+
+### Impresión directa con el agente local
+
+Cada barra puede enviar tickets, comandas y totales a equipos conectados por USB o red local. Una caja puede imprimir también el QR de un monedero o de una entrada en una salida reservada para documentos privados. El agente Rust se conecta por HTTPS a Filà desde el equipo que tiene acceso a la impresora. Puede estar en otra red que el servidor. La dirección del periférico se configura en ese equipo. El servidor no necesita abrir conexiones hacia la barra.
+
+**Preparar el servidor y vincular cada salida**
+
+1. Mantén activo `FILA_PUBLIC_ORIGIN` con el dominio definitivo. En `/etc/fila/fila.env` añade `FILA_EQUIPOS=1` y reinicia el servicio. El proxy debe pasar `POST /api/device` a `127.0.0.1:4275`, conservar la cabecera `Authorization` y excluir cuerpos y credenciales de los registros.
+2. Como administrador de la cábila, entra en **Terminales y red → Equipos → Añadir equipo**. Escribe un nombre reconocible, selecciona la barra, la función y el ancho. Cada credencial corresponde a una salida de una sola temporada. Puedes tener hasta 32 activas por cábila.
+3. Deja desmarcado el envío automático si prefieres elegir cada trabajo. Cuando se activa, cada nueva venta confirmada en esa barra genera una salida por cada destino compatible. Una venta guardada sin conexión llega al equipo al confirmarse la sincronización. No repitas una impresión que ya hayas hecho por otro medio.
+4. Pulsa **Crear credencial** y **Descargar credencial** antes de cambiar de pestaña. Es un archivo privado. Pásalo por un canal de confianza al equipo de la barra. Una vez instalado, retira todas las copias temporales. Si se pierde o queda expuesto, pulsa **Desvincular** y crea otra credencial.
+
+| Uso | Contenido que recibe | Envío automático |
+|---|---|---|
+| Ticket de venta | Número, mesa, artículos, importes por línea, total y pie de la cábila | Opcional |
+| Comanda por zona | Productos asignados a esa zona, alérgenos, mesa, notas del pedido y de cocina | Opcional, al crear una comanda para la zona |
+| Visor | Dos líneas de hasta 20 caracteres. Un cobro mixto muestra puntos y euros por separado | Opcional |
+| QR privado de invitado o entrada | El QR de consumo o acceso. El monedero añade el enlace privado de saldo cuando cabe en 180 caracteres | Siempre manual |
+
+Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir QR necesita las [funciones nativas de código QR](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lparen_lk.html). La salida de texto simplifica caracteres a ASCII. El visor debe aceptar texto con salto de línea. El envío de red hacia la impresora usa TCP directo. Reserva una red privada de confianza y evita exponer el puerto de impresión a Internet. El cajón conserva la autorización local separada. El agente no ordena pagos ni opera un datáfono.
+
+**Preparar un terminal Linux x86-64**
+
+El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
+
+```sh
+programa=/opt/fila-0.15.27
+sudo groupadd --system fila-equipo
+sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
+sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos
+sudo install -o root -g root -m 0755 "$programa/bin/fila-device" /usr/local/bin/fila-device
+sudo install -o root -g root -m 0644 "$programa/fila-equipo@.service" /etc/systemd/system/
+sudo systemctl daemon-reload
+```
+
+En cada terminal asigna un nombre corto a cada instancia, por ejemplo `barra1`. Sustituye `credencial.json` por la descarga de ese equipo y la dirección del ejemplo por la IP y el puerto reales. Para USB sustituye el valor completo por `/dev/usb/lp0` o el dispositivo de caracteres correspondiente. Concede escritura al usuario del agente únicamente en el periférico autorizado.
+
+```sh
+sudo install -o fila-equipo -g fila-equipo -m 0600 credencial.json /etc/fila-equipos/barra1.json
+sudo install -o root -g root -m 0600 /dev/null /etc/fila-equipos/barra1.env
+printf '%s\n' 'FILA_DEVICE_OUTPUT=tcp:192.168.1.40:9100' | sudo tee /etc/fila-equipos/barra1.env >/dev/null
+sudo systemctl enable --now fila-equipo@barra1.service
+```
+
+La [plantilla de systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html) utiliza el nombre de la instancia para localizar ambos archivos. Ejecuta una sola instancia por credencial. Si varias salidas comparten conexión física, utiliza un gestor de impresión que serialice los trabajos o dedica una impresora a cada salida. Evita mezclar los trabajos de cocina con documentos privados.
+
+Para supervisores distintos de systemd, utiliza el siguiente comando bajo la cuenta dedicada, con permiso de lectura exclusivo sobre la credencial.
+
+```sh
+FILA_DEVICE_OUTPUT=tcp:192.168.1.40:9100 /usr/local/bin/fila-device --cola /etc/fila-equipos/barra1.json --send
+```
+
+**Operación y recuperación**
+
+- En **Terminales y red → Equipos**, pulsa **Actualizar** para ver el último contacto y los trabajos recientes. **En línea** indica que el agente se ha comunicado en los últimos 45 segundos. El estado del papel y de la conexión entre el terminal y el periférico se comprueba en el propio equipo.
+- Abre un ticket en **Caja y tickets**, una comanda en **Cocina** o el QR en **Invitados y entradas**. Pulsa **Enviar a equipo**, revisa el destino y confirma. Para un monedero o una entrada necesitas permiso de caja y debes recoger el papel personalmente.
+- **En cola** permite cancelar el trabajo pendiente. Si pasan tres minutos sin recogerlo caduca. Al recoger una comanda se utiliza la nota vigente. Una corrección posterior debe comunicarse a cocina. Un pedido anulado, una comanda entregada, un monedero bloqueado o una entrada revocada dejan de estar disponibles para su recogida.
+- **En el agente** indica que Filà ha reservado el trabajo para una única entrega. **Enviado al dispositivo** significa que el agente terminó la escritura de los datos. **Error de escritura** y **Sin confirmación** requieren revisar la salida, incluso si se interrumpió la conexión. La segunda etiqueta aparece tras un minuto sin respuesta. Antes de solicitar otra copia, comprueba el papel. Evita volver a cobrar la venta.
+- Para incidencias consulta `sudo journalctl -u fila-equipo@barra1.service -n 40 --no-pager`. Si has corregido la salida o has instalado una credencial nueva, usa `sudo systemctl restart fila-equipo@barra1.service`. Al retirar un equipo, detén su instancia con `sudo systemctl disable --now fila-equipo@barra1.service` y desvincúlalo en la web. Un trabajo ya recogido puede terminar.
+- Las colas pertenecen a la temporada activa. Al cambiar de temporada, vuelve a vincular cada salida. Las credenciales y los archivos `.env` del terminal se gestionan por separado del respaldo del servidor. Después de recuperar una copia, mantén los agentes detenidos hasta revisar credenciales y trabajos anteriores. Los registros de la cola se retiran en la purga periódica pasados siete días.
+
+### Exportación manual y lectores
 
 En la pantalla del monedero de invitado, el cajero o administrador puede seleccionar el ancho y pulsar **Imprimir** o **Exportar ESC/POS**. El archivo `monedero.json` contiene el código privado de consumo. En un dominio HTTPS, el agente incluye también el QR de consulta si el enlace cabe en 180 caracteres. Elige una impresora con soporte nativo de QR. Custodia el archivo y retíralo después de utilizarlo.
 

@@ -37,6 +37,7 @@ for (const file of [
   "push/generate.mjs",
   "fila-canales.service",
   "fila-canales.timer",
+  "fila-equipo@.service",
   "Dependencias.txt",
 ])
   await access(join(base, file));

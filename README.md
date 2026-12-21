@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.26/Fila-0.15.26-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.27/Fila-0.15.27-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.26 · BETA</strong>
+  <strong>Filà 0.15.27 · BETA</strong>
   <br>
-  <sub>64,2 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.26/Fila-0.15.26-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.26">Notas de versión</a></sub>
+  <sub>67,4 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.27/Fila-0.15.27-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.27">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -62,6 +62,7 @@ El camarero prepara el pedido y lee el QR. Filà comprueba el saldo, la edad y l
 - **Caja** admite puntos, efectivo y [pagos mixtos por TPV](docs/produccion.md#pedidos-por-tpv). Incluye apertura, arqueo, tickets, devoluciones y reposición de existencias.
 - **[Canjes sin conexión](docs/produccion.md#canjes-sin-conexión)** permiten trabajar con saldo reservado o con un límite de riesgo. El camarero puede [guardar una carta cifrada](docs/produccion.md#reabrir-la-barra-durante-un-corte) para reabrirla durante un corte. Al reconectar puede sincronizar las ventas en bloque y recuperar los tickets. Administración revisa las incidencias.
 - **Invitados** pueden [comprar y recargar puntos](docs/produccion.md#recargas-por-tpv) en la web sin crear cuenta o acudir a caja. Un enlace privado recupera el QR. El móvil y el ticket térmico de 58 u 80 mm comparten el mismo saldo.
+- **[Impresión directa](docs/produccion.md#impresión-directa-con-el-agente-local)** envía tickets a impresoras de 58 u 80 mm, separa comandas por zona y muestra importes en el visor. El cajero puede imprimir el QR privado de una entrada o un monedero desde la ficha.
 - **Almacén** controla recetas, costes, lotes, caducidades, mínimos, traspasos y mermas por ubicación. Permite comparar proveedores y registrar pedidos, albaranes y fianzas.
 - **Pedidos móviles** permiten consultar la carta y los alérgenos, identificar la mesa por QR y seguir la preparación. La venta de alcohol a menores está bloqueada.
 
@@ -113,7 +114,7 @@ El [editor de identidad](docs/produccion.md#identidad-de-la-cábila) permite sub
 
 El buzón incluye plantillas, avisos de cuota y turnos, programación y preferencias por canal. Con [Web Push](docs/produccion.md#avisos-web-push), cada persona puede recibir avisos con Filà cerrada, elegir si muestra el contenido en la pantalla bloqueada y desvincular un dispositivo a distancia.
 
-Para las campañas de correo puedes elegir [Resend o un relé HTTPS](docs/produccion.md#correo-directo-con-resend). El administrador consulta el estado de los envíos, las referencias del proveedor y las incidencias. Para [SMS y WhatsApp Business](docs/produccion.md#sms-y-whatsapp-business-con-twilio), cada cábila puede elegir Twilio o su propio relé. El formulario muestra una vista previa del mensaje y el panel distingue envío, entrega y lectura cuando el proveedor los confirma. En una pantalla previamente abierta se pueden reservar puntos para canjes sin conexión y conciliar las ventas al recuperar la red. Se admiten lectores de teclado y un programa local para tickets ESC/POS, visores y cajones.
+Para las campañas de correo puedes elegir [Resend o un relé HTTPS](docs/produccion.md#correo-directo-con-resend). El administrador consulta el estado de los envíos, las referencias del proveedor y las incidencias. Para [SMS y WhatsApp Business](docs/produccion.md#sms-y-whatsapp-business-con-twilio), cada cábila puede elegir Twilio o su propio relé. El formulario muestra una vista previa del mensaje y el panel distingue envío, entrega y lectura cuando el proveedor los confirma. En una pantalla previamente abierta se pueden reservar puntos para canjes sin conexión y conciliar las ventas al recuperar la red. Los lectores USB o Bluetooth pueden escribir el QR como un teclado. La apertura de cajón requiere autorización local.
 
 </details>
 

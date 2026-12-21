@@ -33,6 +33,7 @@ import {
   usePanel,
 } from "./operations";
 import { Modal } from "./common";
+import { DirectPrint } from "./devices";
 import { Scanner } from "./forms";
 import { identity } from "./branding";
 
@@ -840,6 +841,18 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
             footer={org.kit.ticket}
             ticket={r.cash || r.admin}
           />
+          {r.cash && (
+            <DirectPrint
+              panel={props}
+              document={card.pass.startsWith("E-") ? "entry" : "visitor"}
+              reference={card.pass}
+              title={
+                card.pass.startsWith("E-")
+                  ? tr("Entrada")
+                  : tr("Monedero de invitado")
+              }
+            />
+          )}
         </Modal>
       )}
       {modal(

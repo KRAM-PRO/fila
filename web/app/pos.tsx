@@ -20,6 +20,7 @@ import { Items, Scanner, Save } from "./forms";
 import { Data, Item, id, money, when, memberLabel, number, api } from "./model";
 import { SaleOrders } from "./sale-orders";
 import { Modal } from "./common";
+import { DirectPrint } from "./devices";
 import {
   PanelProps,
   usePanel,
@@ -1015,6 +1016,16 @@ export function Counter(props: PanelProps) {
       {detailed && (
         <Modal title={tr("Ticket de venta")} close={() => inspect("")}>
           {receipt(detailed, org.label, org.kit.ticket, data.local)}
+          {!detailed.voided && (
+            <DirectPrint
+              key={detailed.id}
+              panel={props}
+              document="sale"
+              reference={detailed.id}
+              site={detailed.site}
+              title={tr("Ticket") + " #" + detailed.number}
+            />
+          )}
           <button className="primary full" onClick={() => window.print()}>
             {tr("Imprimir")}
           </button>
@@ -1295,6 +1306,15 @@ export function Kitchen(props: PanelProps & { refresh: () => void }) {
                   >
                     {tr("Modificar")}
                   </button>
+                  <DirectPrint
+                    key={code}
+                    panel={props}
+                    document="sale"
+                    reference={t.id}
+                    site={t.site}
+                    zone={j.zone}
+                    title={j.zone + " · #" + t.number}
+                  />
                   <button
                     type="button"
                     className="link"

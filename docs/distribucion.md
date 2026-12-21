@@ -1,4 +1,4 @@
-# Construcción de Filà 0.15.26 Beta
+# Construcción de Filà 0.15.27 Beta
 
 Para instalar y administrar el servidor utiliza la [guía de producción de Linux](linux.md). Este documento describe el entorno de desarrollo y la construcción de los paquetes.
 
@@ -37,6 +37,8 @@ El ensamblador copia la web autónoma de Next.js y excluye sus complementos opci
 
 El modo opcional `--actualizar` necesita el [entorno de mantenimiento del servidor](linux.md#actualizar-con-copia-cifrada). El paquete incorpora `desplegar.py`. Python, GNU tar, age y el cliente de PostgreSQL, si procede, provienen de la distribución. El archivo `packaging/linux/test_desplegar.py` contiene casos aislados del cambio de versión, fallos antes y después del arranque, avisos en curso y copia de PostgreSQL.
 
+El mismo binario `fila-device` permite procesar un trabajo local o [atender una cola](produccion.md#impresión-directa-con-el-agente-local) por HTTPS. El paquete lleva la plantilla opcional de systemd para el terminal. Las credenciales y los destinos físicos se configuran después de instalarlo.
+
 ### Prueba aislada del instalador
 
 Usa imágenes oficiales ya descargadas en arquitectura amd64. El comando siguiente ejecuta los flujos completos sobre Debian. Para Ubuntu 24.04 y Alpine 3.23 puedes sustituir la última línea por `ubuntu:24.04 sh /tests/linux/probar.sh` o `node:24-alpine3.23 sh /tests/linux/probar.sh`. Utiliza un directorio con una sola versión del instalador de Linux.
@@ -45,7 +47,7 @@ Usa imágenes oficiales ya descargadas en arquitectura amd64. El comando siguien
 docker run --rm --platform linux/amd64 --network none --user 65534:65534 \
   --cap-drop=ALL --security-opt=no-new-privileges -e HOME=/tmp/user -w /tmp \
   -v "$PWD/target/distribucion:/release:ro" -v "$PWD/packaging:/tests:ro" \
-  python:3.13-slim-bookworm python3 -u /tests/linux/smoke.py /release/Fila-0.15.26-Linux-x86_64.run
+  python:3.13-slim-bookworm python3 -u /tests/linux/smoke.py /release/Fila-0.15.27-Linux-x86_64.run
 ```
 
 ## Construcción para Mac

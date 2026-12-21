@@ -33,6 +33,7 @@ export type Outcome = {
   message?: string;
 };
 export type State = {
+  direct?: boolean;
   reviews: Review[];
   sites: Record<string, string[]>;
   eligibility: { nonce: string; valid: string[] };

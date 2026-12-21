@@ -11,7 +11,7 @@ import tempfile
 
 BASE = Path(__file__).resolve().parent
 PROJECT = BASE.parents[1]
-VERSION = "0.15.26"
+VERSION = "0.15.27"
 TARGET = "x86_64-unknown-linux-musl"
 
 
@@ -34,7 +34,7 @@ def build(dest, opt):
     for name in ['fila-ocr', 'node']:
         put(BASE / name, bin_dir / name, 0o755)
     for name in ['servidor.mjs', 'desplegar.py', 'comprobar.mjs', 'fila.service', 'nginx.conf', 'cabila.conf',
-                 'fila-canales.service', 'fila-canales.timer']:
+                 'fila-canales.service', 'fila-canales.timer', 'fila-equipo@.service']:
         put(BASE / name, dest / name)
     for src, name in [('usr/local/bin/node', 'node-musl'),
                       ('lib/ld-musl-x86_64.so.1', 'ld-musl-x86_64.so.1'),

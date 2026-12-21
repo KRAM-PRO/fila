@@ -35,6 +35,10 @@ pub(crate) enum Change {
     },
 }
 pub async fn purge(pool: &AnyPool) -> std::result::Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM print_job WHERE created<=$1")
+        .bind(now() - 7 * 86400)
+        .execute(pool)
+        .await?;
     sqlx::query("DELETE FROM privacy_record WHERE expires<=$1")
         .bind(now())
         .execute(pool)

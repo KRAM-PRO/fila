@@ -1,6 +1,7 @@
 import { useText, translateLabels } from "./language";
 import { useEffect, useState, useRef, FormEvent } from "react";
 import { ScanLine, Wifi, WifiOff, Download } from "lucide-react";
+import { Devices } from "./devices";
 import { Items, Scanner } from "./forms";
 import {
   PanelProps,
@@ -606,7 +607,21 @@ export function OfflinePanel(props: PanelProps) {
               ))}
             </>
           )}
-          {tab === 3 && <Jobs {...props} />}
+          {tab === 3 && (
+            <>
+              {!archived && s.direct && <Devices key={prefix} {...props} />}
+              {s.direct ? (
+                <details>
+                  <summary>{tr("Exportación manual")}</summary>
+                  <div className="stack">
+                    <Jobs {...props} />
+                  </div>
+                </details>
+              ) : (
+                <Jobs {...props} />
+              )}
+            </>
+          )}
           {tab === 4 && (
             <Reviews
               data={props.data}
