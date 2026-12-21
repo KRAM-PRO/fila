@@ -17,6 +17,8 @@ Estas mejoras aún no forman parte del [instalador de producción](https://githu
 | Reintegros | Devoluciones totales y parciales con Stripe, tarjeta de Redsys y Bizum para cuotas, ventas, entradas y recargas de puntos. | Incluir en el instalador la autorización por canal y la conciliación de respuestas pendientes. |
 | Avisos bancarios | Recepción por cuenta de rechazos `pain.002` y devoluciones `camt.054` con revisión de tesorería. | Incorporar la cola al instalador. El intercambio directo con cada entidad dependerá de su canal de entrega. |
 | Permisos por campo · 34 | La cábila elige la función y el horario. El titular decide qué respuesta comparte, ve cuántas veces se ha consultado y puede retirar el permiso. | Incluir en el instalador la gestión de permisos, la retirada de acceso y el recuento de lecturas por permiso vigente. |
+| Documentos · 25 | Editor por bloques con traducciones y vista previa del ticket web y térmico, correo e informe de asamblea. | Incorporar las plantillas y la vista de campaña al instalador junto con la impresión de 58 y 80 mm. |
+| Barra sin conexión · 16, 17, 20, 40 y 44 | Reservas de invitados por terminal y evento, con tarifa propia y saldo separado. | Incorporar al instalador la carta de invitados sin alcohol, la conciliación y la devolución del sobrante. |
 
 ## Próximas prioridades
 
@@ -59,6 +61,20 @@ Por ejemplo, si una familia termina con 20 puntos comprados sin caducidad y 5 de
 - [ ] Mostrar al titular cuántas lecturas ha tenido cada respuesta y cuándo fue la última. Permitirle retirar el acceso.
 - [ ] Pedir una nueva autorización si cambia la respuesta o la temporada. Suspender el acceso mientras se tramita la supresión del documento.
 
+## Documentos y barra en desarrollo
+
+**Plantillas de la cábila** · En la versión 1.0.0, el [editor de identidad](docs/produccion.md#identidad-de-la-cábila) permite cambiar el pie del ticket, la firma de correo y la cabecera de asamblea.
+
+- [ ] Añadir y ordenar títulos, textos y separadores en tickets, correos e informes. Mantener fijos los importes, los QR y las cifras contables.
+- [ ] Previsualizar cada versión por idioma, el texto de una campaña antes de publicarla y el ticket en formato web, de 58 mm o de 80 mm.
+
+**Invitados sin conexión** · La [barra preparada](docs/produccion.md#canjes-sin-conexión) de la 1.0.0 admite canjes de socios adultos con carnet fijo sin PIN y artículos sin alcohol.
+
+- [ ] Reservar puntos de invitados antes del corte, con límite por terminal y evento. Usar la tarifa de invitado y mantener el bloqueo de alcohol.
+- [ ] Al volver la conexión, confirmar una sola venta por reserva, devolver el sobrante y remitir a revisión los cambios de precio, permisos o existencias.
+
+Por ejemplo, de un monedero con 20 puntos se apartan 8 para una barra. Quedan 12 disponibles en otras barras. Si se confirma un canje de 3 puntos y no hay más compras, el saldo final es de 17.
+
 ## Siguientes mejoras
 
 Estas propuestas amplían funciones existentes. Su alcance dependerá de las necesidades de las cábilas y, en el caso de la banca, de los servicios que ofrezca cada entidad.
@@ -66,8 +82,6 @@ Estas propuestas amplían funciones existentes. Su alcance dependerá de las nec
 | Área | Qué permite la 1.0.0 | Qué queda por hacer |
 |---|---|---|
 | **Dominio propio** · 25 y 33 | Una instalación dedicada usa su propio dominio. En una compartida, el [dominio de entrada](docs/produccion.md#dominio-de-entrada-opcional) redirige al principal. | Mantener el dominio de la cábila durante toda la sesión y asociar a ese dominio el acceso, las invitaciones y los enlaces de pago. |
-| **Documentos** · 25 | El [editor de identidad](docs/produccion.md#identidad-de-la-cábila) permite previsualizar el pie del ticket, la firma de correo y la cabecera de asamblea. | Ampliar el editor a los bloques de contenido de tickets, correos e informes, con vista previa para cada formato. |
-| **Barra sin conexión** · 20 y 40 | La [barra preparada](docs/produccion.md#canjes-sin-conexión) admite canjes de adultos con QR fijo sin PIN y artículos sin alcohol. Al reconectar concilia las ventas. | Ampliar el uso sin red a monederos de invitados con saldo reservado y límites por terminal. Mantener los controles de edad y enviar los conflictos a revisión. |
 | **Banca** · 11 | Se generan remesas SEPA y se importan extractos e informes. La [recepción de Norma 43](docs/bancos.md#recepción-automática-de-norma-43) puede automatizarse mediante una carpeta por cuenta. | Añadir intercambio directo de ficheros donde la entidad lo ofrezca. Mantener la autorización de firma que exija cada banco y la revisión de apuntes ambiguos. |
 | **Instalaciones** · 37 y 39 | Linux permite iniciar una [actualización con copia cifrada](docs/linux.md#actualizar-con-copia-cifrada) y programar copias locales o externas. | Permitir al operador programar una actualización de producción, elegir la ventana de mantenimiento y consultar el resultado por instalación. |
 
