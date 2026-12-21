@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.23 Beta
+# Servicios de producción · Filà 0.15.24 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -606,7 +606,7 @@ Consulta la documentación del proveedor sobre [envío individual](https://resen
 
 ## Canjes sin conexión
 
-Si el servidor local de la cábila sigue accesible, continúa en la barra habitual. Si también se pierde la red local, usa **Terminales y red**. Abre esa pantalla mientras tengas conexión y mantenla abierta. El primer acceso, la carga de la aplicación y los pagos por TPV necesitan conexión.
+Si el servidor local de la cábila sigue accesible, continúa en la barra habitual. Si también se pierde la red local, usa **Terminales y red**. Abre esa pantalla mientras tengas conexión. Puedes dejarla abierta o preparar una carta que se pueda volver a abrir durante un corte. El primer acceso, la preparación de la carta, la confirmación de canjes y los pagos por TPV necesitan conexión.
 
 ### Antes de abrir la barra
 
@@ -615,11 +615,27 @@ Si el servidor local de la cábila sigue accesible, continúa en la barra habitu
 3. Usa **Riesgo limitado** solo si la cábila acepta posibles diferencias de saldo o existencias. El máximo se aplica a los puntos del operador en ese evento durante 24 horas. Dos equipos desconectados pueden afrontar la misma compra sin conocer el gasto del otro.
 4. Utiliza un perfil de navegador protegido y sin navegación privada. En **Pendientes** puedes activar la sincronización al abrir el panel o recuperar la conexión. Esta preferencia es local y se configura por operador, cábila y temporada. Viene desactivada.
 
+### Reabrir la barra durante un corte
+
+Prepara el equipo con antelación si puede cerrarse la pestaña, reiniciarse la tableta o suspenderse el navegador.
+
+1. Con la cuenta que atenderá la barra, abre **Terminales y red → Terminal aislado** desde el dominio HTTPS de Filà. Selecciona la barra y el evento. Si usas **Reserva exclusiva**, crea antes las reservas en este mismo navegador.
+2. En **Reapertura sin red**, pulsa **Preparar la barra para poder reabrirla durante un corte**. Introduce dos veces una frase exclusiva de 12 a 128 caracteres y pulsa **Preparar carta**. Guarda la frase fuera del terminal. No se envía al servidor y no se puede recuperar desde Filà.
+3. Cuando veas **Carta preparada**, abre **Abrir barra sin red** y guarda esa dirección en favoritos. Por ejemplo, `https://fila.ejemplo.es/sin-red/barra`. Usa siempre el mismo navegador y perfil. La página principal y el icono habitual de la aplicación requieren conexión.
+4. Si necesitas volver a abrir la barra, entra desde ese favorito e introduce la clave local. Añade productos y lee el QR con la cámara o un lector de teclado. Cada venta se añade a la misma cola de **Pendientes**.
+5. Pulsa **Bloquear** si te ausentas. La pantalla se bloquea al ocultarla y tras cinco minutos de inactividad. Al terminar el corte, pulsa **Volver a Filà con conexión** desde la carta desbloqueada. Sigue con la misma cuenta y comprueba la cábila y la temporada antes de sincronizar.
+
+La copia corresponde a un único operador, dispositivo, evento y barra. Caduca como máximo a las cuatro horas, antes si finaliza el evento, la temporada o el turno que habilita al camarero. El terminal muestra la hora límite. Usa la fecha y la hora automáticas del dispositivo. Si se ha cambiado la política, hay reservas nuevas o el personal cambia, retira la carta anterior y prepárala de nuevo con conexión.
+
+**Retirar carta** conserva las ventas en cola. El cierre de sesión, el cambio de cuenta, las modificaciones de reservas desde este navegador y la confirmación de canjes también retiran la carta. Si olvidas la frase, puedes retirar la copia y volver a prepararla con conexión.
+
+La reapertura requiere un navegador con almacenamiento local, Service Workers, Cache Storage, Web Locks y Web Crypto. Evita la navegación privada y los equipos donde se limpian automáticamente los datos de sitios. Protege el perfil de usuario del dispositivo. La carta está cifrada. La cola de ventas se guarda por separado con los artículos, la hora, los puntos y una huella de cobro que debe tratarse como confidencial. El servidor desconoce los cambios mientras el equipo está aislado. Una revocación en otro dispositivo se aplica al conciliar.
+
 ### Mientras dure el corte
 
 Comprueba la identidad del socio y lee su QR. Solo se admite el carnet fijo de un adulto habilitado sin PIN y artículos sin alcohol. Filà compara la huella con la última lista de carnets admitidos y resta del stock visible las unidades del mismo artículo pendientes en esta barra. Los cambios de saldo, permisos, ingredientes y existencias en otras barras se comprueban al sincronizar.
 
-Pulsa **Guardar para sincronizar** una vez por venta. El canje queda pendiente en el navegador hasta recibir su resultado. Evita borrar los datos del sitio, reinstalar el navegador o cambiar de dispositivo. Si cierras la página, recupera la conexión y vuelve con la misma cuenta, navegador, cábila y temporada.
+Pulsa **Guardar para sincronizar** una vez por venta. El canje queda pendiente en el navegador hasta recibir su resultado. Evita borrar los datos del sitio, reinstalar el navegador o cambiar de dispositivo. Si cierras la página, usa el favorito de la barra preparada. Sin una carta vigente tendrás que recuperar la conexión y volver con la misma cuenta, navegador, cábila y temporada.
 
 ### Al volver la conexión
 

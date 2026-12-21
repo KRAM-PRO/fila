@@ -1,3 +1,4 @@
+import { forgetStation } from "./sin-red/storage";
 import { LanguagePicker, useText } from "./language";
 import { useEffect, useRef, useState, FormEvent, ReactNode } from "react";
 import { beginIdentity, providerName, type Provider } from "./identity";
@@ -226,6 +227,7 @@ async function keyLogin(email: string) {
   };
 }
 export function syncTabs() {
+  forgetStation();
   if (typeof BroadcastChannel === "undefined") return;
   const channel = new BroadcastChannel("fila-session");
   channel.postMessage("session");
@@ -281,6 +283,7 @@ export function Gate({ children }: { children: ReactNode }) {
     }
     check();
     const abort = () => {
+      forgetStation();
       set(undefined);
       check();
     };

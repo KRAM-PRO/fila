@@ -53,6 +53,9 @@ pub(crate) struct Conversion {
     round: String,
 }
 impl Config {
+    pub(super) fn points_enabled(&self, site: &str, meeting: &str) -> bool {
+        self.active(site, meeting).points
+    }
     fn active(&self, site: &str, meeting: &str) -> Rule {
         self.rules
             .get(&format!("{site}/{meeting}"))

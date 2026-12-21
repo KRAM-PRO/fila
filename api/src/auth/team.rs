@@ -29,8 +29,11 @@ pub struct Rights {
     pub labels: Value,
 }
 impl Rights {
+    pub(crate) fn permanent(&self, role: &str) -> bool {
+        self.fixed.iter().any(|v| v == role)
+    }
     pub(crate) fn at(&self, role: &str, site: &str, meeting: Option<&str>) -> bool {
-        self.fixed.iter().any(|v| v == role) || self.coverage.permits(role, site, meeting)
+        self.permanent(role) || self.coverage.permits(role, site, meeting)
     }
     pub(crate) fn allows_fee(&self, method: &str) -> bool {
         if method == "TPV" {

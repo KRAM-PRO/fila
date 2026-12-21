@@ -1,5 +1,6 @@
 use super::{ops::*, *};
 mod reconcile;
+mod reopen;
 use crate::write::ensure;
 use std::collections::BTreeMap as Map;
 #[derive(Deserialize, Serialize)]
@@ -43,6 +44,12 @@ pub(crate) enum Change {
     Release {
         id: String,
     },
+    Prepare {
+        operator: String,
+        device: String,
+        site: String,
+        meeting: String,
+    },
     Reconcile {
         operator: String,
         device: String,
@@ -64,6 +71,7 @@ struct Hold {
     device: String,
     site: String,
     meeting: String,
+    #[serde(skip_serializing)]
     member: i64,
     fingerprint: String,
     points: i64,
@@ -189,6 +197,19 @@ pub(crate) async fn change(
             sqlx::query("INSERT INTO offline_hold(org,yr,id,operator,device,member,fingerprint,meeting,site,points,created) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)").bind(&o).bind(y).bind(&key).bind(&u.uid).bind(device).bind(m.id).bind(digest(&pass)).bind(meeting).bind(site).bind(points).bind(now()).execute(&mut *c).await?;
             result["id"] = json!(key);
             format!("Reserva de {points} puntos · {key}")
+        }
+        Change::Prepare {
+            operator,
+            device,
+            site,
+            meeting,
+        } => {
+            require(operator == u.uid && r.bar && r.at("camarero", &site, Some(&meeting)))?;
+            ensure(Uuid::parse_str(&device).is_ok(), "Dispositivo desconocido.")?;
+            let p = rule(&policies, &meeting)?;
+            result["snapshot"] =
+                reopen::prepare(&mut c, &o, y, &u, &r, p, &device, &site, &meeting).await?;
+            format!("Preparación de barra sin red · {device} · {site} · {meeting}")
         }
         Change::Release { id } => {
             let v = hold(&mut c, &o, y, &id).await?;

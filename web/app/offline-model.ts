@@ -55,7 +55,11 @@ export type Sale = {
   recorded?: number;
   prices?: Record<string, number>;
 };
-export function checkSale(s: State, queue: Sale[], input: Sale) {
+export type Limits = Pick<
+  State,
+  "rules" | "sites" | "allowed" | "used" | "holds" | "me"
+>;
+export function checkSale(s: Limits, queue: Sale[], input: Sale) {
   const { device, site, meeting, fingerprint, points } = input;
   const rule = s.rules[meeting] || s.rules[""];
   if (!rule || rule.mode === "block")

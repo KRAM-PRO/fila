@@ -139,3 +139,34 @@
 .offline-review p {
   margin: 0;
 }
+
+.offline-prepare {
+  background: var(--faint);
+  border: 1px solid var(--line);
+  padding: 15px;
+  border-radius: 12px;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.offline-prepare .line {
+  width: 100%;
+}
+.offline-prepare a {
+  color: var(--link);
+  font-weight: 700;
+}
+.offline-prepare p {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.offline-prepare details {
+  max-width: 100%;
+}
+.offline-prepare form input {
+  max-width: 100%;
+  min-width: 0;
+}
+.offline-prepare form label {
+  max-width: 100%;
+}

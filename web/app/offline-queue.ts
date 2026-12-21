@@ -1,4 +1,11 @@
-import type { Sale } from "./offline-model";
+import { forgetStation } from "./sin-red/storage";
+import {
+  checkSale,
+  checkInventory,
+  type Limits,
+  type Sale,
+  type State,
+} from "./offline-model";
 import { acknowledged, type Outcome } from "./offline-model";
 
 export function queue(prefix: string): Sale[] {
@@ -66,13 +73,17 @@ export async function reconcile(
     const replies: Outcome[] = [];
     for (let i = 0; i < remaining.length; i += 25) {
       const sales = remaining.slice(i, i + 25);
+      // After reconciliation, holds, available units and risk counters can
+      // change. The old offline view must not become usable a second time.
       const { results } = (await post({
         action: "reconcile",
         operator,
         device,
         sales,
       })) as { results: Outcome[] };
-      for (const row of acknowledged(sales, results)) {
+      const ok = acknowledged(sales, results);
+      if (ok.length) forgetStation();
+      for (const row of ok) {
         const key = prefix + row.id;
         const local = localStorage.getItem(key);
         if (
@@ -86,5 +97,62 @@ export async function reconcile(
       progress([...replies]);
     }
     return replies;
+  });
+}
+
+type Draft = {
+  scope: Limits & Pick<State, "eligibility">;
+  prefix: string;
+  device: string;
+  site: string;
+  meeting: string;
+  pass: string;
+  cart: Record<string, number>;
+  points: number;
+  available: Record<string, number>;
+  prices: Record<string, number>;
+  // Prepared stations use per-view salted admission hashes for their holds.
+  prepared?: () => void;
+};
+export async function saveDraft({
+  scope,
+  prefix,
+  device,
+  site,
+  meeting,
+  pass,
+  cart,
+  points,
+  available,
+  prices,
+  prepared,
+}: Draft) {
+  const token = await fingerprint(
+    "fila-eligible:" + scope.eligibility.nonce + ":" + pass,
+  );
+  if (!scope.eligibility.valid.includes(token))
+    throw Error("El carnet no figura entre los autorizados sin conexión.");
+  const fp = await fingerprint(pass);
+  return exclusive(prefix, () => {
+    prepared?.();
+    if (!device || device !== localStorage.getItem("fila-device"))
+      throw Error("La carta no coincide con este terminal.");
+    const waiting = queue(prefix);
+    const sale = checkSale(scope, waiting, {
+      id: crypto.randomUUID(),
+      site,
+      device,
+      meeting,
+      recorded: Math.floor(Date.now() / 1000),
+      points,
+      cart,
+      prices,
+      hold: "",
+      fingerprint: prepared ? token : fp,
+    });
+    checkInventory(waiting, sale, available, prices);
+    const stored = { ...sale, fingerprint: fp };
+    localStorage.setItem(prefix + stored.id, JSON.stringify(stored));
+    return stored;
   });
 }

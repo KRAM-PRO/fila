@@ -14,15 +14,11 @@ import {
   names,
 } from "./operations";
 import { api, id, when, money } from "./model";
-import {
-  checkSale,
-  checkInventory,
-  remaining,
-  type Outcome,
-  type Sale,
-} from "./offline-model";
-import { exclusive, fingerprint, queue, reconcile } from "./offline-queue";
+import { remaining, type Outcome, type Sale } from "./offline-model";
+import { saveDraft, queue, reconcile } from "./offline-queue";
 import { activeRule } from "./pos-model";
+import { Prepare } from "./sin-red/prepare";
+import { forgetStation } from "./sin-red/storage";
 import { Receipts, Reviews } from "./offline-review";
 import type { Line } from "./pos-model";
 const baseModes = {
@@ -64,6 +60,11 @@ export function OfflinePanel(props: PanelProps) {
   const rule = s.rules[meeting] || s.rules[""] || { mode: "block", cap: 20 };
   const selectedReview = s.reviews.find((v) => v.id === key);
   const preference = "fila-reconnect:" + prefix;
+  useEffect(() => {
+    const target = new URLSearchParams(location.search);
+    if (target.get("pendientes") === "1" && target.get("cabila") === org.org)
+      show(1);
+  }, [prefix]);
   const running = useRef(false),
     attempted = useRef(false);
   const allowed =
@@ -202,45 +203,31 @@ export function OfflinePanel(props: PanelProps) {
         );
       if (!allowed)
         throw Error("Esta barra o turno no admite canjes en puntos.");
-      const token = await fingerprint(
-        "fila-eligible:" + s.eligibility.nonce + ":" + pass,
+      await saveDraft({
+        scope: s,
+        prefix,
+        device,
+        site,
+        meeting,
+        pass,
+        cart,
+        points,
+        prices: Object.fromEntries(
+          safe.filter((i) => cart[i.id]).map((i) => [i.id, i.cost]),
+        ),
+        available: Object.fromEntries(
+          safe.map((i) => [i.id, inv.locations[site]?.[i.id] ?? i.stock]),
+        ),
+      });
+      records();
+      basket({});
+      identify("");
+      scan(false);
+      tell(
+        tr(
+          "Guardado en este terminal. Falta confirmar el canje en el servidor.",
+        ),
       );
-      if (!s.eligibility.valid.includes(token))
-        throw Error("El carnet no figura entre los autorizados sin conexión.");
-      const fp = await fingerprint(pass);
-      const prices = Object.fromEntries(
-        safe.filter((i) => cart[i.id]).map((i) => [i.id, i.cost]),
-      );
-      const availableStock = Object.fromEntries(
-        safe.map((i) => [i.id, inv.locations[site]?.[i.id] ?? i.stock]),
-      );
-      function store() {
-        const waiting = queue(prefix);
-        const sale = checkSale(s, waiting, {
-          recorded: Math.floor(Date.now() / 1000),
-          prices,
-          id: id(),
-          site,
-          device,
-          meeting,
-          points,
-          fingerprint: fp,
-          cart,
-          hold: "",
-        });
-        checkInventory(waiting, sale, availableStock, prices);
-        localStorage.setItem(prefix + sale.id, JSON.stringify(sale));
-        records();
-        basket({});
-        identify("");
-        scan(false);
-        tell(
-          tr(
-            "Guardado en este terminal. Falta confirmar el canje en el servidor.",
-          ),
-        );
-      }
-      await exclusive(prefix, store);
     } catch (e) {
       err(tr((e as Error).message));
     } finally {
@@ -290,6 +277,8 @@ export function OfflinePanel(props: PanelProps) {
   async function save(e: FormEvent<HTMLFormElement>) {
     const { v, n } = fields(e),
       action = mode;
+    if (["reserve", "release", "resolve", "policy"].includes(action))
+      forgetStation();
     if (action === "resolve")
       await send(
         {
@@ -358,6 +347,7 @@ export function OfflinePanel(props: PanelProps) {
                   <select
                     className="ops-select"
                     value={meeting}
+                    disabled={working || busy}
                     onChange={(e) => {
                       event(e.target.value);
                       basket({});
@@ -376,6 +366,7 @@ export function OfflinePanel(props: PanelProps) {
                   <select
                     className="ops-select"
                     value={site}
+                    disabled={working || busy}
                     onChange={(e) => {
                       locate(e.target.value);
                       basket({});
@@ -394,8 +385,22 @@ export function OfflinePanel(props: PanelProps) {
                   {modes[rule.mode]}{" "}
                   {rule.mode !== "block" && "· " + rule.cap + " pt"}
                 </h2>
-                {r.admin && button("policy", "", "Configurar")}
+                {r.admin &&
+                  button("policy", "", "Configurar", "secondary", working)}
               </div>
+              {r.bar && device && !archived && (
+                <Prepare
+                  prefix={prefix}
+                  device={device}
+                  operator={s.me}
+                  site={site}
+                  meeting={meeting}
+                  busy={busy || working}
+                  enabled={!!allowed && available && rule.mode !== "block"}
+                  request={(change) => props.submit("offline", change)}
+                  onBusy={lock}
+                />
+              )}
               {rule.mode === "block" ? (
                 <p className="hint">
                   {tr(
@@ -406,7 +411,7 @@ export function OfflinePanel(props: PanelProps) {
                 <>
                   <p className="hint">
                     {tr(
-                      "Mantén esta pantalla abierta. Solo para socios adultos con carnet fijo sin PIN y artículos sin alcohol. Comprueba la identidad antes de servir. La sincronización puede detectar conflictos de precio, permisos, saldo o stock.",
+                      "Mantén abierta esta pantalla o prepara la reapertura sin red. Solo para socios adultos con carnet fijo sin PIN y artículos sin alcohol. Comprueba la identidad antes de servir.",
                     )}
                   </p>
                   {r.bar && !allowed && (
@@ -422,7 +427,7 @@ export function OfflinePanel(props: PanelProps) {
                           "",
                           "Reservar antes de desconectar",
                           "secondary",
-                          !available,
+                          !available || working,
                         )}
                       <Items
                         data={props.data}
@@ -556,6 +561,7 @@ export function OfflinePanel(props: PanelProps) {
                             ),
                           )
                         ) {
+                          forgetStation();
                           localStorage.removeItem(prefix + a.id);
                           records();
                         }

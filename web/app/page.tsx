@@ -345,31 +345,33 @@ function Workspace() {
     !!data.offline,
   ];
   const defaultScreen =
-    pages[20] && new URLSearchParams(location.search).has("avisos")
-      ? 20
-      : pages[16] && new URLSearchParams(location.search).has("mesa")
-        ? 16
-        : r.kitchen && !r.admin
-          ? 15
-          : r.admin
-            ? 0
-            : r.bar
-              ? 6
-              : r.cash
-                ? 1
-                : pages[5]
-                  ? 5
-                  : r.gate
-                    ? 10
-                    : r.guest && pages[17]
-                      ? 17
-                      : pages[3]
-                        ? 3
-                        : pages[11]
-                          ? 11
-                          : preview
-                            ? 20
-                            : 8;
+    pages[21] && new URLSearchParams(location.search).get("pendientes") === "1"
+      ? 21
+      : pages[20] && new URLSearchParams(location.search).has("avisos")
+        ? 20
+        : pages[16] && new URLSearchParams(location.search).has("mesa")
+          ? 16
+          : r.kitchen && !r.admin
+            ? 15
+            : r.admin
+              ? 0
+              : r.bar
+                ? 6
+                : r.cash
+                  ? 1
+                  : pages[5]
+                    ? 5
+                    : r.gate
+                      ? 10
+                      : r.guest && pages[17]
+                        ? 17
+                        : pages[3]
+                          ? 3
+                          : pages[11]
+                            ? 11
+                            : preview
+                              ? 20
+                              : 8;
   const screen = pages[selected] ? selected : defaultScreen;
   const member =
     members.find((m) => m.id === person && (screen !== 5 || m.pass)) ||

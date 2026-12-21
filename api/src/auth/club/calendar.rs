@@ -1,6 +1,6 @@
 use super::*;
 use time::{PrimitiveDateTime, macros::format_description};
-const FORMAT: &[time::format_description::BorrowedFormatItem<'static>] =
+pub(crate) const FORMAT: &[time::format_description::BorrowedFormatItem<'static>] =
     format_description!("[year]-[month]-[day]T[hour]:[minute]");
 pub(crate) fn stamp() -> Result<String> {
     OffsetDateTime::now_local()

@@ -190,3 +190,64 @@ async fn batch_requires_one_operator_and_device_and_distinct_ids() {
     batch(&a, json!([sale, other]), 422).await;
     assert_eq!(read(&a, "bar").await["offline"]["used"], json!([]));
 }
+
+#[tokio::test]
+async fn reopen_is_a_scoped_view_and_never_grants_new_points() {
+    let (a, pass, s) = setup().await;
+    let device = s["sale"]["device"].clone();
+    let prepare =
+        json!({"action":"prepare","device":device,"operator":"bar","site":"main","meeting":""});
+    change(&a, "bar", prepare.clone(), 422).await;
+    change(&a, "admin", policy("reserve", 5), 200).await;
+    change(&a, "bar", prepare.clone(), 422).await;
+    let reservation=change(&a,"bar",json!({"action":"reserve","points":5,"pass":pass,"site":"main","device":device,"meeting":"","pin":""}),200).await;
+    change(&a, "admin", prepare.clone(), 403).await;
+    let mut other = prepare.clone();
+    other["device"] = json!(Uuid::new_v4().to_string());
+    change(&a, "bar", other, 422).await;
+    let out = change(&a, "bar", prepare, 200).await;
+    let v = &out["snapshot"];
+    assert_eq!(v["me"], "bar");
+    assert_eq!(v["device"], device);
+    assert_eq!(v["rule"]["mode"], "reserve");
+    assert_eq!(v["holds"][0]["id"], reservation["id"]);
+    assert!(v["holds"][0].get("member").is_none());
+    assert_eq!(v["holds"][0]["fingerprint"], v["eligibility"]["valid"][0]);
+    assert!(
+        !v.to_string()
+            .contains(s["sale"]["fingerprint"].as_str().unwrap())
+    );
+    assert!(!v.to_string().contains(pass.as_str().unwrap()));
+    let age = v["expires"].as_i64().unwrap() - v["issued"].as_i64().unwrap();
+    assert!((1..=14400).contains(&age));
+    let items = v["items"].as_array().unwrap();
+    assert!(items.iter().any(|i| i["id"] == "agua"));
+    assert!(
+        !items
+            .iter()
+            .any(|i| i["id"] == "cerveza" || i["category"] == "Alcohol")
+    );
+    let data = read(&a, "bar").await;
+    assert_eq!(data["offline"]["used"], json!([]));
+    assert_eq!(data["offline"]["holds"][0]["id"], reservation["id"]);
+}
+
+#[tokio::test]
+async fn preparation_requires_the_current_site_event_and_policy() {
+    let (a, _, s) = setup().await;
+    change(&a, "admin", policy("risk", 5), 200).await;
+    let mut p = json!({"action":"prepare","device":s["sale"]["device"],"operator":"bar","site":"main","meeting":"missing"});
+    change(&a, "bar", p.clone(), 422).await;
+    p["meeting"] = json!("");
+    p["site"] = json!("missing");
+    change(&a, "bar", p.clone(), 422).await;
+    p["site"] = json!("main");
+    let result = change(&a, "bar", p, 200).await;
+    assert_eq!(result["snapshot"]["holds"], json!([]));
+    assert_eq!(result["snapshot"]["rule"]["cap"], 5);
+    change(&a, "admin", policy("block", 5), 200).await;
+    assert_eq!(
+        batch(&a, json!([s["sale"]]), 200).await[0]["status"],
+        "conflict"
+    );
+}
