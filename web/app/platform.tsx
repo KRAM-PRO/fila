@@ -34,6 +34,7 @@ import { Modal, SearchBox } from "./common";
 import { ThemeButton, identity } from "./branding";
 import { Profile, logout, SupportRequest } from "./access";
 import { Scene } from "./scene";
+import { WalletStatus } from "./wallet-status";
 
 const keys = [
   "summary",
@@ -1110,6 +1111,7 @@ export function Platform({ who }: { who: Who }) {
                   <strong>{number(data.sales)}</strong>
                 </div>
               </section>
+              <WalletStatus />
               <section className="card padding stack">
                 <h2>Actualización de sesiones locales</h2>
                 <p className="hint">

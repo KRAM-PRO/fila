@@ -1,20 +1,11 @@
-import { readFile } from "node:fs/promises";
+import { appleIssuer, googleIssuer } from "../../lib/issuers.mjs";
+import { base, failure, passHeaders } from "../../lib/pass-request.mjs";
 import { apple, google } from "../../lib/passes.mjs";
 export const runtime = "nodejs";
-const base = "http://127.0.0.1:4275";
-const failure = (error, status = 422) =>
-  Response.json(
-    { error },
-    { status, headers: { "Cache-Control": "no-store" } },
-  );
+
 export async function POST(req) {
-  const origin = req.headers.get("origin");
-  const publicOrigin = process.env.FILA_PUBLIC_ORIGIN;
-  const allowed = publicOrigin
-    ? [publicOrigin]
-    : ["http://127.0.0.1:3275", "http://localhost:3275"];
-  if (!allowed.includes(origin) || req.headers.get("x-fila-client") !== "web")
-    return failure("Origen no permitido.", 403);
+  const headers = passHeaders(req);
+  if (!headers) return failure("Origen no permitido.", 403);
   try {
     const { org, yr, member, kind } = await req.json();
     if (
@@ -29,49 +20,34 @@ export async function POST(req) {
       method: "POST",
       cache: "no-store",
       redirect: "error",
-      headers: {
-        cookie: req.headers.get("cookie") || "",
-        "x-fila-client": "web",
-        origin,
-      },
+      headers,
     });
     if (!r.ok) return failure("No se puede emitir este carnet.", r.status);
     const card = await r.json();
-    const env = process.env;
     if (kind === "google") {
-      if (
-        !env.FILA_GOOGLE_KEY_FILE ||
-        !env.FILA_GOOGLE_ISSUER ||
-        !env.FILA_GOOGLE_CLASS
-      )
+      const { settings } = await googleIssuer();
+      if (!settings)
         return failure(
-          "Google Wallet necesita una cuenta de servicio, emisor y clase de pase.",
+          "La administración debe revisar las credenciales de Google Wallet.",
+          503,
         );
-      const credential = JSON.parse(
-        await readFile(env.FILA_GOOGLE_KEY_FILE, "utf8"),
-      );
       const url = google(
         card,
-        credential,
-        env.FILA_GOOGLE_ISSUER,
-        env.FILA_GOOGLE_CLASS,
-        new URL(origin).hostname,
+        settings.credential,
+        settings.issuer,
+        settings.className,
+        new URL(headers.origin).hostname,
       );
       return Response.json(
         { url },
         { headers: { "Cache-Control": "private, no-store" } },
       );
     }
-    const settings = {
-      cert: env.FILA_APPLE_CERT,
-      key: env.FILA_APPLE_KEY,
-      wwdr: env.FILA_APPLE_WWDR,
-      team: env.FILA_APPLE_TEAM,
-      type: env.FILA_APPLE_TYPE,
-    };
-    if (!Object.values(settings).every(Boolean))
+    const { settings } = await appleIssuer();
+    if (!settings)
       return failure(
-        "Apple Wallet necesita certificados de emisor y un identificador de pase.",
+        "La administración debe revisar las credenciales de Apple Wallet y las herramientas de firma.",
+        503,
       );
     const icons = await Promise.all(
       card.icons.map(async (path) => {
@@ -84,10 +60,7 @@ export async function POST(req) {
         return Buffer.from(await result.arrayBuffer());
       }),
     );
-    const body = await apple(card, icons, {
-      ...settings,
-      password: env.FILA_APPLE_PASSWORD,
-    });
+    const body = await apple(card, icons, settings);
     return new Response(body, {
       headers: {
         "content-type": "application/vnd.apple.pkpass",

@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.10 Beta
+# Servicios de producción · Filà 0.15.11 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -146,9 +146,38 @@ En **Recibos → Recargas por TPV** se muestran hasta 100 pedidos, con prioridad
 
 No copies la clave privada de Nginx al directorio de Wallet. Renueva por separado el certificado de Apple cuando corresponda. Para el carnet web con QR y el ticket impreso puedes utilizar Filà sin configurar los emisores de Wallet.
 
+### Preparar los archivos de Apple
+
+1. En [Apple Developer](https://developer.apple.com/help/account/capabilities/create-wallet-identifiers-and-certificates/), registra un identificador de pase, por ejemplo `pass.es.ejemplo.fila`. Crea el certificado **Pass Type ID** con una solicitud de certificado (CSR) y conserva la clave privada usada para generarla.
+2. Descarga el certificado del pase y el [intermedio de Apple](https://www.apple.com/certificateauthority/) correspondiente. La [tabla de Apple](https://developer.apple.com/help/account/certificates/wwdr-intermediate-certificates/) asigna **WWDR G4** a Pass Type ID. Usa el intermedio que corresponda a tu certificado.
+3. Trabaja en un directorio privado. Si los dos archivos `.cer` están en formato DER, conviértelos por separado con [OpenSSL](https://docs.openssl.org/3.5/man1/openssl-x509/). Sustituye los nombres de entrada por los que hayas descargado.
+
+```sh
+umask 077
+openssl x509 -inform DER -in pass.cer -outform PEM -out emisor.pem
+openssl x509 -inform DER -in AppleWWDRCAG4.cer -outform PEM -out wwdr.pem
+```
+
+Si guardaste la clave de la solicitud en un PEM, úsalo como `clave.pem`. Si has exportado la identidad desde el llavero del Mac en un archivo `.p12`, [extrae su clave](https://docs.openssl.org/3.5/man1/openssl-pkcs12/) en el mismo directorio privado. OpenSSL te pedirá la contraseña del archivo y una nueva para el PEM. Guarda la del PEM en `FILA_APPLE_PASSWORD`.
+
+```sh
+umask 077
+openssl pkcs12 -in pase.p12 -nocerts -out clave.pem
+```
+
 ### Configurar emisores
 
 Configura las credenciales de emisión en el servidor. El carnet usa un QR fijo. Las notificaciones a titulares requieren además el servicio de comunicaciones. Guarda los ficheros en un directorio privado, legible por el usuario `fila` y fuera del árbol de la web. Añade únicamente las variables de los emisores que utilices.
+
+Usa rutas absolutas y permisos `0640` con propietario `root` y grupo `fila`. Filà rechaza una clave privada o un JSON si otros usuarios pueden leerlo o el grupo puede modificarlo. En Linux, copia solo los archivos del proveedor que vayas a utilizar desde el directorio privado del servidor.
+
+```sh
+sudo install -d -o root -g fila -m 0750 /etc/fila/wallet
+# Apple Wallet
+sudo install -o root -g fila -m 0640 emisor.pem clave.pem wwdr.pem /etc/fila/wallet/
+# Google Wallet
+sudo install -o root -g fila -m 0640 servicio.json /etc/fila/wallet/
+```
 
 **Apple Wallet** requiere `openssl` y `zip` en el servidor. Configura el [certificado de pases de Apple](https://developer.apple.com/documentation/walletpasses/building-a-pass), su clave privada y el certificado intermedio WWDR correspondientes, en PEM. Si la clave está cifrada, añade `FILA_APPLE_PASSWORD` en el archivo privado.
 
@@ -168,7 +197,15 @@ FILA_GOOGLE_ISSUER=<numero-del-emisor>
 FILA_GOOGLE_CLASS=<sufijo-de-la-clase>
 ```
 
-Reinicia Filà. El titular puede solicitar el pase desde su carnet. El servidor aplica el estado y saldo actuales al leer el QR.
+Reinicia Filà con `sudo systemctl restart fila`. El titular puede solicitar el pase desde su carnet. El servidor aplica el estado y saldo actuales al leer el QR.
+
+### Estado y renovación de Wallet
+
+Abre **Administración de plataforma → Estado del sistema → Pases de Wallet**. Pulsa **Actualizar** tras cambiar los archivos. Si cambias variables de entorno, reinicia primero el servicio.
+
+- **Apple** muestra la caducidad de Pass Type ID y WWDR en la hora local del navegador. Aparece un aviso cuando quedan 30 días o menos. Filà compara equipo, tipo de pase y clave privada, comprueba la firma del certificado con el intermedio suministrado y busca `openssl` y `zip`. Si el certificado está caducado o aún no es válido, bloquea la emisión. Al renovar, instala el nuevo certificado y la clave correspondiente manteniendo el identificador de pase.
+- **Google** revisa el formato de emisor y clase y la lectura de la clave RSA. Confirma la autorización de la cuenta y la publicación de la clase en la consola de Google Wallet.
+- **Configurado** describe el estado de los archivos locales. El panel no emite pases, consulta revocaciones ni valida la cadena hasta una raíz de confianza. Obtén los certificados directamente de Apple. El navegador recibe el estado y las fechas, sin rutas ni claves.
 
 ## Acceso con Google y Apple
 

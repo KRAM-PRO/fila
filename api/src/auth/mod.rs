@@ -111,6 +111,7 @@ pub fn routes() -> Router<AnyPool> {
             "/api/platform",
             get(platform::dashboard).post(platform::change),
         )
+        .route("/api/platform/wallet", post(platform::wallet_access))
         .route("/api/platform/backup", post(platform::backup::operate))
         .route("/api/platform/support/{org}", post(platform::support))
         .route("/api/sync/{org}", post(platform::acknowledge))

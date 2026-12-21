@@ -8,7 +8,7 @@
     "build": "next build --webpack",
     "start": "next start --hostname 127.0.0.1 --port 3275",
     "check": "tsc --noEmit",
-    "test:imports": "tsc app/model.ts app/import.ts --target es2020 --lib esnext,dom --module commonjs --moduleResolution node --strict --esModuleInterop --skipLibCheck --outDir .next/checks && node --test tests/imports.test.cjs tests/passes.test.mjs tests/pos.test.cjs tests/offline.test.cjs tests/bank.test.cjs"
+    "test:imports": "tsc app/model.ts app/import.ts --target es2020 --lib esnext,dom --module commonjs --moduleResolution node --strict --esModuleInterop --skipLibCheck --outDir .next/checks && node --test tests/imports.test.cjs tests/passes.test.mjs tests/issuers.test.mjs tests/pos.test.cjs tests/offline.test.cjs tests/bank.test.cjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.2.0",

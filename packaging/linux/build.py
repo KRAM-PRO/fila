@@ -10,7 +10,7 @@ import tempfile
 
 BASE = Path(__file__).resolve().parent
 PROJECT = BASE.parents[1]
-VERSION = "0.15.10"
+VERSION = "0.15.11"
 TARGET = "x86_64-unknown-linux-musl"
 
 

@@ -117,6 +117,13 @@ pub(crate) async fn notices(c: &mut AnyConnection, org: &str) -> Result<Vec<Noti
     .fetch_all(c)
     .await?)
 }
+// Wallet credentials are only accessible to the web process. Check the
+// platform session before it reads any of the issuer files.
+pub(super) async fn wallet_access(State(db): State<AnyPool>, h: HeaderMap) -> Output {
+    root(&db, &h).await?;
+    Ok(Json(json!({"allowed": true})))
+}
+
 pub(super) async fn dashboard(
     State(db): State<AnyPool>,
     Extension(runtime): Extension<Runtime>,
