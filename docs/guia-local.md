@@ -177,3 +177,13 @@ En **Turnos y fichajes → Permisos**, selecciona una persona y una función. Us
 En **Disponibilidad** marca tus horas libres u ocupadas. En **Calendario** la administración puede asignar el turno directamente o dejarlo vacante. Una persona puede apuntarse y otra puede pedir un relevo. La solicitud necesita aprobación. El relevo solo se hace efectivo al aprobarlo. Los horarios no disponibles impiden la asignación y el sistema vuelve a comprobar los solapamientos al aprobar.
 
 Abre el calendario al empezar y ficha la entrada. Cierra la caja antes de fichar la salida. Los permisos temporales se extinguen al salir o al terminar el horario, lo que suceda antes. Un fichaje olvidado puede cerrarse desde administración y debe quedar resuelto antes de cambiar de temporada. En **Horas**, descarga el CSV para comparar el tiempo previsto con el registrado. Usa la misma zona horaria en el servidor y los equipos.
+
+## Tesorería e informes
+
+En **Tesorería → Resumen**, despliega los importes pendientes antes de pulsar **Integrar movimientos**. Filà calculará los cambios desde la última integración. Por ejemplo, si cobras un ticket de 2,50 € y tres puntos, la barra ingresa 2,50 €. La parte en puntos no genera otro ingreso.
+
+En modo simplificado, registra ingresos y gastos externos por caja o banco. En **Cuentas** puedes activar la partida doble y crear cuentas. Las cuentas que empiezan por 6 son gastos y las que empiezan por 7 son ingresos. Los saldos del plan se muestran como debe menos haber. El resumen presenta los ingresos en positivo. El presupuesto muestra la diferencia entre el importe real y el previsto.
+
+Una persona socia adulta puede solicitar un reembolso. Para registrarlo hace falta otra cuenta administradora. **Registrar pago** añade el asiento de salida bancaria de la demo. No transfiere dinero. Para las rectificaciones, abre **Diario** e indica el motivo. El original se conserva. El CSV del diario usa céntimos enteros y fechas UTC.
+
+Cierra las cajas, resuelve los reembolsos y cierra el diario. Este cierre conserva el informe y bloquea cambios del diario hasta una reapertura justificada. La operativa puede continuar. Integra los cambios posteriores antes de pasar de temporada. En **Asamblea**, imprime o guarda en PDF el informe y compáralo con el diario anterior, que aparecerá a cero si no se registraron asientos entonces.

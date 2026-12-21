@@ -76,6 +76,7 @@ export type Data = {
   purse: import("./purse").Purse;
   inventory: import("./inventory-model").Inventory;
   shifts: import("./shifts-model").State;
+  finance: import("./finance-model").State;
   visitors: import("./visitor-model").Visitors;
   pos: import("./pos-model").Pos;
   club: Club;
@@ -96,7 +97,7 @@ export const money = (c: number) =>
     minimumFractionDigits: c % 100 ? 2 : 0,
     maximumFractionDigits: 2,
     useGrouping: "always",
-  }).format(c / 100);
+  }).format(c === 0 ? 0 : c / 100);
 export const number = (n: number) =>
   n.toLocaleString("es-ES", { useGrouping: "always" });
 export const code = (id: number) => String(id).padStart(3, "0");

@@ -73,3 +73,41 @@
     padding: 16px;
   }
 }
+
+@media (max-width: 680px) {
+  .visit-stats.ledger-stats {
+    grid-template-columns: 1fr;
+  }
+  .ledger-stats div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .ledger-stats div small:last-child {
+    width: 100%;
+  }
+}
+@media print {
+  body:has(.assembly-report) * {
+    visibility: hidden;
+  }
+  body:has(.assembly-report) .assembly-report,
+  body:has(.assembly-report) .assembly-report * {
+    visibility: visible;
+    color: black;
+    background: white;
+  }
+  .assembly-report {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    display: block;
+  }
+  .assembly-report button {
+    display: none;
+  }
+  .assembly-report .bill-record {
+    break-inside: avoid;
+  }
+}

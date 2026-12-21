@@ -24,6 +24,7 @@ use uuid::Uuid;
 mod accounts;
 pub mod billing;
 pub mod club;
+pub mod finance;
 pub mod inventory;
 mod keys;
 pub mod ops;

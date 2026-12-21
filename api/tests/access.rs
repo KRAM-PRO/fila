@@ -380,3 +380,6 @@ mod wallet;
 
 #[path = "access/shifts.rs"]
 mod shifts;
+
+#[path = "access/finance.rs"]
+mod finance;

@@ -1,6 +1,6 @@
 # Arquitectura de Filà
 
-## Versión local de la fase 11
+## Versión local de la fase 12
 
 El navegador utiliza un único origen local. Next.js sirve la interfaz y reenvía las peticiones de `/api` al proceso Axum. El backend controla precios en puntos, estado de la cuota, permisos de venta por edad y disponibilidad. SQLx ejecuta migraciones versionadas. La demo utiliza SQLite con claves foráneas activas y una conexión para serializar escrituras. La ruta de PostgreSQL emplea el mismo esquema, marcadores de parámetros numerados y tipos comunes.
 
@@ -161,3 +161,11 @@ La compra pública de demostración en `/api/visitor/{org}` exige habilitar invi
 La migración 0013 añade el cuadrante, las limitaciones de rol y la disponibilidad. El horario se guarda en segundos Unix. Las fechas de temporada y evento se validan en la zona del servidor. `POST /api/shifts/{org}/{yr}` serializa los cambios por revisión. Una vacante o un relevo tiene una candidatura a la vez. Aceptarla requiere administración y vuelve a comprobar la disponibilidad de quien se incorpora. Los invitados sin otra función y las fichas de menor no participan en turnos.
 
 Cada consulta de permisos evalúa la temporada activa y el intervalo de comienzo incluido y fin excluido. No depende de una tarea periódica. Una salida anticipada retira el acceso temporal. El horario de caja o barra no condiciona la configuración de administración. La venta en barra comprueba ubicación y evento, la apertura y cierre de caja comprueban ubicación y el registro en puerta comprueba el evento. Al quitar a una persona del equipo se cancelan sus asignaciones vigentes y se cierran los fichajes. Los voluntarios ven sus propios horarios y las plazas abiertas sin los nombres de otras personas. Los avisos del calendario son internos.
+
+## Diario y tesorería
+
+La migración 0014 añade asientos y cierres. Cada asiento tiene una cuenta de debe y otra de haber con el mismo importe positivo en céntimos. La presentación simplificada utiliza el mismo diario. Cada rectificación manual tiene un enlace único al asiento original. La aprobación de reembolsos requiere un administrador distinto del solicitante. El cierre conserva cuentas, importes e identificadores de los asientos. El registro de auditoría y el motivo de reapertura se conservan.
+
+La integración calcula diferencias agrupadas por pareja de cuentas frente a la operativa neta. Los recibos pendientes, las ventas anuladas y las entradas revocadas quedan fuera. Los importes de consumo en puntos no se suman de nuevo a las recargas. Una devolución posterior produce una diferencia de signo contrario. Los albaranes recibidos generan deuda por la compra neta de devoluciones y abonos. Se supone que sus pagos se hacen por banco. Se agrupan TPV y domiciliaciones en banco y el efectivo en caja. Los saldos de extractos y arqueos se muestran como referencias independientes. No se contabilizan automáticamente como otro ingreso.
+
+La clasificación de cuentas es orientativa para la demo. No incluye liquidaciones tributarias ni presentación de libros oficiales.

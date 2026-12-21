@@ -71,6 +71,12 @@ Los socios pueden consultar la carta y los alérgenos, pedir desde el móvil o a
 - Asignación temporal de funciones de caja, barra, cocina y acceso. Un administrador puede limitar sus turnos de caja sin perder sus ajustes.
 - Avisos en el calendario, fichajes e informe de horas previstas y realizadas con exportación CSV.
 
+### Tesorería e informes
+
+- Registro simplificado o por partida doble, plan de cuentas, caja, banco y deudas con proveedores. Integración de cobros confirmados, ventas, entradas, recargas y compras.
+- Presupuestos y desviaciones, patrocinios, donaciones, subvenciones y solicitudes de reembolso con revisión por otra persona.
+- Diario con rectificaciones, cierres y reapertura justificada. Exportaciones CSV e informe imprimible para la asamblea.
+
 ### Administración de la plataforma
 
 - Alta, suspensión y reactivación de cábilas, con módulos configurables por entidad.
