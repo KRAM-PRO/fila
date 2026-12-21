@@ -36,6 +36,7 @@ import {
 import { identity, logoUrl } from "./branding";
 import { Scene } from "./scene";
 import { Emblem, History, Select } from "./common";
+import { PlanChoice } from "./payment-plans";
 import { Schedule } from "./billing";
 import type { BillingData, Quote } from "./billing-model";
 export type Save = (body: object, msg: string) => Promise<boolean>;
@@ -210,7 +211,7 @@ export function Payment({
             </label>
           )}
           <p className="hint">
-            Al continuar, el importe quedará reservado. El pago se realizará en
+            Al continuar, el importe quedará reservado. El pago se realizará en{" "}
             {!production ? "el entorno de pruebas de " : ""}
             {stripe ? "Stripe" : "Redsys"}.{" "}
             {production ? "Es un pago real. " : ""}Los puntos dependen de la
@@ -526,10 +527,26 @@ export function Wallet({
             {fee.award} puntos{" "}
             {done ? "asignados" : "bloqueados hasta completar la cuota"}
           </div>
-          {!done && <Schedule q={q} />}
+          {(!done || q.calculation) && <Schedule q={q} />}
+          {!archived &&
+            !done &&
+            !!q.choices?.length &&
+            member.id === fee.household && (
+              <PlanChoice
+                q={q}
+                name={member.fullname}
+                busy={busy}
+                submit={(v) => submit("billing", v)}
+              />
+            )}
           {canPay && !archived && !done && !q.blocked && q.left > 0 && (
             <button className="primary" onClick={() => pay(member)}>
-              Simular pago · {money(q.next || q.left)}
+              {data.local
+                ? data.rights.cash
+                  ? "Registrar cobro"
+                  : "Pagar por TPV"
+                : "Simular pago"}{" "}
+              · {money(q.next || q.left)}
             </button>
           )}
         </section>

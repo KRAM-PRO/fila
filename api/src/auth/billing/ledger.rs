@@ -46,8 +46,9 @@ impl Rules {
         )
     }
 }
-#[derive(Default, Serialize, FromRow)]
+#[derive(Default, Clone, Serialize, FromRow)]
 pub struct Terms {
+    pub plan_options: String,
     pub household: i64,
     pub title: String,
     pub calculation: String,
@@ -101,6 +102,8 @@ pub struct Rate {
     pub discount_bp: i64,
     #[serde(default)]
     pub bands: Vec<pricing::Band>,
+    #[serde(default)]
+    pub plans: Vec<i64>,
     pub award: i64,
     pub min: i64,
     pub max: i64,
@@ -120,6 +123,7 @@ impl Rate {
     pub fn validate(&self) -> Result<()> {
         name(&self.title)?;
         self.validate_bands()?;
+        self.allowed_plans()?;
         ensure(
             (1..=12).contains(&self.min)
                 && (self.min..=12).contains(&self.max)
@@ -220,6 +224,7 @@ impl Ledger<'_> {
                 || approval == estimate.approval,
             "Vuelve a calcular la cuota y confirma el desglose antes de guardarlo.",
         )?;
+        let plan_options = serde_json::to_string(&v.allowed_plans()?).map_err(fail)?;
         let due = estimate.calculation.due;
         let award = estimate.calculation.award;
         let calculation = serde_json::to_string(&estimate.calculation).map_err(fail)?;
@@ -233,10 +238,10 @@ impl Ledger<'_> {
             .bind(award)
             .execute(&mut *self.c)
             .await?;
-        sqlx::query("INSERT INTO fee_terms(org,yr,household,title,plan,opens,closes,grace,penalty,percent,calculation)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(org,yr,household) DO UPDATE SET
-    title=excluded.title,calculation=excluded.calculation,plan=excluded.plan,opens=excluded.opens,closes=excluded.closes,grace=excluded.grace,penalty=excluded.penalty,percent=excluded.percent,extension='',reason=''")
-    .bind(self.org).bind(self.yr).bind(h).bind(v.title).bind(v.plan).bind(v.opens).bind(v.closes).bind(v.grace).bind(v.penalty).bind(i64::from(v.percent)).bind(calculation).execute(&mut *self.c).await?;
+        sqlx::query("INSERT INTO fee_terms(org,yr,household,title,plan,opens,closes,grace,penalty,percent,calculation,plan_options)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT(org,yr,household) DO UPDATE SET
+    title=excluded.title,calculation=excluded.calculation,plan=excluded.plan,plan_options=excluded.plan_options,opens=excluded.opens,closes=excluded.closes,grace=excluded.grace,penalty=excluded.penalty,percent=excluded.percent,extension='',reason=''")
+    .bind(self.org).bind(self.yr).bind(h).bind(v.title).bind(v.plan).bind(v.opens).bind(v.closes).bind(v.grace).bind(v.penalty).bind(i64::from(v.percent)).bind(calculation).bind(plan_options).execute(&mut *self.c).await?;
         Ok(())
     }
     pub async fn charge(&mut self, input: Attempt<'_>, season: &Season) -> Result<Value> {
@@ -468,6 +473,9 @@ impl Ledger<'_> {
 }
 #[derive(Serialize)]
 pub struct Quote {
+    pub plan: i64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<plans::Choice>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub calculation: Option<pricing::Calculation>,
     pub household: i64,
@@ -520,6 +528,8 @@ pub fn quote(t: &Terms, s: &Season, f: &Fee, pending: i64, day: Date) -> Result<
         }
     }
     Ok(Quote {
+        plan: t.plan,
+        choices: vec![],
         calculation: None,
         household: f.household,
         pending,

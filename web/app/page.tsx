@@ -1223,7 +1223,9 @@ function Workspace() {
           <Modal
             title={
               form === "payment"
-                ? "Registrar cobro"
+                ? r.cash
+                  ? "Registrar cobro"
+                  : "Pagar mi cuota"
                 : form === "enrol"
                   ? "Nueva cuota"
                   : product.id

@@ -10,6 +10,8 @@ export type Calculation = {
   award: number;
 };
 export type Quote = {
+  plan: number;
+  choices?: { plan: number; schedule: [string, number][] }[];
   calculation?: Calculation;
   household: number;
   pending: number;
@@ -50,6 +52,7 @@ export type Rules = {
 };
 export type Line = [string, string, string, number, string, string];
 export type Rate = {
+  plans?: number[];
   bands?: Band[];
   discount_bp?: number;
   title: string;

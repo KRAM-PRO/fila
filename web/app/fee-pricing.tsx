@@ -1,3 +1,4 @@
+import { OfferedPlans } from "./payment-plans";
 import { FormEvent, useState } from "react";
 import { Calculator, Check, Plus, Trash2 } from "lucide-react";
 import { code, Data, money, number } from "./model";
@@ -223,6 +224,7 @@ export function AssignFee({
               ? "Pago único"
               : rate.plan + " plazos"}
         </small>
+        <OfferedPlans rate={rate} />
       </div>
       {!options.length ? (
         <p className="hint">No quedan familias activas sin recibos.</p>

@@ -7,6 +7,7 @@ pub(crate) mod gateway;
 mod iso;
 mod ledger;
 mod norma43;
+mod plans;
 mod pricing;
 mod redsys;
 mod sepa;
@@ -65,20 +66,20 @@ impl Ledger<'_> {
         })
         .fetch_all(&mut *self.c)
         .await?;
-        let pending:Vec<(i64,i64)>=sqlx::query_as("SELECT household,CAST(SUM(cents) AS BIGINT) FROM receipt WHERE org=$1 AND yr=$2 AND status IN ('pending','prepared','sent','waiting') GROUP BY household").bind(self.org).bind(self.yr).fetch_all(&mut *self.c).await?;
+        // Include all households with receipts, even if the outstanding sum is zero.
+        let recorded:std::collections::BTreeMap<i64,i64>=sqlx::query_as::<_,(i64,i64)>("SELECT household,CAST(SUM(CASE WHEN status IN ('pending','prepared','sent','waiting') THEN cents ELSE 0 END) AS BIGINT) FROM receipt WHERE org=$1 AND yr=$2 GROUP BY household").bind(self.org).bind(self.yr).fetch_all(&mut *self.c).await?.into_iter().collect();
         let mut quotes = vec![];
         for f in fees {
             let t = terms.iter().find(|t| t.household == f.household);
-            let n = pending
-                .iter()
-                .find(|v| v.0 == f.household)
-                .map(|v| v.1)
-                .unwrap_or(0);
+            let n = recorded.get(&f.household).copied().unwrap_or(0);
             let mut item = quote(t.unwrap_or(&Terms::default()), season, f, n, today())?;
             if (admin || (rights.wallet && rights.member == f.household))
                 && let Some(t) = t.filter(|t| !t.calculation.is_empty())
             {
                 item.calculation = Some(serde_json::from_str(&t.calculation).map_err(fail)?);
+                if !recorded.contains_key(&f.household) {
+                    item.choices = t.calendars(season, f)?;
+                }
             }
             quotes.push(item);
         }
@@ -217,6 +218,10 @@ enum Action {
     Rate {
         rate: Rate,
     },
+    ChoosePlan {
+        household: i64,
+        plan: i64,
+    },
     Estimate {
         household: i64,
         code: String,
@@ -313,6 +318,9 @@ pub async fn change(
     Json(input): Json<Command>,
 ) -> Output {
     let u = user(&pool, &h).await?;
+    if let Action::ChoosePlan { household, plan } = &input.change {
+        return plans::select(&pool, &u, &org, yr, input.revision, *household, *plan).await;
+    }
     if matches!(&input.change, Action::Estimate { .. }) {
         return pricing::preview(&pool, &u, &org, yr, &input).await;
     }
@@ -379,7 +387,7 @@ pub async fn change(
             result["code"] = json!(code);
             format!("Nuevo tipo de cuota · {}", rate.title)
         }
-        Action::Estimate { .. } => return Err(denied()),
+        Action::ChoosePlan { .. } | Action::Estimate { .. } => return Err(denied()),
         Action::Assign {
             household,
             code,

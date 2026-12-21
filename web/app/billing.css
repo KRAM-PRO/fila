@@ -304,3 +304,14 @@
 .fee-band .fields > label {
   min-width: 0;
 }
+
+.plan-picker {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.plan-picker label {
+  flex: 1 1 185px;
+  min-width: 0;
+}

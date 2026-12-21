@@ -114,7 +114,16 @@ impl Rate {
         let reduction = (net * self.discount_bp + 5000) / 10000;
         let due = net - reduction;
         ensure(
-            (self.plan.max(1)..=100000000).contains(&due) && award <= 1000000,
+            (self
+                .plans
+                .iter()
+                .copied()
+                .max()
+                .unwrap_or(0)
+                .max(self.plan)
+                .max(1)..=100000000)
+                .contains(&due)
+                && award <= 1000000,
             "El importe no admite esos plazos o el total de euros o puntos supera el límite.",
         )?;
         Ok(Calculation {

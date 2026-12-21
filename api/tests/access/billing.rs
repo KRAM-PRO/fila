@@ -285,3 +285,59 @@ async fn family_brackets_preview_approval_and_unlock() {
     pay(&a, 181, "Efectivo", 12500, 200).await;
     assert_eq!(read(&a).await["fees"][140]["balance"], 87);
 }
+
+#[tokio::test]
+async fn holder_can_choose_offered_schedule_until_first_receipt() {
+    let (a, p) = fixture().await;
+    call(
+        &a,
+        &url("lluna"),
+        "admin",
+        json!({"action":"enrol","people":[["Joan",false],["Andrea",false]],"due":1000,"award":1}),
+        200,
+    )
+    .await;
+    common::fixture(&p, "holder", "socio", Some(181)).await;
+    common::fixture(&p, "partner", "socio", Some(182)).await;
+    let rate = json!({"action":"rate","rate":{"title":"Elección de plazos","base":10000,"adult":0,"minor":0,
+        "discount":0,"award":85,"min":2,"max":5,"plan":1,"plans":[3,0,3],"opens":"2020-01-01","closes":"2099-12-30",
+        "grace":2,"percent":false,"penalty":0}});
+    let code = api(&a, rate, 200).await;
+    api(
+        &a,
+        json!({"action":"assign","household":181,"code":code["code"]}),
+        200,
+    )
+    .await;
+    let own = call(&a, &url("lluna"), "holder", Value::Null, 200).await.0;
+    let choices = &own["billing"]["quotes"][0]["choices"];
+    assert_eq!(choices.as_array().unwrap().len(), 3);
+    assert_eq!(choices[2]["schedule"][2][1], 3334);
+    let change = json!({"action":"choose_plan","household":181,"plan":3});
+    let path = format!("/api/billing/lluna/{}", seed::current());
+    let command = json!({"change":change,"revision":own["revision"]});
+    for role in ["soc", "partner", "kid", "cash"] {
+        call(&a, &path, role, command.clone(), 403).await;
+    }
+    api(
+        &a,
+        json!({"action":"choose_plan","household":181,"plan":2}),
+        422,
+    )
+    .await;
+    call(&a, &path, "holder", command.clone(), 200).await;
+    call(&a, &path, "holder", command, 409).await;
+    let state = call(&a, &url("lluna"), "holder", Value::Null, 200).await.0;
+    assert_eq!(state["billing"]["quotes"][0]["next"], 3333);
+    assert_eq!(state["fees"][0]["paid"], 0);
+    assert_eq!(state["fees"][0]["award"], 85);
+    pay(&a, 181, "Domiciliación", 3333, 200).await;
+    let state = call(&a, &url("lluna"), "holder", Value::Null, 200).await.0;
+    assert!(state["billing"]["quotes"][0].get("choices").is_none());
+    api(
+        &a,
+        json!({"action":"choose_plan","household":181,"plan":1}),
+        422,
+    )
+    .await;
+}

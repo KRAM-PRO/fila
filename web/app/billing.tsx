@@ -18,6 +18,7 @@ import { Terminal } from "./checkout";
 import { TopupAdmin } from "./topups";
 import { channelName, paymentStatus } from "./billing-model";
 import { AgeEditor, AssignFee, Breakdown, readBands } from "./fee-pricing";
+import { OfferedPlans, PlanEditor, PlanChoice } from "./payment-plans";
 import { BankXml } from "./bank-xml";
 import {
   batchReview,
@@ -379,6 +380,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
             min: n("min"),
             max: n("max"),
             plan: n("plan"),
+            plans: f.getAll("plans").map(Number),
             balance_mode: field("balance_mode"),
             opens: field("opens"),
             closes: field("closes"),
@@ -746,6 +748,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                       ? " · " + number(r.discount_bp / 100) + " % adicional"
                       : ""}
                   </small>
+                  <OfferedPlans rate={r} />
                   {r.bands?.map((b) => (
                     <small key={b.from}>
                       {b.from}–{b.to} años · {money(b.cents)} por persona
@@ -785,6 +788,14 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                       <summary>Desglose inicial</summary>
                       <Breakdown value={q.calculation} />
                     </details>
+                  )}
+                  {!archived && !!q.choices?.length && (
+                    <PlanChoice
+                      q={q}
+                      submit={submit}
+                      busy={busy}
+                      name={family(q.household)}
+                    />
                   )}
                   <b>{money(q.left)}</b>
                 </div>
@@ -1180,13 +1191,6 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                       type="number"
                       value={75}
                     />
-                    <Field
-                      name="plan"
-                      label="Número de plazos"
-                      type="number"
-                      max={24}
-                      value={0}
-                    />
                   </div>
                   <label>
                     Descuento adicional (%)
@@ -1213,10 +1217,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                       <option value="mixed">Mixto</option>
                     </select>
                   </label>
-                  <small>
-                    0 para aportaciones libres, 1 para pago único o hasta 24
-                    plazos.
-                  </small>
+                  <PlanEditor />
                   <div className="fields">
                     <Field
                       name="opens"

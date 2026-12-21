@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.13 Beta
+# Servicios de producción · Filà 0.15.14 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -48,6 +48,16 @@ En **Cobros y banco → Tipos de cuota → Nuevo tipo** define la base por famil
 Los 87 puntos de cuota siguen bloqueados hasta completar el pago según las reglas de confirmación. Los recargos y devoluciones posteriores se registran aparte.
 
 La administración y el titular pueden consultar **Cómo se calculó la cuota** en el detalle del pago. Se guardan los importes y las cantidades agrupadas por tramo. Las edades introducidas para calcularla se descartan. Las asignaciones antiguas conservan el importe original. Al renovar familias, revisa la edad y vuelve a asignar la tarifa de la nueva temporada antes de cobrar si quieres actualizar el cálculo.
+
+## Planes de pago a elección del titular
+
+**Administración**. En **Cobros y banco → Tipos de cuota → Nuevo tipo** selecciona el plan inicial. Puedes ofrecer aportaciones libres, pago único o de 2 a 24 plazos. Para habilitar una alternativa, elígela y pulsa **Añadir**. Puedes quitarla antes de guardar. Sin alternativas, la cuota conserva un solo calendario. Los tipos ya existentes conservan sus condiciones.
+
+**Titular**. En **Mi carnet**, selecciona tu propio carnet y pulsa **Elegir plan de pago**. Podrás comparar las fechas y los importes antes de guardar. El plan afecta a toda la familia. En una cuota de 100 €, por ejemplo, tres plazos reparten el importe en 33,33 €, 33,33 € y 33,34 €. En aportaciones libres eliges el importe en cada pago. Con pago único abonas todo el saldo pendiente.
+
+**Guardar plan** conserva la cuota y los puntos. El pago es una acción independiente. Al pagar por TPV, revisa el importe y continúa en la pasarela del comercio. La cábila también puede atender al titular desde **Cobros y banco → Tipos de cuota → Vencimientos**. El historial identifica a quien realizó el cambio.
+
+La elección queda disponible durante la temporada activa hasta el final del plazo, incluida una prórroga y los días de gracia configurados, siempre que todavía no haya recibos. El primer recibo fija el calendario, incluso si queda pendiente, se anula o se devuelve. La elección del plan no cambia los métodos de pago admitidos ni la regla de confirmación de los puntos.
 
 ## TPV de cuotas
 
