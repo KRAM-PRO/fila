@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.8 Beta
+# Servicios de producción · Filà 0.15.9 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -155,6 +155,44 @@ FILA_GOOGLE_CLASS=<sufijo-de-la-clase>
 ```
 
 Reinicia Filà. El titular puede solicitar el pase desde su carnet. El servidor aplica el estado y saldo actuales al leer el QR.
+
+## Acceso e invitaciones por correo
+
+El inicio de sesión por correo y el envío de invitaciones son opcionales. Se configuran de forma independiente de las campañas. El buzón de acceso debe ser personal, estar protegido y permanecer bajo el control del titular. Si varias personas usan la misma dirección, mantén desactivado este método de acceso.
+
+### Configurar el remitente
+
+La instalación debe tener su dominio HTTPS definitivo en `FILA_PUBLIC_ORIGIN` y una cuenta administradora ya creada. Utiliza una [clave de envío de Resend](https://resend.com/docs/dashboard/api-keys/introduction) autorizada para los [dominios verificados](https://resend.com/docs/dashboard/domains/introduction) de los remitentes. Evita la reescritura y el seguimiento de enlaces en mensajes de acceso.
+
+1. Edita `/etc/fila/fila.env` con `sudoedit`. Este archivo es privado, propiedad de `root` y de modo `0600`. Sustituye la clave y los correos de ejemplo.
+
+```ini
+FILA_ACCESS_RESEND_KEY=<clave-de-envio>
+FILA_ACCESS_FROM=acceso@fila.ejemplo.es
+FILA_INVITATION_SENDERS='{"la-estrella":"altas@estrella.ejemplo.es","la-torre":"altas@torre.ejemplo.es"}'
+```
+
+2. Conserva `FILA_ACCESS_FROM` para habilitar el acceso por correo en toda la instalación. Para permitir solo invitaciones, omítela. La lista `FILA_INVITATION_SENDERS` autoriza el envío de invitaciones únicamente para las cábilas indicadas. Puedes omitirla si solo necesitas el acceso.
+3. Reinicia con `sudo systemctl restart fila`. La API envía estos mensajes directamente a Resend con la clave indicada. Este servicio es independiente del temporizador de campañas. Al solicitar un mensaje se puede consumir cuota de la cuenta del proveedor.
+
+### Activar el acceso en Mi cuenta
+
+Entra con tu contraseña o tu llave. Abre **Mi cuenta → Activar acceso por correo**, confirma la contraseña y pulsa **Enviar código**. Escribe las ocho cifras que recibirás en el correo asociado a tu cuenta. Si utilizas segundo factor, introduce también el código de tu autenticador o uno de recuperación. El acceso por correo se activa para la cuenta en todas sus cábilas.
+
+En el siguiente inicio de sesión pulsa **Entrar por correo**, indica tu dirección y elige una de estas opciones cuando recibas el mensaje.
+
+- **Código**. Introduce las ocho cifras en la misma pantalla donde las pediste. Si tienes una invitación en curso, este método permite continuar en esa pestaña.
+- **Enlace**. Ábrelo en el navegador y confirma la dirección en la que lo recibiste. Puede ser otro dispositivo. Continúa únicamente si solicitaste el acceso.
+
+El enlace y el código caducan a los diez minutos. Una vez dentro se invalidan las solicitudes de acceso pendientes de esa cuenta. Cinco fallos invalidan una solicitud. Se permiten hasta tres solicitudes por dirección en cinco minutos. El segundo factor sigue siendo obligatorio cuando está configurado. No compartas mensajes ni códigos.
+
+Si no llega el correo, revisa el buzón no deseado, el remitente y las credenciales del servidor. La respuesta pública es la misma para una dirección desconocida, una cuenta con esta opción desactivada y una cuenta habilitada. La contraseña y las llaves siguen disponibles. **Mi cuenta → Desactivar acceso por correo** invalida los enlaces y códigos pendientes y cierra las demás sesiones iniciadas por correo. El PIN de turno de caja o barra se mantiene separado.
+
+### Enviar una invitación
+
+En **Equipo y roles** crea una invitación personal o utiliza **Crear invitación para el responsable** en la ficha familiar. Al mostrar el QR, revisa la dirección y pulsa **Enviar invitación desde Filà**. Solo puede enviarla la cuenta administradora que la creó. El servidor obtiene el correo de la invitación guardada. También puedes copiar el enlace o abrir un borrador en tu cliente de correo.
+
+Crear el enlace no envía el mensaje. La aceptación del proveedor se muestra al remitente. El destinatario debe abrir el enlace y crear una cuenta o iniciar sesión con la dirección invitada. El enlace caduca a las 48 horas de crearse y se puede revocar desde **Equipo y roles**. Si cierras el diálogo antes de enviarlo, crea una nueva invitación para sustituir la anterior.
 
 ## Correo, SMS, WhatsApp y avisos de Wallet
 

@@ -328,3 +328,17 @@ button.team-row {
     gap: 14px;
   }
 }
+
+.mail-digits {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.22em;
+  text-align: center;
+  min-height: 48px;
+}
+.mail-recipient {
+  overflow-wrap: anywhere;
+}
+.login-card small {
+  line-height: 1.55;
+}

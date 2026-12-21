@@ -43,6 +43,7 @@ const permissions: Record<string, string> = {
 };
 export const roleName = (r: string) => labels[r] || r;
 type Status = {
+  mail: boolean;
   local: boolean;
   first: boolean;
   active: boolean;
@@ -228,6 +229,7 @@ export function Gate({ children }: { children: ReactNode }) {
   const [s, set] = useState<Status>(),
     [error, err] = useState(""),
     [invite, setInvite] = useState(""),
+    [mailSecret, readSecret] = useState(""),
     [application, apply] = useState(""),
     [pending, wait] = useState(false);
   const checked = useRef(false);
@@ -237,8 +239,17 @@ export function Gate({ children }: { children: ReactNode }) {
       const token = new URLSearchParams(location.hash.slice(1)).get(
         "solicitud",
       );
-      if (token) apply(token);
-      if (inv) {
+      const access = new URLSearchParams(location.hash.slice(1)).get("acceso");
+      if (access !== null) {
+        history.replaceState(
+          history.state,
+          "",
+          location.pathname + location.search,
+        );
+        if (/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/.test(access))
+          readSecret(access);
+      } else if (token) apply(token);
+      if (inv && access === null) {
         setInvite(inv);
         history.replaceState(
           history.state,
@@ -369,7 +380,12 @@ export function Gate({ children }: { children: ReactNode }) {
             <button onClick={() => setInvite("")}>Volver</button>
           </div>
         ) : (
-          <Login status={s} invite={invite} />
+          <Login
+            status={s}
+            invite={invite}
+            secret={mailSecret}
+            clearSecret={() => readSecret("")}
+          />
         )}
         <small className="auth-footer">
           <LockKeyhole size={13} />
@@ -381,7 +397,176 @@ export function Gate({ children }: { children: ReactNode }) {
     </div>
   );
 }
-function Login({ status, invite }: { status: Status; invite: string }) {
+function OneTime({ value, set }: { value: string; set: (v: string) => void }) {
+  return (
+    <label>
+      Código del correo
+      <input
+        required
+        autoComplete="one-time-code"
+        inputMode="numeric"
+        className="mail-digits"
+        type="text"
+        maxLength={9}
+        value={value}
+        pattern="[0-9]{8}"
+        placeholder="00000000"
+        onChange={(e) => set(e.target.value.replace(/\s/g, "").slice(0, 8))}
+      />
+    </label>
+  );
+}
+
+function MailLogin({
+  initialEmail,
+  secret,
+  invite,
+  back,
+}: {
+  initialEmail: string;
+  secret: string;
+  invite: string;
+  back: () => void;
+}) {
+  const [email, mail] = useState(initialEmail),
+    [ticket, select] = useState(secret.split(".")[0] || ""),
+    [proof, setProof] = useState(secret.split(".")[1] || ""),
+    [code, enter] = useState(""),
+    [factor, need] = useState(false),
+    [busy, wait] = useState(false),
+    [error, err] = useState("");
+  const viaLink = !!secret;
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    wait(true);
+    err("");
+    try {
+      if (!ticket) {
+        const result = await api<{ ticket: string }>("/api/auth/mail", {
+          action: "request",
+          email,
+        });
+        select(result.ticket);
+        return;
+      }
+      const result = await api<LoginResult>("/api/auth/mail", {
+        action: "confirm",
+        ticket,
+        proof,
+        email,
+        code,
+      });
+      if (result.factor) {
+        need(true);
+        return;
+      }
+      syncTabs();
+      if (invite) location.hash = "invite=" + encodeURIComponent(invite);
+      location.reload();
+    } catch (e) {
+      err(message(e));
+      enter("");
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <form className="login-card" onSubmit={submit}>
+      <div className="access-symbol">{factor ? <ShieldCheck /> : <Mail />}</div>
+      <div>
+        <p className="kicker">ACCESO A FILÀ</p>
+        <h1>
+          {factor
+            ? "Verifica tu identidad"
+            : viaLink
+              ? "Confirma tu correo"
+              : ticket
+                ? "Revisa tu correo"
+                : "Entrar por correo"}
+        </h1>
+        <p className="hint">
+          {factor
+            ? "Introduce el segundo factor de tu cuenta para terminar."
+            : viaLink
+              ? "Continúa solo si pediste este acceso. Escribe la dirección en la que recibiste el enlace."
+              : ticket
+                ? "Si tienes el acceso por correo activado, recibirás un enlace y un código de ocho cifras. Utiliza uno de los dos en diez minutos."
+                : "Usa la dirección de tu cuenta. Para recibir un enlace, activa antes esta opción en Mi cuenta."}
+        </p>
+      </div>
+      {factor ? (
+        <Factor code={code} set={enter} />
+      ) : ticket && !viaLink ? (
+        <>
+          <strong className="mail-recipient">{email}</strong>
+          <OneTime value={proof} set={setProof} />
+          <small>
+            Escribe el código en esta pestaña. Si no encuentras el mensaje,
+            revisa el correo no deseado.
+          </small>
+        </>
+      ) : (
+        <label>
+          Correo electrónico
+          <input
+            autoComplete="email"
+            type="email"
+            maxLength={240}
+            placeholder="nombre@ejemplo.es"
+            required
+            value={email}
+            onChange={(e) => mail(e.target.value)}
+          />
+        </label>
+      )}
+      <ErrorText text={error} />
+      <button className="primary" disabled={busy}>
+        {busy
+          ? "Un momento…"
+          : !ticket
+            ? "Pedir enlace y código"
+            : factor
+              ? "Entrar"
+              : viaLink
+                ? "Confirmar acceso"
+                : "Verificar código"}{" "}
+        <ArrowRight size={17} />
+      </button>
+      {ticket && !factor && !viaLink && (
+        <button
+          type="button"
+          className="link"
+          disabled={busy}
+          onClick={() => {
+            select("");
+            setProof("");
+            err("");
+          }}
+        >
+          Cambiar correo o pedir otro código
+        </button>
+      )}
+      <button type="button" className="link" disabled={busy} onClick={back}>
+        <ArrowLeft size={16} />
+        Volver al inicio de sesión
+      </button>
+    </form>
+  );
+}
+
+function Login({
+  status,
+  invite,
+  secret,
+  clearSecret,
+}: {
+  status: Status;
+  invite: string;
+  secret: string;
+  clearSecret: () => void;
+}) {
+  const [viaMail, chooseMail] = useState(Boolean(secret));
   const [mode, change] = useState(
     status.first
       ? "setup"
@@ -464,6 +649,19 @@ function Login({ status, invite }: { status: Status; invite: string }) {
       setBusy(false);
     }
   }
+  if (viaMail && mode === "login" && status.mail)
+    return (
+      <MailLogin
+        initialEmail={email}
+        secret={secret}
+        invite={invite}
+        back={() => {
+          chooseMail(false);
+          clearSecret();
+          back();
+        }}
+      />
+    );
   if (codes)
     return (
       <div className="login-card">
@@ -566,6 +764,21 @@ function Login({ status, invite }: { status: Status; invite: string }) {
                   : "Entrar"}
         <ArrowRight size={17} />
       </button>
+      {mode === "login" && !factor && status.mail && (
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy}
+          onClick={() => {
+            back();
+            setPassword("");
+            chooseMail(true);
+          }}
+        >
+          <Mail size={17} />
+          Entrar por correo
+        </button>
+      )}
       {mode === "login" && !factor && keySupport() && (
         <button
           className="secondary"
@@ -608,7 +821,10 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
   type Model = {
     pin: boolean;
     mfa: boolean;
+    mail_ready: boolean;
+    mail_active: boolean;
     sessions: {
+      mail: boolean;
       current: boolean;
       sid: string;
       device: string;
@@ -622,6 +838,8 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
     [error, err] = useState(""),
     [mode, choose] = useState(""),
     [busy, wait] = useState(false);
+  const [mailTicket, setMailTicket] = useState(""),
+    [mailDigits, setMailDigits] = useState("");
   const [password, current] = useState(""),
     [value, entry] = useState(""),
     [success, done] = useState(""),
@@ -642,7 +860,33 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
     err("");
     done("");
     try {
-      if (body.action === "add-key") {
+      if (body.action === "mail_on" || body.action === "mail_off") {
+        if (body.action === "mail_on" && !mailTicket) {
+          const challenge = await api<{ ticket: string }>("/api/auth/mail", {
+            action: "enrol",
+            current: password,
+          });
+          current("");
+          setMailTicket(challenge.ticket);
+          return;
+        }
+        const res = await api<LoginResult>(
+          "/api/auth/mail",
+          body.action === "mail_on"
+            ? {
+                action: "activate",
+                ticket: mailTicket,
+                proof: mailDigits,
+                code: value,
+              }
+            : { action: "disable", current: password, code: value },
+        );
+        if (res.factor) {
+          await refresh();
+          err("Introduce el código del autenticador.");
+          return;
+        }
+      } else if (body.action === "add-key") {
         const start = await api<KeyStart>("/api/auth/key", {
           action: "enrol",
           password,
@@ -676,6 +920,8 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
   }
   function reset(m: string) {
     choose(m);
+    setMailTicket("");
+    setMailDigits("");
     current("");
     entry("");
     pair(undefined);
@@ -684,6 +930,8 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
   }
   const options: Record<string, string> = {
     password: "Cambiar contraseña",
+    mail_on: "Activar acceso por correo",
+    mail_off: "Desactivar acceso por correo",
     enable: "Activar segundo factor",
     recovery: "Renovar códigos de recuperación",
     pin: "Configurar PIN de turno",
@@ -755,11 +1003,34 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
             }}
           >
             <h2>{options[mode]}</h2>
-            <Password
-              title="Contraseña actual"
-              value={password}
-              set={current}
-            />
+            {mode === "mail_on" && (
+              <p className="hint">
+                {mailTicket
+                  ? "Introduce el código enviado a " +
+                    who.email +
+                    ". Caduca en diez minutos."
+                  : "Confirma tu contraseña para recibir un código en " +
+                    who.email +
+                    ". Solo tú debes tener acceso a ese buzón."}
+              </p>
+            )}
+            {mode === "mail_off" && (
+              <p className="hint">
+                Se invalidarán los enlaces y códigos pendientes y se cerrarán
+                las otras sesiones iniciadas por correo.
+              </p>
+            )}
+            {mode === "mail_on" && mailTicket ? (
+              <OneTime value={mailDigits} set={setMailDigits} />
+            ) : (
+              <Password
+                title="Contraseña actual"
+                value={password}
+                set={current}
+              />
+            )}
+            {((mode === "mail_on" && !!mailTicket) || mode === "mail_off") &&
+              data?.mfa && <Factor code={value} set={entry} />}
             {mode === "password" && (
               <Password
                 fresh
@@ -794,7 +1065,11 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
               <Factor setup={setup} code={value} set={entry} />
             )}
             <button className="primary" disabled={busy}>
-              {mode === "enable" && !setup ? "Mostrar QR" : "Continuar"}
+              {mode === "mail_on" && !mailTicket
+                ? "Enviar código"
+                : mode === "enable" && !setup
+                  ? "Mostrar QR"
+                  : "Continuar"}
             </button>
             <button type="button" onClick={() => reset("")}>
               Cancelar
@@ -805,6 +1080,11 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
             {Object.entries(options)
               .filter(
                 ([id]) =>
+                  !(
+                    id === "mail_on" &&
+                    (!data?.mail_ready || data.mail_active)
+                  ) &&
+                  !(id === "mail_off" && !data?.mail_active) &&
                   !(id === "recovery" && !data?.mfa) &&
                   !(id === "enable" && data?.mfa) &&
                   !(
@@ -861,7 +1141,10 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
                   {s.current ? "Este dispositivo" : "Otra sesión"}
                 </strong>
                 <small>{s.device}</small>
-                <small>{when(s.seen)}</small>
+                <small>
+                  {s.mail ? "Acceso por correo · " : ""}
+                  {when(s.seen)}
+                </small>
               </div>
               {!s.current && (
                 <button
@@ -1129,7 +1412,11 @@ export function Team({
                 Este enlace es personal. Caduca en 48 horas y solo se puede usar
                 una vez en este servidor. Copia el enlace antes de cerrar.
               </p>
-              <Share link={link} address={recipient} />
+              <Share
+                link={link}
+                address={recipient}
+                sender={org.send_invite ? org.org : undefined}
+              />
             </div>
           ) : form === "remove" ? (
             <div className="stack">

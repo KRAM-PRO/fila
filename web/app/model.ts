@@ -37,6 +37,7 @@ export type BrandKit = {
   report: string;
 };
 export type Org = {
+  send_invite: boolean;
   kit: BrandKit;
   rights: Rights;
   years: number[];

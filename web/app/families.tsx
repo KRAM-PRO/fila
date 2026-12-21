@@ -29,7 +29,36 @@ import {
 } from "./model";
 import { template, readFamilies, Family } from "./import";
 
-export function Share({ link, address }: { link: string; address?: string }) {
+export function Share({
+  link,
+  address,
+  sender,
+}: {
+  link: string;
+  address?: string;
+  sender?: string;
+}) {
+  const [sending, wait] = useState(false),
+    [sent, done] = useState(false),
+    [error, err] = useState("");
+  async function send() {
+    if (!sender || sending || sent) return;
+    wait(true);
+    err("");
+    try {
+      const invitation = new URLSearchParams(new URL(link).hash.slice(1)).get(
+        "invite",
+      );
+      await api("/api/invitations/" + encodeURIComponent(sender) + "/send", {
+        invitation,
+      });
+      done(true);
+    } catch (e) {
+      err((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
   const [copied, mark] = useState(false);
   return (
     <div className="stack share-club">
@@ -74,6 +103,29 @@ export function Share({ link, address }: { link: string; address?: string }) {
           Abrir correo
         </a>
       </div>
+      {sender && address && (
+        <div className="stack">
+          <button
+            type="button"
+            className="primary"
+            disabled={sending || sent}
+            onClick={send}
+          >
+            <Mail size={17} />
+            {sending
+              ? "Enviando…"
+              : sent
+                ? "Aceptada por el proveedor"
+                : "Enviar invitación desde Filà"}
+          </button>
+          <small className="mail-recipient">Destinatario · {address}</small>
+          {!!error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
       <p className="hint">
         Comparte este enlace o el QR únicamente con la persona que vaya a
         completar el alta.
@@ -261,7 +313,11 @@ function Edit({
         <p>
           Invitación personal de {family[0].fullname} · válida durante 48 horas.
         </p>
-        <Share link={link} address={contact} />
+        <Share
+          link={link}
+          address={contact}
+          sender={org.send_invite ? org.org : undefined}
+        />
       </div>
     );
   return (

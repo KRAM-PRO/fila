@@ -27,6 +27,15 @@ pub(super) async fn factor(
     value: &str,
     code: &str,
 ) -> Result<()> {
+    factor_in(&mut *db.acquire().await?, k, uid, value, code).await
+}
+pub(super) async fn factor_in(
+    db: &mut AnyConnection,
+    k: &Vault,
+    uid: &str,
+    value: &str,
+    code: &str,
+) -> Result<()> {
     if value.is_empty() {
         return Ok(());
     }
@@ -109,9 +118,11 @@ pub(super) async fn status(State(db): State<AnyPool>, h: HeaderMap) -> Output {
     } else {
         None
     };
+    let production = local(&mut *db.acquire().await?).await?;
     Ok(Json(json!({
+        "mail":production && mail::enabled(),
         "first":first(&db).await?,
-        "local":local(&mut *db.acquire().await?).await?,
+        "local":production,
         "active":revision.is_some(),
         "locked":active.as_ref().is_some_and(|u|u.locked!=0),
         "platformSession":active.as_ref().filter(|u|u.root==1&&u.locked==0).map(|u|digest(&u.sid)),
@@ -273,8 +284,9 @@ pub(super) async fn logout(State(db): State<AnyPool>, h: HeaderMap) -> Result<Re
 pub(super) async fn account(State(db): State<AnyPool>, h: HeaderMap) -> Output {
     let u = user(&db, &h).await?;
     require(u.terminal.is_empty())?;
-    let (mfa,pin):(i64,i64)=sqlx::query_as("SELECT CAST(length(factor) AS BIGINT),CAST(length(pin_hash) AS BIGINT) FROM account WHERE uid=$1").bind(&u.uid).fetch_one(&db).await?;
-    let sessions=sqlx::query_as::<_,(String,String,i64,i64)>("SELECT sid,device,created,seen FROM access_session WHERE uid=$1 AND seen>$2 AND created>$3 ORDER BY seen DESC").bind(&u.uid).bind(now()-1800).bind(now()-43200).fetch_all(&db).await?.into_iter().map(|(sid,device,created,seen)|json!({"current":sid==u.sid,"sid":sid,"device":device,"created":created,"seen":seen})).collect::<Vec<_>>();
+    let (mfa,pin,mail_active):(i64,i64,i64)=sqlx::query_as("SELECT CAST(length(factor) AS BIGINT),CAST(length(pin_hash) AS BIGINT),mail_access FROM account WHERE uid=$1").bind(&u.uid).fetch_one(&db).await?;
+    let mail_ready = local(&mut *db.acquire().await?).await? && mail::enabled();
+    let sessions=sqlx::query_as::<_,(String,String,i64,i64,i64)>("SELECT sid,device,created,seen,via_mail FROM access_session WHERE uid=$1 AND seen>$2 AND created>$3 ORDER BY seen DESC").bind(&u.uid).bind(now()-1800).bind(now()-43200).fetch_all(&db).await?.into_iter().map(|(sid,device,created,seen,via_mail)|json!({"mail":via_mail==1,"current":sid==u.sid,"sid":sid,"device":device,"created":created,"seen":seen})).collect::<Vec<_>>();
     let events = sqlx::query_as::<_, (String, i64, String)>(
         "SELECT action,instant,org FROM access_event WHERE uid=$1 ORDER BY instant DESC LIMIT 15",
     )
@@ -286,7 +298,7 @@ pub(super) async fn account(State(db): State<AnyPool>, h: HeaderMap) -> Output {
         .fetch_all(&db)
         .await?;
     Ok(Json(
-        json!({"mfa":mfa>0,"pin":pin>0,"sessions":sessions,"events":events,"passkeys":keys}),
+        json!({"mail_ready":mail_ready,"mail_active":mail_active==1,"mfa":mfa>0,"pin":pin>0,"sessions":sessions,"events":events,"passkeys":keys}),
     ))
 }
 #[derive(Deserialize)]
@@ -364,6 +376,7 @@ pub(super) async fn change(
                 .bind(&u.uid)
                 .execute(&mut *tx)
                 .await?;
+            mail::purge(&mut tx, &u.uid).await?;
             sqlx::query("DELETE FROM access_session WHERE uid=$1 AND sid<>$2")
                 .bind(&u.uid)
                 .bind(&u.sid)
@@ -443,6 +456,7 @@ pub(super) async fn change(
                     .rows_affected();
             require(n == 1)?;
             codes = recovery(&mut tx, &u.uid).await?;
+            mail::purge(&mut tx, &u.uid).await?;
             sqlx::query("DELETE FROM access_session WHERE uid=$1 AND sid<>$2")
                 .bind(&u.uid)
                 .bind(&u.sid)

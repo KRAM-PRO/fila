@@ -27,6 +27,7 @@ pub mod club;
 pub mod finance;
 pub mod inventory;
 mod keys;
+mod mail;
 pub mod messages;
 pub mod offline;
 pub mod ops;
@@ -116,6 +117,8 @@ pub fn routes() -> Router<AnyPool> {
         .route("/api/auth/start", post(accounts::start))
         .route("/api/auth/register", post(accounts::register))
         .route("/api/auth/login", post(accounts::login))
+        .route("/api/auth/mail", post(mail::access))
+        .route("/api/invitations/{org}/send", post(mail::invitation))
         .route("/api/auth/logout", post(accounts::logout))
         .route(
             "/api/auth/account",
@@ -371,6 +374,19 @@ async fn issue(
     method: &str,
     body: Value,
 ) -> Result<Response> {
+    let mut tx = db.begin().await?;
+    let key = issue_in(&mut tx, h, uid, terminal, method, false).await?;
+    tx.commit().await?;
+    Ok(with_cookie(&key, 43200, body))
+}
+async fn issue_in(
+    tx: &mut AnyConnection,
+    h: &HeaderMap,
+    uid: &str,
+    terminal: &str,
+    method: &str,
+    via_mail: bool,
+) -> Result<String> {
     let key = token();
     let device = h
         .get("user-agent")
@@ -379,15 +395,13 @@ async fn issue(
         .chars()
         .take(185)
         .collect::<String>();
-    let mut tx = db.begin().await?;
     sqlx::query("DELETE FROM access_session WHERE digest=$1 OR seen<=$2 OR created<=$3")
         .bind(cookie(h))
         .bind(now() - 1800)
         .bind(now() - 43200)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("INSERT INTO access_session(digest,sid,uid,device,created,seen,terminal) VALUES ($1,$2,$3,$4,$5,$5,$6)").bind(digest(&key)).bind(Uuid::new_v4().to_string()).bind(uid).bind(device).bind(now()).bind(terminal).execute(&mut *tx).await?;
-    audit(&mut tx, uid, terminal, method).await?;
-    tx.commit().await?;
-    Ok(with_cookie(&key, 43200, body))
+    sqlx::query("INSERT INTO access_session(digest,sid,uid,device,created,seen,terminal,via_mail) VALUES ($1,$2,$3,$4,$5,$5,$6,$7)").bind(digest(&key)).bind(Uuid::new_v4().to_string()).bind(uid).bind(device).bind(now()).bind(terminal).bind(i64::from(via_mail)).execute(&mut *tx).await?;
+    audit(tx, uid, terminal, method).await?;
+    Ok(key)
 }

@@ -126,6 +126,8 @@ pub async fn index(State(db): State<AnyPool>, h: HeaderMap) -> Output {
                 .fetch_all(&mut *conn)
                 .await?;
         let mut row = json!(o);
+        row["send_invite"] =
+            json!(rights.admin && mail::invites(&o.org) && local(&mut conn).await?);
         row["kit"] = json!(crate::brand::kit::read(&mut conn, &o.org).await?);
         row["rights"] = json!(rights);
         row["years"] = json!(years);
@@ -268,7 +270,7 @@ pub async fn change(
                     .await?;
             }
             let key = token();
-            sqlx::query("INSERT INTO invitation(digest,id,issuer,org,email,roles,member_id,expires,grants) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(org,email) DO UPDATE SET digest=excluded.digest,id=excluded.id,issuer=excluded.issuer,roles=excluded.roles,member_id=excluded.member_id,expires=excluded.expires,grants=excluded.grants")
+            sqlx::query("INSERT INTO invitation(digest,id,issuer,org,email,roles,member_id,expires,grants) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(org,email) DO UPDATE SET digest=excluded.digest,id=excluded.id,issuer=excluded.issuer,roles=excluded.roles,member_id=excluded.member_id,expires=excluded.expires,grants=excluded.grants,provider_ref=''")
       .bind(digest(&key)).bind(Uuid::new_v4().to_string()).bind(&u.uid).bind(&org).bind(&mail).bind(&roles).bind(member).bind(now()+172800).bind(&grants).execute(&mut *tx).await.map_err(|_|invalid("La ficha no pertenece a esta cábila."))?;
             response = json!({"invitation":key});
             format!(

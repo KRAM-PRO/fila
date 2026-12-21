@@ -98,6 +98,9 @@ try {
         "FILA_OCR_LANG",
         "FILA_RELAY_KEY",
         "FILA_RESEND_SENDERS",
+        "FILA_ACCESS_RESEND_KEY",
+        "FILA_ACCESS_FROM",
+        "FILA_INVITATION_SENDERS",
       ].includes(key)
     )
       delete api[key];

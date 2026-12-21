@@ -2,7 +2,7 @@ use super::*;
 
 // All credentials stay with the worker. A configured sender is an opt-in per
 // organisation. Never route a previously queued relay message through Resend.
-fn address(raw: &str) -> bool {
+pub(in crate::auth) fn address(raw: &str) -> bool {
     let Some((user, domain)) = raw.split_once('@') else {
         return false;
     };

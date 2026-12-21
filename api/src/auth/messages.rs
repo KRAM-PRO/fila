@@ -1,4 +1,4 @@
-mod direct;
+pub(super) mod direct;
 use super::{ops::*, *};
 use crate::write::ensure;
 use std::collections::BTreeMap as Map;

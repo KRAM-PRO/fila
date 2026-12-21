@@ -823,6 +823,10 @@ pub async fn document(
                 process::{Command, Stdio},
             };
             let mut p = Command::new(bin)
+                .env_remove("FILA_ACCESS_RESEND_KEY")
+                .env_remove("FILA_RELAY_KEY")
+                .env_remove("FILA_DATABASE_URL")
+                .env_remove("FILA_DEMO_DATABASE_URL")
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .spawn()
