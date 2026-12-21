@@ -179,7 +179,7 @@ pub(in crate::auth) async fn operate(
             .fetch_one(&db)
             .await?;
             if size as u64 > LIMIT {
-                return Err(invalid("Esta demo admite copias de hasta 128 MiB."));
+                return Err(invalid("El límite de la copia integrada es de 128 MiB."));
             }
             sqlx::query("VACUUM INTO $1")
                 .bind(tmp.0.to_string_lossy().to_string())

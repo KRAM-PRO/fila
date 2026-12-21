@@ -194,7 +194,7 @@ pub(super) async fn activate(
             .fetch_one(&mut *c)
             .await?;
     ensure(
-        methods.split(',').any(|m| r.allows_payment(m)),
+        methods.split(',').any(|m| r.allows_fee(m)),
         "Activa un método de pago.",
     )?;
     let n = sqlx::query("UPDATE demo_season SET methods=$3 WHERE org=$1 AND yr=$2")

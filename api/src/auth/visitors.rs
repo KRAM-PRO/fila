@@ -257,8 +257,9 @@ pub async fn web(
     let (name,disabled,y):(String,String,i64)=sqlx::query_as("SELECT d.label,p.disabled,c.active FROM demo_org d JOIN org_policy p ON p.org=d.org JOIN club c ON c.org=d.org WHERE p.paused=0 AND p.org=$1").bind(&o).fetch_one(&mut *c).await?;
     let p: Config = read(&mut c, &o, y, "visitors").await?;
     require(enabled(&disabled, "guest"))?;
+    let web = p.guests.web && enabled(&disabled, "tpv") && !local(&mut c).await?;
     let mut data = if a.cents != 0 {
-        require(p.guests.web && enabled(&disabled, "tpv"))?;
+        require(web)?;
         let n = sqlx::query("INSERT INTO visitor_request VALUES($1,$2,$3) ON CONFLICT DO NOTHING")
             .bind(&o)
             .bind(y)
@@ -289,7 +290,7 @@ pub async fn web(
         json!({})
     };
     data["name"] = json!(name);
-    data["web"] = json!(p.guests.web && enabled(&disabled, "tpv"));
+    data["web"] = json!(web);
     data["rate"] = json!(p.guests.rate);
     c.commit().await?;
     Ok(Json(data))

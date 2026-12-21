@@ -3,14 +3,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.4/Fila-0.15.4-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.5/Fila-0.15.5-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.4 · BETA</strong>
+  <strong>Filà 0.15.5 · BETA</strong>
   <br>
-  <sub>62 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Guía de Linux</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.4/Fila-0.15.4-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.4">Notas de versión</a></sub>
+  <sub>62 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.5/Fila-0.15.5-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.5">Notas de versión</a></sub>
 </p>
 
 <p align="center">
+  <a href="#despliegue-en-producción">Instalación</a> ·
   <a href="#cuotas-y-puntos">Cuotas y puntos</a> ·
   <a href="#barra-y-cocina">Barra y cocina</a> ·
   <a href="#banco-y-tesorería">Banco y tesorería</a> ·
@@ -19,7 +20,17 @@
 
 **Filà Beta** reúne el censo, las cuotas familiares, el carnet digital y las ventas de barra. Cada cábila tiene su propio escudo, colores, equipo, calendario y tesorería. Una persona puede pertenecer a varias entidades y mantener saldos y permisos independientes.
 
-La aplicación funciona en móvil y escritorio. Incluye una **demo con 500 socios ficticios** repartidos en tres cábilas y un **piloto vacío** con datos y claves independientes. Hay instaladores para [Linux x86-64](docs/linux.md) y [macOS con Apple Silicon](docs/guia-local.md#empezar-con-el-instalador-de-mac).
+La cábila gestiona su propia instalación. Socios y personal acceden desde el móvil o el ordenador con el navegador.
+
+## Despliegue en producción
+
+[**Instalar Filà en Linux x86-64**](docs/linux.md) · [Configurar TPV, Wallet y avisos](docs/produccion.md) · [Trabajar con Caja Rural](docs/bancos.md#caja-rural-y-ruralvía)
+
+1. **Instala el paquete** en el servidor. Incluye la aplicación web, el servidor Rust, SQLite y las plantillas para systemd y Nginx. Puedes elegir PostgreSQL antes del primer arranque.
+2. **Crea la cuenta administradora** por acceso local o túnel SSH. Activa el segundo factor y guarda los códigos de recuperación.
+3. **Publica tu dominio** con HTTPS, crea la primera cábila y configura cuotas, medios de pago y responsables.
+
+La [guía paso a paso](docs/linux.md) incluye comandos, rutas, permisos, copias de seguridad y actualización del servicio.
 
 ## Cuotas y puntos
 
@@ -44,8 +55,8 @@ El camarero prepara el pedido y lee el QR. Filà comprueba el saldo, la edad y l
   <a href="docs/imagenes/cocina.png"><img src="docs/imagenes/cocina.png" width="26.4%" alt="Comandas, notas y alérgenos en el móvil de cocina"></a>
 </p>
 
-- **Caja** admite puntos, efectivo, tarjeta simulada y pagos mixtos. Incluye apertura, arqueo, tickets, devoluciones y reposición de existencias.
-- **Invitados** pueden adquirir puntos en caja o simular la compra en la web de la demo y usar el QR en el móvil o en un ticket de 58 u 80 mm.
+- **Caja** admite puntos, efectivo y pagos mixtos. Incluye apertura, arqueo, tickets, devoluciones y reposición de existencias.
+- **Invitados** pueden adquirir puntos en caja, consultar el saldo desde el móvil y utilizar un QR en pantalla o impreso en un ticket de 58 u 80 mm.
 - **Almacén** controla recetas, costes, lotes, caducidades, mínimos, traspasos y mermas por ubicación. Permite comparar proveedores y registrar pedidos, albaranes y fianzas.
 - **Pedidos móviles** permiten consultar la carta y los alérgenos, identificar la mesa por QR y seguir la preparación. La venta de alcohol a menores está bloqueada.
 
@@ -61,17 +72,18 @@ La tesorería puede conciliar un único abono de **100 €** con dos recibos de 
 
 | Función | Qué permite hacer |
 |---|---|
-| [Domiciliaciones y extractos](docs/bancos.md) | Registrar mandatos, preparar remesas SEPA Core con envío simulado, importar Norma 43 y revisar avisos XML camt.053, camt.054 y pain.002. |
-| [TPV de cuotas](docs/tpv.md) | La demo permite elegir Redsys con tarjeta y Bizum o Stripe Checkout con tarjeta, retomar pedidos y recibir autorizaciones firmadas en el entorno de pruebas. El piloto mantiene el TPV desactivado. |
+| [Domiciliaciones y extractos](docs/bancos.md) | Registrar mandatos, preparar remesas SEPA Core, registrar el justificante de presentación, importar Norma 43 por cuenta o en conjunto y revisar avisos XML camt.053, camt.054 y pain.002. |
+| [Caja Rural y Ruralvía](docs/bancos.md#caja-rural-y-ruralvía) | Reconocer las 30 cajas del grupo por el IBAN, preparar el XML para N19 y conciliar el extracto de la cuenta elegida. El responsable firma la remesa en Ruralvía Empresas. |
+| [TPV de cuotas](docs/produccion.md#tpv-de-cuotas) | Cobrar cuotas completas o parciales con Redsys, Bizum si está contratado o Stripe Checkout. Cada cábila activa su propio comercio. Las autorizaciones llegan por notificación firmada. |
 | Contabilidad | Llevar un diario simplificado o por partida doble, controlar presupuestos y deudas, registrar subvenciones y patrocinios y preparar el informe de la asamblea. |
-| Temporadas | Renovar familias, conservar carnets y comparar socios, cuotas y puntos consumidos. El código posterior a 0.15.4 añade la comparativa del diario de ingresos y gastos y su exportación a CSV. |
+| Temporadas | Renovar familias, conservar carnets y comparar socios, cuotas, puntos, ingresos y gastos entre temporadas. Exportar el diario a CSV. |
 
 ## La vida de la cábila
 
 <details>
 <summary><strong>Socios, carnets y privacidad</strong></summary>
 
-Altas manuales, invitaciones por enlace o QR, solicitudes con aprobación e importación de Excel o CSV. El carnet admite fotografía, PIN, QR fijo o temporal, bloqueo, reemisión e impresión. Los socios pueden consultar el origen y la caducidad de sus puntos, simular recargas y solicitar transferencias. Los pases de Apple Wallet y Google Wallet se configuran con las credenciales de cada emisor.
+Altas manuales, invitaciones por enlace o QR, solicitudes con aprobación e importación de Excel o CSV. El carnet admite fotografía, PIN, QR fijo o temporal, bloqueo, reemisión e impresión. Los socios pueden consultar el origen y la caducidad de sus puntos y solicitar transferencias. Los pases de Apple Wallet y Google Wallet se configuran con las credenciales de cada emisor.
 
 Cada entidad gestiona campos privados, documentos, autorizaciones de menores y plazos de conservación. Los titulares pueden consultar, exportar o retirar sus respuestas. El acceso admite segundo factor, llaves de acceso compatibles y cierre remoto de sesiones.
 

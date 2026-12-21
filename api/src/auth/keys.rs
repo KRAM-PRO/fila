@@ -35,8 +35,14 @@ pub(super) async fn passkey(
     h: HeaderMap,
     Json(input): Json<Key>,
 ) -> Result<Response> {
-    let origin = Url::parse("http://localhost:3275").map_err(fail)?;
-    let auth = WebauthnBuilder::new("localhost", &origin)
+    let public =
+        std::env::var("FILA_PUBLIC_ORIGIN").unwrap_or_else(|_| "http://localhost:3275".into());
+    let origin = Url::parse(&public).map_err(fail)?;
+    require(
+        origin.origin().ascii_serialization() == public
+            && (origin.scheme() == "https" || public == "http://localhost:3275"),
+    )?;
+    let auth = WebauthnBuilder::new(origin.host_str().ok_or_else(denied)?, &origin)
         .map_err(fail)?
         .rp_name("Filà")
         .build()

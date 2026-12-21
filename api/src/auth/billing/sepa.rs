@@ -159,7 +159,14 @@ impl Ledger<'_> {
                 .fetch_one(&mut *self.c)
                 .await?;
         let creditor: Creditor = serde_json::from_slice(&vault.open(&raw)?).map_err(fail)?;
-        let id = format!("DEMO-{}", &Uuid::new_v4().simple().to_string()[..24]);
+        let production = local(self.c).await?;
+        let prefix = if production { "FILA" } else { "DEMO" };
+        let concept = if production {
+            "CUOTA FILA"
+        } else {
+            "DEMO FILA"
+        };
+        let id = format!("{prefix}-{}", &Uuid::new_v4().simple().to_string()[..24]);
         let mut total = 0;
         let grouping = match booking.as_str() {
             "group" => "<BtchBookg>true</BtchBookg>",
@@ -185,7 +192,7 @@ impl Ledger<'_> {
             let m: Mandate = serde_json::from_slice(&vault.open(&raw)?).map_err(fail)?;
             snapshots.push((reference, m.reference.clone(), digest(&m.iban)));
             total += r.cents;
-            write!(lines,"<DrctDbtTxInf><PmtId><EndToEndId>{}</EndToEndId></PmtId><InstdAmt Ccy=\"EUR\">{}</InstdAmt><DrctDbtTx><MndtRltdInf><MndtId>{}</MndtId><DtOfSgntr>{}</DtOfSgntr></MndtRltdInf></DrctDbtTx><DbtrAgt><FinInstnId><Othr><Id>NOTPROVIDED</Id></Othr></FinInstnId></DbtrAgt><Dbtr><Nm>{}</Nm></Dbtr><DbtrAcct><Id><IBAN>{}</IBAN></Id></DbtrAcct><RmtInf><Ustrd>DEMO FILA {} {}</Ustrd></RmtInf></DrctDbtTxInf>",
+            write!(lines,"<DrctDbtTxInf><PmtId><EndToEndId>{}</EndToEndId></PmtId><InstdAmt Ccy=\"EUR\">{}</InstdAmt><DrctDbtTx><MndtRltdInf><MndtId>{}</MndtId><DtOfSgntr>{}</DtOfSgntr></MndtRltdInf></DrctDbtTx><DbtrAgt><FinInstnId><Othr><Id>NOTPROVIDED</Id></Othr></FinInstnId></DbtrAgt><Dbtr><Nm>{}</Nm></Dbtr><DbtrAcct><Id><IBAN>{}</IBAN></Id></DbtrAcct><RmtInf><Ustrd>{concept} {} {}</Ustrd></RmtInf></DrctDbtTxInf>",
           xml(reference),money(r.cents),xml(&m.reference),m.signed,xml(&m.holder),m.iban,self.yr,xml(reference)).map_err(fail)?;
             sqlx::query(
                 "UPDATE receipt SET status='prepared',batch=$4 WHERE org=$1 AND yr=$2 AND ref=$3",
@@ -241,7 +248,7 @@ impl Ledger<'_> {
         }
         Ok(json!({"id":id,"xml":document}))
     }
-    pub async fn batch(&mut self, id: &str, send: bool) -> Result<()> {
+    pub async fn batch(&mut self, id: &str, send: bool, reason: &str) -> Result<()> {
         let rows: Vec<Receipt> = sqlx::query_as(
             "SELECT * FROM receipt WHERE org=$1 AND yr=$2 AND batch=$3 AND status='prepared'",
         )
@@ -252,20 +259,24 @@ impl Ledger<'_> {
         .await?;
         ensure(!rows.is_empty(), "La remesa ya se ha procesado.")?;
         if send {
-            sqlx::query(
-                "UPDATE debit_batch SET sent=$4 WHERE org=$1 AND yr=$2 AND id=$3 AND sent=0",
+            let updated=sqlx::query(
+                "UPDATE debit_batch SET sent=$4 WHERE org=$1 AND yr=$2 AND id=$3 AND sent=0 AND quantity=$5 AND amount=$6",
             )
             .bind(self.org)
             .bind(self.yr)
             .bind(id)
-            .bind(now())
+            .bind(now()).bind(rows.len() as i64).bind(rows.iter().map(|r|r.cents).sum::<i64>())
             .execute(&mut *self.c)
-            .await?;
+            .await?.rows_affected();
+            ensure(
+                updated == 1,
+                "Los recibos disponibles no coinciden con la remesa preparada.",
+            )?;
             for mut r in rows {
-                self.status(&r, "sent", "Envío simulado", 0).await?;
+                self.status(&r, "sent", reason, 0).await?;
                 if r.rule == "sent" {
                     r.status = "sent".into();
-                    self.confirm(&r, "Envío simulado", &Uuid::new_v4().to_string(), "")
+                    self.confirm(&r, reason, &Uuid::new_v4().to_string(), "")
                         .await?;
                 }
             }

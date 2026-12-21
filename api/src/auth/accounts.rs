@@ -75,6 +75,9 @@ async fn recovery(conn: &mut AnyConnection, uid: &str) -> Result<Vec<String>> {
     Ok(codes)
 }
 fn local_origin(h: &HeaderMap) -> bool {
+    if std::env::var_os("FILA_PUBLIC_ORIGIN").is_some() {
+        return false;
+    }
     !h.contains_key("origin")
         || h.get("origin")
             .is_some_and(|s| s == "http://localhost:3275" || s == "http://127.0.0.1:3275")

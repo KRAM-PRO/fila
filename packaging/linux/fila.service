@@ -1,0 +1,30 @@
+[Unit]
+Description=Filà · Gestión de cábilas
+After=network.target
+
+[Service]
+Type=simple
+User=fila
+Group=fila
+WorkingDirectory=/opt/fila
+StateDirectory=fila
+StateDirectoryMode=0700
+Environment=FILA_HOME=/var/lib/fila
+EnvironmentFile=/etc/fila/fila.env
+EnvironmentFile=-/etc/fila/cola.env
+ExecStart=/opt/fila/fila servicio
+Restart=on-failure
+RestartSec=8
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

@@ -9,10 +9,11 @@ const failure = (error, status = 422) =>
   );
 export async function POST(req) {
   const origin = req.headers.get("origin");
-  if (
-    !["http://127.0.0.1:3275", "http://localhost:3275"].includes(origin) ||
-    req.headers.get("x-fila-client") !== "web"
-  )
+  const publicOrigin = process.env.FILA_PUBLIC_ORIGIN;
+  const allowed = publicOrigin
+    ? [publicOrigin]
+    : ["http://127.0.0.1:3275", "http://localhost:3275"];
+  if (!allowed.includes(origin) || req.headers.get("x-fila-client") !== "web")
     return failure("Origen no permitido.", 403);
   try {
     const { org, yr, member, kind } = await req.json();

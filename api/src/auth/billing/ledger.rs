@@ -319,8 +319,12 @@ impl Ledger<'_> {
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending',$9,$10,$11)").bind(self.org).bind(self.yr).bind(&id).bind(h).bind(member).bind(cents).bind(method).bind(provider).bind(&rule).bind(policy.delay).bind(now()).execute(&mut *self.c).await?;
         let r = self.receipt(&id).await?;
         let grant = if rule == "instant" {
-            self.confirm(&r, "Confirmación simulada", key, payload)
-                .await?
+            let reason = if local(self.c).await? {
+                "Cobro en efectivo registrado en caja"
+            } else {
+                "Confirmación simulada"
+            };
+            self.confirm(&r, reason, key, payload).await?
         } else {
             self.entry(&r, key, 0, 0, "Pendiente de confirmación", payload)
                 .await?;

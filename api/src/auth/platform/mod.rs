@@ -362,7 +362,8 @@ pub(super) async fn change(
                 }
                 text(value, 1, 32)?;
             }
-            if local(&mut tx).await? {
+            let production = local(&mut tx).await?;
+            if production {
                 disabled.push("tpv".into());
             }
             disabled.sort();
@@ -375,9 +376,14 @@ pub(super) async fn change(
                 .bind(&org)
                 .fetch_one(&mut *tx)
                 .await?;
+                let fee_terminal = if production {
+                    billing::gateway::live::active(&mut tx, &org).await?
+                } else {
+                    !disabled.iter().any(|v| v == "tpv")
+                };
                 if !methods.split(',').any(|m| match m {
                     "Efectivo" => true,
-                    "TPV" => !disabled.iter().any(|v| v == "tpv"),
+                    "TPV" => fee_terminal,
                     "Domiciliación" => !disabled.iter().any(|v| v == "debit"),
                     _ => false,
                 }) {

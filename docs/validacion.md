@@ -1,6 +1,6 @@
 # Filà 0.15.4 · Informe de validación local
 
-**Resultado** · El [instalador de Linux x86-64](linux.md) se probó en tres distribuciones. También se conserva la edición 0.15.3 para macOS 14 o posterior en Apple Silicon. Los diez módulos de las fases 6 a 15 pueden probarse en local. Este informe separa las pruebas ejecutadas de las dependencias externas y los requisitos que siguen parcialmente cubiertos. Usa datos ficticios. El piloto comienza vacío y no habilita cobros reales.
+**Resultado** · El [instalador de Linux x86-64 de la versión 0.15.4](https://github.com/KRAM-PRO/fila/releases/tag/v0.15.4) se probó en tres distribuciones. También se conserva la edición 0.15.3 para macOS 14 o posterior en Apple Silicon. Los diez módulos de las fases 6 a 15 pueden probarse en local. Este informe separa las pruebas ejecutadas de las dependencias externas y los requisitos que siguen parcialmente cubiertos. Usa datos ficticios. El piloto comienza vacío y no habilita cobros reales.
 
 ## Qué se comprobó
 

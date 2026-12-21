@@ -98,7 +98,17 @@ export function Payment({
     [method, setMethod] = useState(season.methods.split(",")[0]);
   const [key, setKey] = useState(id);
   const [channel, setChannel] = useState("redsys_card");
-  const stripe = billing.terminal?.adapter === "stripe-test";
+  const stripe = billing.terminal?.adapter.startsWith("stripe-");
+  const production = !!billing.production;
+  const gateway = production
+    ? stripe
+      ? "stripe_live_card"
+      : channel === "redsys_bizum"
+        ? "redsys_live_bizum"
+        : "redsys_live_card"
+    : stripe
+      ? "stripe_card"
+      : channel;
   const online = method === "TPV" && !!billing.terminal;
   const left = q.left;
   const value = amount;
@@ -118,7 +128,7 @@ export function Payment({
             cents: cents(value),
             method,
             key,
-            ...(online ? { channel: stripe ? "stripe_card" : channel } : {}),
+            ...(online ? { channel: gateway } : {}),
           },
           grant ? "Cuota completada" : "Pago parcial guardado",
         );
@@ -179,10 +189,12 @@ export function Payment({
       {online ? (
         <>
           {stripe ? (
-            <strong>Tarjeta · Stripe de pruebas</strong>
+            <strong>
+              Tarjeta · {production ? "Stripe" : "Stripe de pruebas"}
+            </strong>
           ) : (
             <label>
-              Redsys de pruebas
+              {production ? "Redsys" : "Redsys de pruebas"}
               <select
                 value={channel}
                 onChange={(e) => {
@@ -199,8 +211,10 @@ export function Payment({
           )}
           <p className="hint">
             Al continuar, el importe quedará reservado. El pago se realizará en
-            el entorno de pruebas de {stripe ? "Stripe" : "Redsys"}. Los puntos
-            dependen de la autorización y del pago completo.
+            {!production ? "el entorno de pruebas de " : ""}
+            {stripe ? "Stripe" : "Redsys"}.{" "}
+            {production ? "Es un pago real. " : ""}Los puntos dependen de la
+            autorización y del pago completo.
           </p>
         </>
       ) : (
@@ -210,7 +224,11 @@ export function Payment({
             : grant
               ? "Se liberarán " + (f.award - q.spent) + " puntos."
               : "Los puntos seguirán bloqueados hasta confirmar toda la cuota."}{" "}
-          Pago simulado. No se moverá dinero real.
+          {production
+            ? method === "Efectivo"
+              ? "Registra el importe recibido en caja."
+              : "Prepara el recibo para la gestión bancaria."
+            : "Pago simulado. No se moverá dinero real."}
         </p>
       )}
       <FormButton
@@ -243,7 +261,7 @@ export function Enrol({ save, busy }: Props) {
     >
       <p className="hint">
         Empieza por el adulto responsable. Todos los integrantes compartirán la
-        cuota y el saldo. Utiliza datos ficticios.
+        cuota y el saldo.
       </p>
       {people.map(([name, minor], i) => (
         <div className="line" key={i}>
@@ -473,7 +491,7 @@ export function Wallet({
                   await navigator.clipboard.writeText(member.pass);
                   copy(true);
                 } catch {
-                  window.prompt("Código de prueba", member.pass);
+                  window.prompt("Código del carnet", member.pass);
                 }
               }}
             >

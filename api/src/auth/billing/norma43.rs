@@ -43,7 +43,7 @@ fn iso(s: &str) -> Result<String> {
     Ok(v)
 }
 // Positions are characters of the single-byte AEB interchange, not UTF-8 bytes.
-pub(super) fn parse(text: &str) -> Result<Vec<Movement>> {
+fn parse(text: &str, expected: Option<&str>) -> Result<Vec<Movement>> {
     ensure(
         !text.is_empty() && text.len() <= 1024 * 1024,
         "El fichero debe ocupar entre 1 byte y 1 MB.",
@@ -78,8 +78,13 @@ pub(super) fn parse(text: &str) -> Result<Vec<Movement>> {
                 let from = iso(&line[20..26])?;
                 let until = iso(&line[26..32])?;
                 ensure(from <= until, "El periodo del extracto no es válido.")?;
+                let fingerprint = digest(&line[2..20]);
+                ensure(
+                    expected.is_none_or(|value| value == fingerprint),
+                    "El extracto contiene otra cuenta. Descarga el fichero de la cuenta seleccionada o elige la importación multicuenta.",
+                )?;
                 current = Some(Account {
-                    fingerprint: digest(&line[2..20]),
+                    fingerprint,
                     from,
                     until,
                     opening: signed(&line[32..33], &line[33..47])?,
@@ -190,7 +195,9 @@ pub(super) fn parse(text: &str) -> Result<Vec<Movement>> {
 }
 fn references(note: &str) -> Vec<&str> {
     note.split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '-')
-        .filter(|v| v.starts_with("DEMO-") || v.len() == 16 && v.starts_with('F'))
+        .filter(|v| {
+            v.starts_with("DEMO-") || v.starts_with("FILA-") || v.len() == 16 && v.starts_with('F')
+        })
         .collect()
 }
 fn concept_text(vault: &Vault, raw: &str) -> Result<String> {
@@ -342,8 +349,29 @@ impl Ledger<'_> {
         self.finish_line(line, batch).await?;
         Ok(rows.len())
     }
-    pub async fn import(&mut self, vault: &Vault, raw: &str, auto: bool) -> Result<Value> {
-        let rows = parse(raw)?;
+    pub async fn import(
+        &mut self,
+        vault: &Vault,
+        raw: &str,
+        auto: bool,
+        selected: Option<&str>,
+    ) -> Result<Value> {
+        let expected = match selected {
+            Some(id) => Some(
+                sqlx::query_scalar::<_, String>(
+                    "SELECT fingerprint FROM bank_account WHERE org=$1 AND id=$2",
+                )
+                .bind(self.org)
+                .bind(id)
+                .fetch_optional(&mut *self.c)
+                .await?
+                .ok_or(invalid(
+                    "La cuenta seleccionada no pertenece a esta cábila.",
+                ))?,
+            ),
+            None => None,
+        };
+        let rows = parse(raw, expected.as_deref())?;
         let total = rows.len();
         let mut matched = 0;
         let mut added = 0;

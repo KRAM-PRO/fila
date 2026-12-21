@@ -8,10 +8,15 @@ case "${1:-iniciar}" in
   comprobar)
     printf '%s' '{"kind":"display","width":58,"lines":["Fila"]}' | "$root/bin/fila-device" >/dev/null
     exec "$root/bin/node" "$root/comprobar.mjs" ;;
-  iniciar|demo)
+  comunicaciones) exec "$root/bin/node" "$root/canales.mjs" ;;
+  iniciar|servicio)
+    if [ "${1:-}" = servicio ] && [ -z "${FILA_PUBLIC_ORIGIN:-}" ] && [ "${FILA_PRIMER_ACCESO:-}" != 1 ]; then
+        echo 'Define FILA_PUBLIC_ORIGIN en /etc/fila/fila.env para activar el servicio.' >&2
+        exit 1
+    fi
     if [ -z "${FILA_OCR:-}" ] && command -v tesseract >/dev/null 2>&1; then
         export FILA_OCR="$root/bin/fila-ocr"
     fi
-    exec "$root/bin/node" "$root/servidor.mjs" "${1:-iniciar}" ;;
-  *) echo 'Uso: fila [iniciar | demo | comprobar | dispositivo]' >&2; exit 1 ;;
+    exec "$root/bin/node" "$root/servidor.mjs" ;;
+  *) echo 'Uso: fila [iniciar | servicio | comunicaciones | comprobar | dispositivo]' >&2; exit 1 ;;
 esac

@@ -1,6 +1,35 @@
 # Cobros y conciliación bancaria en Filà
 
-En **Cobros y banco** la administración prepara remesas de prueba, importa extractos y revisa respuestas del banco. Esta versión trabaja con ficheros locales y datos ficticios. El envío es simulado. No tiene acceso a la banca electrónica, no autentica el origen de un informe y no mueve dinero. Consulta el [recorrido de prueba](guia-local.md#cobros-y-banco).
+[Despliegue en Linux](linux.md) · [Configurar el TPV de cuotas](produccion.md)
+
+En **Cobros y banco** la administración prepara remesas de adeudos, registra su presentación e importa extractos e informes. La firma de la remesa se realiza en la banca electrónica. Descarga los ficheros de una fuente de confianza y comprueba su procedencia antes de importarlos.
+
+## Caja Rural y Ruralvía
+
+Filà identifica por IBAN las 30 cajas del [directorio del Grupo Caja Rural](https://www.grupocajarural.es/es/banca-proximidad) mediante los [códigos de entidad del Banco de España](https://www.bde.es/f/webbde/EYC/billemone/ficheros/es/relacion_adheridas.pdf). Por ejemplo, **3005** identifica a Caja Rural Central, **3008** a Caja Rural de Navarra, **3159** a Caixa Popular y **3187** a Caja Rural del Sur. La ayuda de Ruralvía depende de la cuenta de cobro de la cábila. Un socio puede domiciliar su cuota desde otra entidad.
+
+### 1. Registrar cuenta y mandatos
+
+En **Domiciliaciones → Añadir cuenta** introduce el alias, titular, IBAN e identificador de acreedor SEPA. Comprueba el nombre de la caja propuesto. Filà muestra a administración el código de entidad y las cuatro últimas cifras de la cuenta guardada. Elige la modalidad de apunte del contrato. Si el banco decide la agrupación, elige la opción del convenio.
+
+Registra los mandatos firmados y conserva los originales. Solicita a tu caja la emisión de adeudos SEPA Core recurrentes, la versión XML que acepta, el plazo de presentación, los formatos de devolución y la disponibilidad de Norma 43. En **Recibos → Reglas** elige la confirmación bancaria para esperar al abono antes de aplicar el cobro.
+
+### 2. Presentar una remesa de recibos
+
+1. En Filà pulsa **Preparar remesa**, elige la cuenta y la fecha y marca los recibos pendientes. Descarga y protege el XML `pain.008.001.08` generado. Contiene datos bancarios.
+2. En Ruralvía Empresas busca **Cobros y pagos → Cobros → Remesas de recibos (N19)** y elige enviar un fichero ya creado. Adjunta el XML y utiliza su referencia `FILA-…` en la descripción. Consulta el [manual de remesas N19 de Ruralvía](https://cajarural.ruralvia.com/sites/default/files/campanas/2023/044-cierre-web-clasica/gestion-ficheros/fichero-19.pdf).
+3. Revisa cuenta, número de recibos, importe total y fecha. Completa las firmas requeridas y conserva el justificante. Si se interrumpe el proceso, consulta las remesas enviadas antes de repetirlo.
+4. En Filà elige **Registrar presentación** e introduce la referencia del justificante. La aplicación guarda la referencia cifrada y evita reutilizarla en otra remesa de la misma cuenta y temporada. La regla de confirmación al envío puede aplicar el importe en ese momento.
+
+### 3. Conciliar con el extracto
+
+Descarga el [extracto normalizado de Ruralvía en Norma 43](https://cajarural.ruralvia.com/sites/default/files/2019-09/Pestaxa_de_ficheros_31-03-2011.pdf) para la cuenta y el periodo. En **Banco y XML → Importar Norma 43** selecciona la cuenta enmascarada y adjunta el archivo original. Si cualquier cabecera pertenece a otra cuenta, se rechaza el fichero completo. Para un extracto conjunto elige **Multicuenta** y registra antes todas las cuentas de los movimientos en la misma cábila.
+
+Revisa los abonos, comisiones y devoluciones por separado. Si falta una referencia inequívoca, contrasta el desglose con Ruralvía. La carga de un extracto se realiza por fichero. Filà no solicita credenciales personales de banca electrónica ni inicia sesión en Ruralvía.
+
+### Tarjeta y Bizum
+
+Consulta con tu caja las condiciones de su [TPV virtual](https://www.ruralcentral.es/autonomos/tpv-virtual). Si el contrato incluye Redsys por redirección, sigue la [configuración de cuotas](produccion.md#tpv-de-cuotas). Activa Bizum únicamente si está habilitado para ese comercio.
 
 ## Qué formato elegir
 
@@ -21,18 +50,16 @@ La [guía de adeudos de AEB, CECA y UNACC](https://aebanca.es/wp-content/uploads
 - El alta de las vinculaciones y los cambios de cuota y puntos forman una única transacción. Se respeta el periodo de espera. Un recibo pendiente rechazado se anula y una devolución de un recibo ya confirmado genera la compensación correspondiente. Una incidencia ya aplicada no descuenta dos veces al llegar el cargo. Los vínculos son únicos por recibo y signo. Dos extractos incompatibles del mismo apunte se detienen para revisión.
 - El administrador puede desplegar los recibos de un apunte y consultar el motivo comunicado por el banco. Se conservan el movimiento, las vinculaciones y la auditoría. El XML de respuesta no se almacena como fichero. La remesa emitida sí se conserva cifrada y su descarga contiene datos de cuenta.
 
-## Pruebas y alcance por entidad
+## Otras entidades
 
-Se probaron siete cuentas ficticias basadas en los [códigos de entidad publicados por el Banco de España](https://www.bde.es/f/webbde/EYC/billemone/ficheros/es/relacion_adheridas.pdf). El formulario reconoce esos códigos como ayuda y permite registrar otras entidades españolas. Las remesas de prueba pasaron la comprobación estructural de `pain.008.001.08`. Un extracto de siete cuentas dio siete coincidencias y al repetirlo se omitieron las siete. En otro ensayo los dos recibos agrupados se confirmaron juntos tras la revisión. Los ejemplos de [pruebas de integración](../api/tests/access/multibank.rs) son sintéticos. La [prueba del instalador](../packaging/macos/bank_files.py) reproduce el ejercicio con las siete cuentas y devuelve una sola cuota de la remesa. Ningún banco ha certificado estos ensayos.
+El nombre sugerido según el IBAN es orientativo. La versión de los ficheros, los plazos, los servicios disponibles y las referencias de cada movimiento dependen del contrato con la entidad.
 
 | Entidad | Canales documentados | Primera comprobación con la entidad |
 |---|---|---|
 | [CaixaBank · 2100](https://www.caixabank.es/empresa/transferenciaficheros/recepcionficheros_es.html) | Adeudos SEPA XML y Cuaderno 43 con códigos propios | Consultar la referencia de la remesa en el apunte. |
 | [BBVA · 0182](https://www.bbva.es/empresas/banca-online/cobros.html) | Remesas CORE e información de impagados | Pedir el formato descargable de los rechazos y devoluciones. |
-| [Santander · 0049](https://www.bancosantander.es/empresas/banca-online/envio-remesas/) | Gestión, validación, envío y recepción de remesas | Probar el validador del banco con una remesa ficticia autorizada. |
+| [Santander · 0049](https://www.bancosantander.es/empresas/banca-online/envio-remesas/) | Gestión, validación, envío y recepción de remesas | Revisar el resultado del validador del banco antes de firmar. |
 | [Sabadell · 0081](https://www.bancsabadell.com/bsnacional/es/empresas/cobros-y-pagos/gestion-de-ficheros/) | Ficheros de cobro y códigos propios de Norma 43 | Contrastar abono agrupado, devolución y comisión. |
 | [Bankinter · 0128](https://www.bankinter.com/empresas/gestion-ficheros) | Adeudos y gestión de ficheros, con [especificación de Norma 43](https://docs.bankinter.com/stf/plataformas/empresas/gestion/ficheros/formatos_fichero/norma_43_castellano.pdf) | Revisar los conceptos complementarios y la referencia de los recibos. |
 | [Unicaja · 2103](https://www.unicajabanco.es/es/pymes-y-autonomos/tesoreria/gestion-de-cobros/adeudos-directos-sepa) | Adeudo CORE en formato XML | Confirmar versión de XML, forma de abono y respuesta de impagados. |
 | [Cajamar · 3058](https://www.cajamar.es/es/empresas/productos-y-servicios/cobros-y-pagos/gestion-de-remesas/genesis/) | Herramientas de remesas, SEPA XML y Norma 43 | Verificar el canal de descarga y la conservación de referencias. |
-
-Antes de una prueba con una cábila conviene contrastar un fichero anonimizado de su contrato en cada sentido. La disponibilidad de cada formato y la convención de referencias dependen de la entidad y el canal. Hay un [TPV de pruebas para cuotas con Redsys, Bizum o Stripe Checkout](tpv.md). La lectura automática de cuentas requiere un conector independiente con sus propias credenciales y autorizaciones.

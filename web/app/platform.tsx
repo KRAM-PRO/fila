@@ -355,6 +355,7 @@ function EditSettings({
               <div className="fields">
                 {Object.entries(features)
                   .slice(i ? 6 : 0, i ? 8 : 6)
+                  .filter(([k]) => !local || k !== "tpv")
                   .map(([k, v]) => (
                     <label className="check p-toggle" key={k}>
                       <input
@@ -370,8 +371,10 @@ function EditSettings({
             </div>
           ))}
           <p className="hint">
-            Los cobros son simulados. Cada cábila elige qué métodos usar entre
-            los disponibles. Guardar cierra los turnos con PIN de esta cábila.
+            {local &&
+              "El TPV de cuotas se configura en Cobros y banco de cada cábila. "}
+            Cada cábila elige qué métodos usar entre los disponibles. Guardar
+            cierra los turnos con PIN de esta cábila.
           </p>
           <details>
             <summary>Borrador de plan de Filà</summary>
@@ -735,7 +738,8 @@ export function Platform({ who }: { who: Who }) {
           <div className="spacer" />
           <ThemeButton />
           <span className="demo">
-            <Database size={14} /> {data?.local ? "Piloto local" : "Demo local"}
+            <Database size={14} />{" "}
+            {data ? (data.local ? "Producción" : "Demo local") : "Filà"}
           </span>
           <button
             className="icon"
@@ -836,7 +840,7 @@ export function Platform({ who }: { who: Who }) {
                     <option value="all">Todas ({orgs.length})</option>
                     <option value="active">Activas</option>
                     <option value="paused">Suspendidas</option>
-                    <option value="demo">Demostración</option>
+                    {!data.local && <option value="demo">Demostración</option>}
                   </select>
                 </div>
                 <div className="p-row p-head">
@@ -1091,7 +1095,11 @@ export function Platform({ who }: { who: Who }) {
                 </div>
                 <div className="line">
                   <span>Proveedores de cobro</span>
-                  <span className="pill">Simulación local</span>
+                  <span className="pill">
+                    {data.local
+                      ? "TPV de cuotas por cábila"
+                      : "Simulación local"}
+                  </span>
                 </div>
                 <div className="line">
                   <span>Artículos de temporada</span>
@@ -1357,8 +1365,8 @@ export function Platform({ who }: { who: Who }) {
               {modal === "backup" && (
                 <p>
                   Se guardará una copia cifrada en el directorio de datos de
-                  este equipo. El límite de la demo es de 128 MiB por base de
-                  datos.
+                  este equipo. Tamaño máximo de la base de datos para esta
+                  operación · 128 MiB.
                 </p>
               )}
               {modal === "restore" && (

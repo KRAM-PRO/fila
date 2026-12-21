@@ -50,7 +50,13 @@ export type Rate = {
   opens: string;
   closes: string;
 };
-export type Channel = "redsys_card" | "redsys_bizum" | "stripe_card";
+export type Channel =
+  | "redsys_card"
+  | "redsys_bizum"
+  | "stripe_card"
+  | "stripe_live_card"
+  | "redsys_live_card"
+  | "redsys_live_bizum";
 export type Checkout = {
   order: string;
   channel: Channel;
@@ -77,7 +83,7 @@ export function paymentStatus(o: Order) {
   if (o.status === "review") return "Revisar con el proveedor";
   if (o.receipt_status === "returned") return "Devolución registrada en Filà";
   if (o.status === "declined")
-    return o.channel === "stripe_card" ? "Fallido o caducado" : "Denegado";
+    return o.channel?.startsWith("stripe_") ? "Fallido o caducado" : "Denegado";
   if (o.receipt_status === "cancelled" || o.status === "cancelled")
     return "Anulado";
   if (o.status === "authorized")
@@ -86,7 +92,7 @@ export function paymentStatus(o: Order) {
       : "Autorizado · falta confirmación manual";
   return "Pendiente de respuesta";
 }
-export function stripeLink(link: unknown): link is string {
+export function stripeLink(link: unknown, production = false): link is string {
   if (
     typeof link !== "string" ||
     link.length > 8192 ||
@@ -96,21 +102,40 @@ export function stripeLink(link: unknown): link is string {
   try {
     const u = new URL(link);
     return (
-      u.href === link && /^\/c\/pay\/cs_test_[a-zA-Z0-9_]+$/.test(u.pathname)
+      u.href === link &&
+      (production
+        ? /^\/c\/pay\/cs_live_[a-zA-Z0-9_]+$/
+        : /^\/c\/pay\/cs_test_[a-zA-Z0-9_]+$/
+      ).test(u.pathname)
     );
   } catch {
     return false;
   }
 }
+export const redsysLive = "https://sis.redsys.es/sis/realizarPago";
 export const sandbox = "https://sis-t.redsys.es:25443/sis/realizarPago";
 export const channelName: Record<Channel, string> = {
   stripe_card: "Tarjeta · Stripe",
+  stripe_live_card: "Tarjeta · Stripe",
+  redsys_live_card: "Tarjeta · Redsys",
+  redsys_live_bizum: "Bizum · Redsys",
   redsys_card: "Tarjeta",
   redsys_bizum: "Bizum",
 };
 export type BillingData = {
+  submissions?: Record<string, { reference: string; recorded: number }>;
+  production?: boolean;
+  merchant?: {
+    id: string;
+    adapter: "redsys-live" | "stripe-live";
+    origin: string;
+    bizum: boolean;
+    terminal: string;
+    fuc: string;
+  } | null;
   terminal?: {
-    adapter: "redsys-test" | "stripe-test";
+    version?: string;
+    adapter: "redsys-test" | "stripe-test" | "redsys-live" | "stripe-live";
     webhookUrl?: string;
     bizum: boolean;
     terminal?: string;
@@ -122,6 +147,7 @@ export type BillingData = {
   quotes: Quote[];
   receipts: Receipt[];
   accounts: [string, string, string, Booking][];
+  bankCodes?: Record<string, string>;
   allocations: [string, string, number][];
   incidents: [string, string, string, number][];
   mandates: [number, string, string, string, number][];
@@ -159,13 +185,19 @@ function bankIds(note: string) {
     .split(/[^A-Za-z0-9-]+/)
     .filter(
       (id) =>
-        id.startsWith("DEMO-") || (id.length === 16 && id.startsWith("F")),
+        id.startsWith("DEMO-") ||
+        id.startsWith("FILA-") ||
+        (id.length === 16 && id.startsWith("F")),
     );
 }
 export function batchReview(b: BillingData, line: Line) {
   const [id, account, day, cents, note, linked] = line;
   const refs = bankIds(note);
-  if (linked || !refs.some((r) => r.startsWith("DEMO-"))) return;
+  if (
+    linked ||
+    !refs.some((r) => r.startsWith("DEMO-") || r.startsWith("FILA-"))
+  )
+    return;
   const batch = b.batches.find(
     ([ref, acc, date, total, , sent]) =>
       ref === refs[0] &&
@@ -206,7 +238,47 @@ export function batchReview(b: BillingData, line: Line) {
 }
 
 // Códigos españoles de entidad. El nombre es orientativo, no acredita la cuenta.
+// Grupo Caja Rural and Banco de España directories, linked in docs/bancos.md.
+// Ruralvía guidance applies to the collecting account, never the debtor's IBAN.
+const rural: Record<string, string> = {
+  "3005": "Caja Rural Central",
+  "3007": "Caja Rural de Gijón",
+  "3008": "Caja Rural de Navarra",
+  "3009": "Caja Rural de Extremadura",
+  "3016": "Caja Rural de Salamanca",
+  "3017": "Caja Rural de Soria",
+  "3018": "Caja Rural Regional San Agustín",
+  "3023": "Caja Rural Granada",
+  "3059": "Caja Rural de Asturias",
+  "3060": "Cajaviva Caja Rural",
+  "3067": "Caja Rural de Jaén",
+  "3070": "Caixa Rural Galega",
+  "3076": "Cajasiete",
+  "3080": "Caja Rural de Teruel",
+  "3085": "Caja Rural de Zamora",
+  "3096": "Caixa Rural de l’Alcúdia",
+  "3113": "Caja Rural de Alcora",
+  "3117": "Caixa Rural d’Algemesí",
+  "3127": "Caja Rural de Casas Ibáñez",
+  "3130": "Caixa Rural de Almassora",
+  "3134": "Caja Rural de Onda",
+  "3138": "Ruralnostra",
+  "3144": "Caja Rural de Villamalea",
+  "3150": "Caja Rural de Albal",
+  "3159": "Caixa Popular",
+  "3166": "Caixa Rural Les Coves",
+  "3174": "Caixa Vinaròs",
+  "3187": "Caja Rural del Sur",
+  "3190": "Globalcaja",
+  "3191": "Caja Rural de Aragón",
+};
+export function ruralBank(key?: string) {
+  return key && Object.hasOwn(rural, key) ? rural[key] : "";
+}
 const entities: Record<string, string> = {
+  ...rural,
+  "0198": "Banco Cooperativo Español",
+  "3081": "Eurocaja Rural",
   "0049": "Santander",
   "0081": "Sabadell",
   "0128": "Bankinter",
@@ -215,10 +287,15 @@ const entities: Record<string, string> = {
   "2103": "Unicaja",
   "3058": "Cajamar",
 };
+export function bankCode(iban: string) {
+  return (
+    iban
+      .toUpperCase()
+      .replace(/\s/g, "")
+      .match(/^ES\d{2}(\d{4})/)?.[1] || ""
+  );
+}
 export function bankName(iban: string) {
-  const key = iban
-    .toUpperCase()
-    .replace(/\s/g, "")
-    .match(/^ES\d{2}(\d{4})/)?.[1];
+  const key = bankCode(iban);
   return key ? entities[key] || "Entidad " + key : "";
 }

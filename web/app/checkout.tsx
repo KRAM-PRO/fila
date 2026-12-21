@@ -9,8 +9,133 @@ import {
   channelName,
   paymentStatus,
   sandbox,
+  redsysLive,
   stripeLink,
 } from "./billing-model";
+
+function LiveTerminal({
+  b,
+  busy,
+  change,
+}: {
+  b: BillingData;
+  busy: boolean;
+  change: (v: object) => Promise<unknown>;
+}) {
+  const t = b.terminal,
+    m = b.merchant;
+  const version = t?.version;
+  const [disable, toggle] = useState(false);
+  const current = !!m && m.id === version;
+  const target = disable ? version : m?.id;
+  return (
+    <form
+      className="bill-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (target)
+          void change({
+            action: "live_terminal",
+            version: target,
+            enable: !disable,
+          });
+      }}
+    >
+      <div className="note">
+        <strong>
+          {t
+            ? (t.adapter === "stripe-live" ? "Stripe Checkout" : "Redsys") +
+              " · Producción"
+            : "TPV de cuotas desactivado"}
+        </strong>
+        <p>
+          {t
+            ? "Los pedidos emitidos mantienen su configuración original."
+            : "El administrador del servidor debe proporcionar el comercio de esta cábila."}
+        </p>
+        {t?.webhookUrl && (
+          <label>
+            Notificaciones de Stripe
+            <input
+              readOnly
+              value={t.webhookUrl}
+              onFocus={(e) => e.target.select()}
+            />
+          </label>
+        )}
+      </div>
+      {disable ? (
+        <p>
+          Se bloquearán los nuevos pagos con tarjeta y Bizum. Los pedidos
+          emitidos pueden seguir recibiendo avisos.
+        </p>
+      ) : m ? (
+        <div className="stack">
+          <strong>
+            {m.adapter === "stripe-live"
+              ? "Stripe Checkout · Tarjeta"
+              : "Redsys · " +
+                m.fuc +
+                " · Terminal " +
+                m.terminal +
+                (m.bizum ? " · Bizum" : "")}
+          </strong>
+          <label>
+            {m.adapter === "stripe-live"
+              ? "URL de notificaciones"
+              : "Origen de notificaciones"}
+            <input
+              readOnly
+              value={
+                m.adapter === "stripe-live"
+                  ? m.origin + "/api/payments/stripe/" + m.id
+                  : m.origin
+              }
+              onFocus={(e) => e.target.select()}
+            />
+          </label>
+          <p className="hint">
+            Este comercio admite cargos reales. Tras conectarlo, selecciona TPV
+            en los métodos de pago de la temporada. La conexión solo se utiliza
+            en cuotas.
+          </p>
+        </div>
+      ) : (
+        <p className="hint">
+          Falta la configuración privada del servidor o no se puede leer. Los
+          nuevos pedidos están bloqueados.
+        </p>
+      )}
+      {target && (!current || disable) && (
+        <>
+          <label key={String(disable) + target} className="check">
+            <input type="checkbox" required />
+            {disable
+              ? "Confirmo la desconexión del TPV."
+              : "Confirmo que el comercio pertenece a la cábila y autorizo el uso del TPV para cobros reales."}
+          </label>
+          <button className="primary" disabled={busy}>
+            {disable
+              ? "Desconectar TPV"
+              : t
+                ? "Cambiar comercio"
+                : "Activar TPV de cuotas"}
+          </button>
+        </>
+      )}
+      {version && (
+        <button
+          type="button"
+          className="link"
+          disabled={busy}
+          onClick={() => toggle(!disable)}
+        >
+          {disable ? "Volver" : "Desconectar el comercio"}
+        </button>
+      )}
+    </form>
+  );
+}
 
 export function Terminal({
   b,
@@ -31,6 +156,7 @@ export function Terminal({
     origin.trim().replace(/\/$/, "") + "/api/payments/stripe/" + endpoint;
   const activeStripe = t?.adapter === "stripe-test";
   const [disable, toggle] = useState(false);
+  if (b.production) return <LiveTerminal b={b} busy={busy} change={change} />;
   const save = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -246,7 +372,13 @@ export function Terminal({
   );
 }
 
-function StripeSession({ path }: { path: string }) {
+function StripeSession({
+  path,
+  production,
+}: {
+  path: string;
+  production: boolean;
+}) {
   const [link, setLink] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -255,7 +387,7 @@ function StripeSession({ path }: { path: string }) {
     setError("");
     try {
       const result = await api<{ url: string }>(path, {});
-      if (!stripeLink(result.url))
+      if (!stripeLink(result.url, production))
         throw Error("No se pudo verificar el enlace de Stripe.");
       setLink(result.url);
     } catch (e) {
@@ -276,7 +408,8 @@ function StripeSession({ path }: { path: string }) {
         target="_blank"
         rel="noopener noreferrer"
       >
-        <ExternalLink size={16} /> Abrir Stripe de pruebas
+        <ExternalLink size={16} />{" "}
+        {production ? "Pagar en Stripe" : "Abrir Stripe de pruebas"}
       </a>
     );
   return (
@@ -297,7 +430,11 @@ function StripeSession({ path }: { path: string }) {
         disabled={busy}
         onClick={create}
       >
-        {busy ? "Consultando Stripe…" : "Obtener enlace de prueba"}
+        {busy
+          ? "Consultando Stripe…"
+          : production
+            ? "Obtener enlace de pago"
+            : "Obtener enlace de prueba"}
       </button>
     </>
   );
@@ -313,7 +450,9 @@ export function CheckoutDialog({
   close: () => void;
 }) {
   const { fields } = checkout;
-  const stripe = checkout.channel === "stripe_card";
+  const stripe = checkout.channel.startsWith("stripe_");
+  const production = checkout.channel.includes("_live_");
+  const target = production ? redsysLive : sandbox;
   // Only a fixed provider endpoint may receive the three signed fields.
   return (
     <Modal title="Pago de cuota" close={close}>
@@ -323,21 +462,28 @@ export function CheckoutDialog({
             {channelName[checkout.channel]} · {money(checkout.cents)}
           </strong>
           <p>
-            {stripe ? "Entorno" : "Redsys"} de pruebas · Pedido {checkout.order}
+            {production
+              ? "Pago real"
+              : stripe
+                ? "Entorno de pruebas"
+                : "Redsys de pruebas"}{" "}
+            · Pedido {checkout.order}
           </p>
         </div>
         <p>
           El importe queda reservado hasta que llegue la respuesta del TPV.
-          Vuelve aquí para consultar el resultado. Utiliza únicamente datos de
-          prueba.
+          Vuelve aquí para consultar el resultado.{" "}
+          {production
+            ? "Comprueba el importe antes de autorizar el cargo."
+            : "Utiliza únicamente datos de prueba."}
         </p>
         {stripe ? (
-          <StripeSession key={path} path={path} />
-        ) : checkout.action === sandbox &&
+          <StripeSession key={path} path={path} production={production} />
+        ) : checkout.action === target &&
           fields?.Ds_SignatureVersion === "HMAC_SHA512_V2" ? (
           <form
             className="bill-form"
-            action={sandbox}
+            action={target}
             method="post"
             target="_blank"
             rel="noopener noreferrer"
@@ -358,7 +504,8 @@ export function CheckoutDialog({
               value={fields.Ds_Signature}
             />
             <button className="primary">
-              <ExternalLink size={16} /> Abrir TPV de pruebas
+              <ExternalLink size={16} />{" "}
+              {production ? "Continuar al pago" : "Abrir TPV de pruebas"}
             </button>
           </form>
         ) : (
@@ -395,7 +542,8 @@ export function Orders({
     <section className="card padding stack">
       <div className="line bill-wrap">
         <h2 className="row">
-          <CreditCard size={18} /> TPV de cuotas · Pruebas
+          <CreditCard size={18} /> TPV de cuotas ·{" "}
+          {orders[0].channel.includes("_live_") ? "Producción" : "Pruebas"}
         </h2>
         <button className="link" disabled={busy} onClick={refresh}>
           <RefreshCw size={15} /> Actualizar

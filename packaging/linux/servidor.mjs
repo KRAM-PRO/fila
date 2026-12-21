@@ -6,8 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { homedir } from "node:os";
 
 const root = import.meta.dirname;
-const demo = process.argv[2] === "demo";
-const mode = demo ? "demo" : "local";
+const mode = "local";
 const base =
   process.env.FILA_HOME ||
   join(process.env.XDG_DATA_HOME || join(homedir(), ".local/share"), "fila");
@@ -83,10 +82,25 @@ try {
   const api = {
     ...process.env,
     FILA_DATA_DIR: data,
-    FILA_DEMO: demo ? "1" : "0",
-    FILA_LOCAL: demo ? "0" : "1",
+    FILA_LOCAL: "1",
   };
-  delete api[demo ? "FILA_DATABASE_URL" : "FILA_DEMO_DATABASE_URL"];
+  // Only the web signer needs issuer secrets. Only the API needs the database.
+  for (const key of Object.keys(api)) {
+    if (
+      key.startsWith("FILA_") &&
+      ![
+        "FILA_DATA_DIR",
+        "FILA_LOCAL",
+        "FILA_DATABASE_URL",
+        "FILA_PUBLIC_ORIGIN",
+        "FILA_TPV_CUOTAS_DIR",
+        "FILA_OCR",
+        "FILA_OCR_LANG",
+        "FILA_RELAY_KEY",
+      ].includes(key)
+    )
+      delete api[key];
+  }
   if (!stopping) service("la API", "fila-api", [], api);
   await ready(4275);
   const env = {
@@ -96,16 +110,24 @@ try {
     NODE_ENV: "production",
     NEXT_TELEMETRY_DISABLED: "1",
   };
-  delete env.FILA_DATABASE_URL;
-  delete env.FILA_DEMO_DATABASE_URL;
+  for (const key of Object.keys(env)) {
+    if (
+      key.startsWith("FILA_") &&
+      key !== "FILA_PUBLIC_ORIGIN" &&
+      !key.startsWith("FILA_APPLE_") &&
+      !key.startsWith("FILA_GOOGLE_")
+    )
+      delete env[key];
+  }
   if (!stopping)
     service("la web", "node", [join(root, "web", "server.js")], env);
   await ready(3275);
   if (!stopping)
     console.log(
-      "\nFilà · " +
-        (demo ? "Demostración" : "Piloto") +
-        " disponible en http://localhost:3275\nDatos en " +
+      "\nFilà · Producción · " +
+        (process.env.FILA_PUBLIC_ORIGIN ||
+          "Primer acceso privado en http://localhost:3275") +
+        "\nDatos en " +
         data +
         "\nPulsa Ctrl+C para salir.\n",
     );

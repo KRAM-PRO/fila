@@ -1,41 +1,136 @@
-# Filà para Linux x86-64
+# Filà 0.15.5 Beta · Despliegue en producción
 
-El instalador contiene el servidor Rust, SQLite, la web, el motor de Node y la herramienta de tickets. Funciona sin descargar paquetes durante la instalación. Solo se necesita un sistema Linux **x86-64** (también llamado x64 o amd64), un intérprete `sh`, utilidades de consola, `tar`, `gzip`, `sha256sum`, `mktemp` y una carpeta con permiso de ejecución. Reserva 500 MB libres más espacio para los datos. ARM, i386, x86 de 32 bits, Android y los sistemas sin estas herramientas quedan fuera de esta edición.
+Instala Filà en un servidor **Linux x86-64** (amd64). La aplicación se entrega con la web, el servidor Rust, SQLite, Node y el agente de tickets. Los socios acceden desde el navegador por HTTPS. El primer acceso se hace en privado para que solo el responsable del servidor pueda crear la cuenta administradora.
 
-## Instalación por usuario
+[Descargar el instalador](https://github.com/KRAM-PRO/fila/releases/download/v0.15.5/Fila-0.15.5-Linux-x86_64.run) · [SHA-256](https://github.com/KRAM-PRO/fila/releases/download/v0.15.5/Fila-0.15.5-Linux-x86_64.run.sha256) · [Configurar los servicios externos](produccion.md) · [Caja Rural y otros bancos](bancos.md)
 
-Guarda el archivo y su suma de verificación en el mismo directorio. Ejecuta los comandos con tu cuenta habitual, sin sudo.
+| Componente | Ubicación |
+|---|---|
+| Web y API | `127.0.0.1:3275` y `127.0.0.1:4275` |
+| Acceso de los usuarios | `https://fila.ejemplo.es`, sustituido por tu dominio |
+| Programa | `/opt/fila` apunta a `/opt/fila-0.15.5` |
+| Configuración privada | `/etc/fila/fila.env` |
+| Datos y clave de cifrado | `/var/lib/fila/local/` |
+| Arranque automático | `fila.service` |
+
+## 1. Preparar el servidor
+
+Los comandos de esta guía usan Debian o Ubuntu con systemd, Nginx y una cuenta con sudo. Para otras distribuciones cambia el gestor de paquetes, las rutas de configuración y, si procede, el supervisor de procesos. El paquete requiere `sh`, `tar`, `gzip`, `mktemp`, `sha256sum`, `mv -T` y permiso para ejecutar programas en el destino. Reserva 500 MiB más espacio para datos y copias. Este binario es específico de x86 de 64 bits.
+
+- Usa un sistema actualizado y de confianza, con el reloj sincronizado. Utiliza una cuenta de servicio exclusiva para Filà.
+- Crea un registro DNS para un subdominio propio y obtén un certificado TLS con renovación automática. El ejemplo utiliza `fila.ejemplo.es`. Filà se sirve desde la raíz del dominio.
+- Permite HTTPS en 443 y la redirección HTTP en 80. Restringe SSH a los administradores. Mantén 3275 y 4275 en la interfaz local y deja el proxy de Filà sin activar hasta completar el alta.
+- Si ya tienes Filà, sigue el [procedimiento de actualización](#actualizar-y-recuperar) para conservar los datos.
 
 ```sh
-sha256sum -c Fila-0.15.4-Linux-x86_64.run.sha256
-sh Fila-0.15.4-Linux-x86_64.run --comprobar
-sh Fila-0.15.4-Linux-x86_64.run
-"$HOME/.local/opt/fila-0.15.4/fila" demo
+sudo apt-get update
+sudo apt-get install nginx ca-certificates curl coreutils tar gzip
+sudo groupadd --system fila
+sudo useradd --system --gid fila --home-dir /var/lib/fila --no-create-home --shell /usr/sbin/nologin fila
+sudo install -d -o root -g fila -m 0750 /etc/fila
+sudo install -d -o fila -g fila -m 0700 /var/lib/fila
 ```
 
-Al aparecer el aviso de inicio, abre [Filà en este equipo](http://localhost:3275). El primer usuario configura su cuenta y segundo factor. La demo incluye tres cábilas y 500 socios ficticios. El piloto empieza vacío. Cada entorno necesita su propia alta. Utiliza datos de prueba. Pulsa **Ctrl+C** para salir. Para abrir el piloto ejecuta lo siguiente.
+## 2. Descargar e instalar
+
+Usa un directorio de trabajo privado. La suma comprueba la integridad del archivo. Obtén ambos archivos de la publicación de KRAM-PRO. Si ya los tienes juntos, empieza en `sha256sum`. Detente si falla algún comando.
 
 ```sh
-"$HOME/.local/opt/fila-0.15.4/fila" iniciar
+umask 077
+base=https://github.com/KRAM-PRO/fila/releases/download/v0.15.5
+pkg=Fila-0.15.5-Linux-x86_64.run
+curl -fLO "$base/$pkg"
+curl -fLO "$base/$pkg.sha256"
+sha256sum -c "$pkg.sha256" &&
+  sudo sh "$pkg" --destino /opt/fila-0.15.5
+sudo chown -R root:fila /opt/fila-0.15.5
+sudo chmod -R g+rX,o-rwx /opt/fila-0.15.5
+sudo ln -sT /opt/fila-0.15.5 /opt/fila
+sudo install -m 0644 /opt/fila/fila.service /etc/systemd/system/fila.service
+sudo systemctl daemon-reload
 ```
 
-Para elegir una ubicación diferente, usa `sh Fila-0.15.4-Linux-x86_64.run --destino "/ruta/nueva"`. El instalador comprueba el contenido antes de extraerlo y rechaza destinos existentes. La suma sirve para comprobar la integridad. El paquete carece de firma de distribución. Verifica siempre su procedencia.
+El instalador exige una carpeta de programa nueva. El propietario del código es `root` y el servicio se ejecuta como `fila`. El directorio persistente se mantiene fuera del programa.
 
-## En un servidor sin escritorio
+## 3. Crear la primera cuenta en privado
 
-El servicio escucha únicamente en la interfaz local. Desde tu equipo de trabajo, si tienes acceso SSH al servidor, puedes abrir un túnel con `ssh -N -L 127.0.0.1:3275:127.0.0.1:3275 usuario@servidor` y usar [localhost](http://localhost:3275) en el navegador. Mantén libres los puertos 3275 y 4275 del servidor. El lanzador se ejecuta en primer plano y no instala servicios permanentes. Para la primera alta elige un equipo privado de confianza sin otros usuarios conectados.
+En una instalación nueva, crea el archivo privado de configuración **una sola vez**. La opción de primer acceso permite arrancar el servicio sin dominio durante el alta.
 
-## Datos y actualizaciones
+```sh
+sudo install -m 0600 -o root -g root /dev/null /etc/fila/fila.env
+printf '%s\n' 'FILA_PRIMER_ACCESO=1' | sudo tee /etc/fila/fila.env >/dev/null
+```
 
-- El directorio por defecto es `$HOME/.local/share/fila`. Si se ha configurado `XDG_DATA_HOME`, se utiliza su subdirectorio `fila`. Para elegir otra ubicación privada define `FILA_HOME`.
-- `demo` y `local` guardan bases y claves independientes. Guarda una copia verificada y protege la clave `fila.key` de cada entorno. La restauración necesita esa clave. Evita directorios compartidos o sincronizados.
-- Se puede seleccionar una base PostgreSQL dedicada con `FILA_DATABASE_URL` para el piloto o `FILA_DEMO_DATABASE_URL` para la demo. Usa un entorno privado. Las credenciales y las copias son responsabilidad del operador. Cambiar el destino no traspasa los datos. El instalador no incluye el servidor PostgreSQL.
-- Antes de actualizar, cierra las sesiones y detén Filà. Conserva una copia completa y verificable de los datos y la clave. Instala cada versión en su propia carpeta. Al arrancar se aplican las migraciones. Para volver a una versión anterior, recupera su copia en otro directorio antes de abrirla con esa versión.
-- Para desinstalar, detén Filà y retira solo su carpeta de programa. Los datos se mantienen aparte. Si usaste un destino personalizado, comprueba dónde están antes de eliminar nada.
+**SQLite** se crea automáticamente en `/var/lib/fila/local/fila.sqlite`. Para usar **PostgreSQL**, antes del primer arranque prepara una base exclusiva, una cuenta con permisos de migración y el acceso a la base. Añade `FILA_DATABASE_URL` en `sudoedit /etc/fila/fila.env`. Por ejemplo, para un servidor PostgreSQL en el mismo equipo se puede usar `FILA_DATABASE_URL=postgresql://fila@127.0.0.1:5432/fila` con la autenticación correspondiente. Conserva `FILA_HOME` aunque uses PostgreSQL. Cambiar la URL selecciona otra base y no traslada las filas existentes.
 
-## Funciones opcionales
+```sh
+sudo systemctl start fila
+```
 
-- Con Tesseract y el modelo español instalados en el sistema, el lanzador activa la lectura de imágenes de justificantes. Puedes configurar otro idioma con `FILA_OCR_LANG`. Revisa siempre los importes. La carga manual sigue disponible.
-- `fila dispositivo` admite el trabajo JSON del panel de terminales por entrada estándar. Por defecto produce la salida de prueba. La impresión física, el acceso a periféricos y el cajón requieren configuración y pruebas con cada equipo.
-- La emisión de pases necesita credenciales de los emisores y, para Apple, el comando OpenSSL. El TPV de cuotas admite las configuraciones de prueba de Redsys y Stripe en la demo. Los servicios externos que requieren HTTPS público necesitan su propio despliegue. Ninguno se configura al instalar.
-- En la carpeta del programa encontrarás `Guia.md`, `LICENSE`, `Componentes.md` y los avisos de dependencias. La guía incluye el recorrido de alta y los ejercicios de prueba.
+En tu ordenador abre este túnel y déjalo conectado durante el alta.
+
+```sh
+ssh -N -L 127.0.0.1:3275:127.0.0.1:3275 usuario@servidor
+```
+
+1. Abre [http://localhost:3275](http://localhost:3275) en tu navegador. Si trabajas en el propio servidor, abre esa dirección directamente.
+2. En **Crea tu cuenta de administración**, indica nombre, correo y una contraseña única de al menos 12 caracteres. Vincula el autenticador del móvil y confirma el código.
+3. Guarda los códigos de recuperación en un lugar privado separado del servidor. Cierra la sesión y el túnel SSH. Registra las llaves de acceso cuando ya uses el dominio definitivo.
+
+## 4. Activar el dominio y HTTPS
+
+Edita `/etc/fila/fila.env` con `sudoedit`. **Sustituye** la línea `FILA_PRIMER_ACCESO=1` por la siguiente, conservando el resto de ajustes. Escribe el origen HTTPS exacto, en minúsculas, sin ruta ni barra final.
+
+```ini
+FILA_PUBLIC_ORIGIN=https://fila.ejemplo.es
+```
+
+Con este origen Filà exige una cuenta administradora existente, restringe las operaciones del navegador a ese dominio y marca la cookie de sesión como segura.
+
+```sh
+sudo systemctl restart fila
+sudo systemctl enable fila
+sudo install -m 0644 /opt/fila/nginx.conf /etc/nginx/sites-available/fila
+sudoedit /etc/nginx/sites-available/fila
+```
+
+Reemplaza **todas** las apariciones de `fila.ejemplo.es` y ajusta las rutas del certificado y de la clave. En un equipo sin IPv6 elimina las dos líneas `listen [::]`. La plantilla mantiene las notificaciones de pagos bajo `/api/payments/`, envía `/passes` a la web y reserva `/api/relay` para el proceso interno. Conserva las cabeceras originales de origen y firma.
+
+```sh
+sudo ln -sT /etc/nginx/sites-available/fila /etc/nginx/sites-enabled/fila
+sudo nginx -t && sudo systemctl reload nginx
+sudo systemctl enable nginx
+```
+
+En instalaciones que usen `/etc/nginx/conf.d/`, guarda allí el sitio como `fila.conf` en lugar de utilizar el directorio de sitios habilitados. Más información en [proxy de Nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html), [HTTPS de Nginx](https://nginx.org/en/docs/http/configuring_https_servers.html) y [directorios de servicio de systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html).
+
+## 5. Poner en marcha la cábila
+
+Entra por tu dominio y abre **Nueva cábila**. Introduce el nombre, el identificador y las fechas de cobro. Guarda el identificador porque se usa para la configuración del TPV.
+
+1. En **Configuración** sube el escudo, elige los colores y los métodos de pago.
+2. En **Cobros y banco** define las cuotas, plazos y puntos. Para domiciliaciones, registra la cuenta de cobro y los mandatos firmados. Consulta la [guía de banca y Ruralvía](bancos.md).
+3. Prepara artículos, stock y turnos. Invita a los responsables de la cábila. Cuando una cuenta de la entidad asuma la administración, la cuenta central dejará de tener acceso directo a sus datos.
+4. Activa solo los servicios contratados siguiendo la [guía de TPV, Wallet, mensajería y dispositivos](produccion.md). La instalación inicial no envía comunicaciones externas ni inicia cobros por tarjeta.
+
+## Operación diaria
+
+```sh
+sudo systemctl status fila
+sudo journalctl -u fila -n 80 --no-pager
+sudo systemctl restart fila
+```
+
+Los dos primeros comandos muestran el estado y el registro. Usa el tercero tras modificar la configuración. Si el proxy devuelve 502, consulta el registro de Filà, los puertos y los permisos del directorio. Un rechazo al guardar cambios suele indicar que el origen público no coincide con la URL del navegador. Evita compartir registros que incluyan datos privados.
+
+## Actualizar y recuperar
+
+1. Planifica una ventana de mantenimiento. Si el relé está activo, detén `fila-canales.timer` y `fila-canales.service`. Detén Filà con `sudo systemctl stop fila`.
+2. Conserva una copia cifrada de `/var/lib/fila` y `/etc/fila`, con permisos y propietarios. Incluye la base SQLite, los archivos auxiliares que existan y **`fila.key`**. Protege una copia separada de la clave. Para PostgreSQL conserva también una copia coherente hecha con las herramientas del motor. Guarda las copias fuera del servidor y mantén una política de recuperación.
+3. Para migrar desde una instalación por usuario, conserva el perfil de producción completo. La ruta habitual es `~/.local/share/fila/local/`. Con el servicio detenido copia ese directorio al destino vacío `/var/lib/fila/local/`, conserva su clave y asigna `fila:fila` con directorios `0700` y archivos `0600`. Configura el mismo motor y crea el administrador en privado solo si la base está vacía.
+4. Instala la nueva versión en una carpeta distinta de `/opt`, con los permisos del paso 2. Cambia el enlace `/opt/fila` con `sudo ln -sfnT /opt/fila-0.15.5 /opt/fila` para esta versión. Actualiza la unidad de systemd, revisa los cambios de Nginx y conserva la configuración privada.
+5. Ejecuta `sudo systemctl daemon-reload` y `sudo systemctl start fila`. El arranque aplica las migraciones. Reactiva el temporizador si procede. Para retroceder, recupera juntos el programa, la base y la clave de la misma copia antes de reabrir el acceso.
+
+## Otros supervisores de Linux
+
+Puedes usar un supervisor que ejecute `/opt/fila/fila servicio` en primer plano como usuario `fila`, con `FILA_HOME=/var/lib/fila`, máscara `0077` y las variables privadas de los pasos 3 y 4. Configura el reinicio automático y la entrega de SIGTERM al detenerlo. El programa no lee por sí solo el archivo de systemd. El supervisor debe inyectar el entorno. En una instalación sin privilegios, `sh Fila-0.15.5-Linux-x86_64.run` extrae el programa en `~/.local/opt/fila-0.15.5` y `fila iniciar` arranca en la interfaz local.

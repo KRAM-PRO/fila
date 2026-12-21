@@ -1,10 +1,14 @@
-//! Hosted card payments for the demo. No client-supplied destination or amount.
+//! Hosted card payments. No client-supplied destination or amount.
 use super::*;
 use openssl::{hash::MessageDigest, memcmp, pkey::PKey, sign::Signer};
 use std::time::Duration;
 
 pub(super) const ADAPTER: &str = "stripe-test";
 pub(super) const CHANNEL: &str = "stripe_card";
+pub(super) const LIVE_CHANNEL: &str = "stripe_live_card";
+fn prefix(production: bool) -> &'static str {
+    if production { "cs_live_" } else { "cs_test_" }
+}
 const API: &str = "https://api.stripe.com/v1/checkout/sessions";
 const EXPIRED: &str =
     "El enlace ha caducado. Consulta el estado del pedido antes de volver a pagar.";
@@ -18,15 +22,18 @@ fn identifier(value: &str, prefix: &str) -> bool {
 
 pub(super) fn validate(c: &Config) -> Result<()> {
     ensure(
-        (identifier(&c.key, "sk_test_") || identifier(&c.key, "rk_test_"))
-            && identifier(&c.webhook, "whsec_")
+        (if c.live() {
+            identifier(&c.key, "sk_live_") || identifier(&c.key, "rk_live_")
+        } else {
+            identifier(&c.key, "sk_test_") || identifier(&c.key, "rk_test_")
+        }) && identifier(&c.webhook, "whsec_")
             && c.webhook.len() >= 16
             && Uuid::parse_str(&c.endpoint)
                 .is_ok_and(|v| v.get_version_num() == 4 && v.to_string() == c.endpoint)
             && !c.bizum
             && c.fuc.is_empty()
             && c.terminal.is_empty(),
-        "Revisa las claves de prueba y la dirección de notificación de Stripe.",
+        "Revisa las claves y la dirección de notificación de Stripe.",
     )
 }
 
@@ -62,8 +69,8 @@ fn request(c: &Config, order: &Order) -> Result<reqwest::RequestBuilder> {
         .form(&params))
 }
 
-fn trusted(link: &str, id: &str) -> bool {
-    identifier(id, "cs_test_")
+fn trusted(link: &str, id: &str, production: bool) -> bool {
+    identifier(id, prefix(production))
         && link.len() <= 8192
         && link.starts_with("https://checkout.stripe.com/c/pay/")
         && url::Url::parse(link)
@@ -88,11 +95,11 @@ impl Session {
     fn matches(&self, o: &Order) -> bool {
         self.object == "checkout.session"
             && self.mode == "payment"
-            && !self.livemode
+            && self.livemode == (o.adapter == live::STRIPE)
             && self.currency == "eur"
             && self.amount_total == o.cents
             && self.client_reference_id == o.order_code
-            && identifier(&self.id, "cs_test_")
+            && identifier(&self.id, prefix(self.livemode))
     }
     fn link(&self, o: &Order) -> Result<&str> {
         let link = self.url.as_deref().unwrap_or_default();
@@ -101,7 +108,7 @@ impl Session {
                 && self.status == "open"
                 && self.payment_status == "unpaid"
                 && self.expires_at > now()
-                && trusted(link, &self.id),
+                && trusted(link, &self.id, self.livemode),
             UNAVAILABLE,
         )?;
         Ok(link)
@@ -116,10 +123,18 @@ async fn permitted(
     code: &str,
 ) -> Result<Order> {
     let rights = team::scope(c, actor, org).await?;
-    require(rights.tpv && !local(c).await? && club::active(c, org).await? == yr)?;
-    let o:Order=sqlx::query_as(&format!("{ORDER} AND p.org=$1 AND p.yr=$2 AND p.order_code=$3 AND t.adapter='stripe-test' AND r.status='pending' AND p.status='open' AND t.enabled=1"))
+    require(rights.fee_tpv && club::active(c, org).await? == yr)?;
+    let o:Order=sqlx::query_as(&format!("{ORDER} AND p.org=$1 AND p.yr=$2 AND p.order_code=$3 AND t.adapter IN ('stripe-test','stripe-live') AND r.status='pending' AND p.status='open' AND t.enabled=1"))
         .bind(org).bind(yr).bind(code).fetch_optional(&mut *c).await?.ok_or_else(denied)?;
-    require(o.owner == actor.uid && o.channel == CHANNEL)?;
+    let production = local(c).await?;
+    require(
+        o.owner == actor.uid
+            && if production {
+                o.adapter == live::STRIPE && o.channel == LIVE_CHANNEL
+            } else {
+                o.adapter == ADAPTER && o.channel == CHANNEL
+            },
+    )?;
     if !rights.cash {
         require(rights.wallet && rights.member == o.member)?;
         let minor: i64 = sqlx::query_scalar("SELECT minor FROM demo_member WHERE org=$1 AND id=$2")
@@ -139,7 +154,12 @@ async fn permitted(
     Ok(o)
 }
 
-async fn existing(c: &mut AnyConnection, vault: &Vault, code: &str) -> Result<Option<String>> {
+async fn existing(
+    c: &mut AnyConnection,
+    vault: &Vault,
+    code: &str,
+    production: bool,
+) -> Result<Option<String>> {
     let row: Option<(String, String, i64)> = sqlx::query_as(
         "SELECT session_id,sealed_url,expires FROM stripe_session WHERE order_code=$1",
     )
@@ -151,7 +171,7 @@ async fn existing(c: &mut AnyConnection, vault: &Vault, code: &str) -> Result<Op
     };
     ensure(expiry > now(), EXPIRED)?;
     let link = String::from_utf8(vault.open(&sealed)?).map_err(fail)?;
-    ensure(trusted(&link, &id), UNAVAILABLE)?;
+    ensure(trusted(&link, &id, production), UNAVAILABLE)?;
     Ok(Some(link))
 }
 
@@ -164,7 +184,7 @@ async fn store_session(
     let link = s.link(order)?;
     sqlx::query("INSERT INTO stripe_session(order_code,session_id,sealed_url,expires) VALUES($1,$2,$3,$4) ON CONFLICT(order_code) DO NOTHING")
         .bind(&order.order_code).bind(&s.id).bind(vault.seal(link.as_bytes())?).bind(s.expires_at).execute(&mut *c).await?;
-    let saved = existing(c, vault, &order.order_code)
+    let saved = existing(c, vault, &order.order_code, order.adapter == live::STRIPE)
         .await?
         .ok_or_else(|| invalid(UNAVAILABLE))?;
     ensure(saved == link, UNAVAILABLE)?;
@@ -197,7 +217,10 @@ async fn process<F: Future<Output = Result<Session>>>(
     let order = {
         let mut c = pool.acquire().await?;
         let o = permitted(&mut c, &actor, &org, yr, &code).await?;
-        if let Some(link) = existing(&mut c, &vault, &code).await? {
+        let config = Config::open(&vault, &o.settings)?;
+        require(config.adapter == o.adapter)?;
+        live::require_current(&org, &config).await?;
+        if let Some(link) = existing(&mut c, &vault, &code, config.live()).await? {
             return Ok(Json(json!({"url":link})));
         }
         o
@@ -206,7 +229,7 @@ async fn process<F: Future<Output = Result<Session>>>(
     ensure(now() - order.created < 23 * 3600, EXPIRED)?;
     limit(&pool, &format!("stripe:{}:{}", actor.uid, org), 20).await?;
     let config = Config::open(&vault, &order.settings)?;
-    require(config.adapter == ADAPTER)?;
+    require(config.stripe() && config.adapter == order.adapter)?;
     config.validate()?;
     // No DB connection or lock is held during the provider call.
     let session = transport(request(&config, &order)?).await?;
@@ -254,7 +277,7 @@ pub(crate) async fn notify(
         .and_then(|v| v.to_str().ok())
         .ok_or_else(denied)?;
     let raw: String = sqlx::query_scalar(
-        "SELECT settings FROM payment_terminal WHERE id=$1 AND adapter='stripe-test'",
+        "SELECT settings FROM payment_terminal WHERE id=$1 AND adapter IN ('stripe-test','stripe-live')",
     )
     .bind(&id)
     .fetch_optional(&pool)
@@ -264,7 +287,9 @@ pub(crate) async fn notify(
     verify(&config.webhook, signature, &body)?;
     let event: Value = serde_json::from_slice(&body).map_err(|_| denied())?;
     let eid = event["id"].as_str().ok_or_else(denied)?;
-    require(identifier(eid, "evt_") && event["livemode"] == false && event["object"] == "event")?;
+    require(
+        identifier(eid, "evt_") && event["livemode"] == config.live() && event["object"] == "event",
+    )?;
     let kind = event["type"].as_str().ok_or_else(denied)?;
     if !matches!(
         kind,
@@ -277,9 +302,9 @@ pub(crate) async fn notify(
     }
     let s: Session =
         serde_json::from_value(event["data"]["object"].clone()).map_err(|_| denied())?;
-    let order:Order=sqlx::query_as(&format!("{ORDER} AND p.terminal=$1 AND p.order_code=$2 AND p.channel='stripe_card' AND EXISTS (SELECT 1 FROM stripe_session s WHERE s.order_code=p.order_code AND s.session_id=$3)"))
-        .bind(&id).bind(&s.client_reference_id).bind(&s.id).fetch_optional(&pool).await?.ok_or_else(denied)?;
-    require(s.matches(&order))?;
+    let order:Order=sqlx::query_as(&format!("{ORDER} AND p.terminal=$1 AND p.order_code=$2 AND p.channel=$4 AND EXISTS (SELECT 1 FROM stripe_session s WHERE s.order_code=p.order_code AND s.session_id=$3)"))
+        .bind(&id).bind(&s.client_reference_id).bind(&s.id).bind(config.stripe_channel()).fetch_optional(&pool).await?.ok_or_else(denied)?;
+    require(config.stripe() && config.adapter == order.adapter && s.matches(&order))?;
     let decision = match (kind, s.status.as_str(), s.payment_status.as_str()) {
         (
             "checkout.session.completed" | "checkout.session.async_payment_succeeded",
@@ -394,7 +419,7 @@ mod tests {
             "https://checkout.stripe.com/c/pay/cs_test_otro",
             "https://checkout.stripe.com/c/pay/cs_test_ok/../cs_test_ok",
         ] {
-            assert!(!trusted(bad, id));
+            assert!(!trusted(bad, id, false));
         }
     }
 }

@@ -23,6 +23,7 @@ pub struct Rights {
     pub kitchen: bool,
     pub guest: bool,
     pub tpv: bool,
+    pub fee_tpv: bool,
     pub debit: bool,
     pub locale: String,
     pub labels: Value,
@@ -30,6 +31,13 @@ pub struct Rights {
 impl Rights {
     pub(crate) fn at(&self, role: &str, site: &str, meeting: Option<&str>) -> bool {
         self.fixed.iter().any(|v| v == role) || self.coverage.permits(role, site, meeting)
+    }
+    pub(crate) fn allows_fee(&self, method: &str) -> bool {
+        if method == "TPV" {
+            self.fee_tpv
+        } else {
+            self.allows_payment(method)
+        }
     }
     pub fn allows_payment(&self, method: &str) -> bool {
         match method {
@@ -76,6 +84,13 @@ pub async fn scope(db: &mut AnyConnection, u: &User, org: &str) -> Result<Rights
     let duty = |role: &str| has(role) || fixed.iter().any(|v| v == role);
     let allowed =
         |key: &str| admin || (u.terminal.is_empty() && grants.split(',').any(|v| v == key));
+    let production = local(db).await?;
+    let tpv = !production && enabled("tpv");
+    let fee_tpv = if production {
+        billing::gateway::live::active(db, org).await?
+    } else {
+        tpv
+    };
     Ok(Rights {
         catalog: allowed("catalog"),
         settings: allowed("settings"),
@@ -88,7 +103,8 @@ pub async fn scope(db: &mut AnyConnection, u: &User, org: &str) -> Result<Rights
         gate: enabled("gate") && duty("acceso"),
         kitchen: enabled("kitchen") && (has("cocina")),
         guest: enabled("guest") && (has("invitado")),
-        tpv: enabled("tpv"),
+        tpv,
+        fee_tpv,
         debit: enabled("debit"),
         locale,
         labels: serde_json::from_str(&labels).map_err(fail)?,

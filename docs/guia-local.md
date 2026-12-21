@@ -2,9 +2,9 @@
 
 **Solo para datos ficticios.** El servidor comprueba la cuenta, la cábila y los permisos en cada operación. La aplicación escucha en la dirección local de este equipo. El simulador local funciona sin conectarse a un banco. En la demo puedes configurar el TPV de pruebas para cuotas. Solo se abre la pasarela externa al pulsar su botón.
 
-## Empezar en Linux x86-64
+## Despliegue en Linux x86-64
 
-Ejecuta `sh Fila-0.15.4-Linux-x86_64.run` sin sudo. Arranca `"$HOME/.local/opt/fila-0.15.4/fila" demo` para explorar los ejemplos o utiliza `iniciar` en lugar de `demo` para abrir el piloto vacío. Accede a `http://localhost:3275`. Pulsa Ctrl+C para cerrar la aplicación. La [guía de Linux](linux.md) incluye la comprobación del paquete, el acceso desde otro equipo mediante SSH y las rutas de datos. En el instalador se llama `linux.md`.
+La [guía de producción de Linux](linux.md) contiene el procedimiento de instalación, alta privada y activación de HTTPS.
 
 ## Empezar con el instalador de Mac
 

@@ -99,15 +99,43 @@ impl Ledger<'_> {
                     .fetch_all(&mut *self.c)
                     .await?;
             response["rates"]=json!(rates.into_iter().map(|(code,s)|json!({"code":code,"rate":serde_json::from_str::<Value>(&s).unwrap_or_default()})).collect::<Vec<_>>());
-            response["accounts"] = json!(
-                sqlx::query_as::<_, (String, String, String, String)>(
-                    "SELECT id,label,ending,booking FROM bank_account WHERE org=$1 ORDER BY label"
-                )
-                .bind(self.org)
-                .fetch_all(&mut *self.c)
-                .await?
-            );
+            // Only the administrator receives the entity code. Full IBANs stay in the vault.
+            let rows = sqlx::query_as::<_, (String, String, String, String, String)>(
+                "SELECT id,label,ending,booking,secret FROM bank_account WHERE org=$1 ORDER BY label,id",
+            )
+            .bind(self.org)
+            .fetch_all(&mut *self.c)
+            .await?;
+            let mut codes = json!({});
+            let mut accounts = Vec::with_capacity(rows.len());
+            for (id, label, ending, booking, encrypted) in rows {
+                let info: Creditor =
+                    serde_json::from_slice(&vault.open(&encrypted)?).map_err(fail)?;
+                if let Some(code) = info
+                    .iban
+                    .get(4..8)
+                    .filter(|v| v.bytes().all(|b| b.is_ascii_digit()))
+                {
+                    codes[&id] = json!(code);
+                }
+                accounts.push((id, label, ending, booking));
+            }
+            response["accounts"] = json!(accounts);
+            response["bankCodes"] = codes;
             response["mandates"]=json!(sqlx::query_as::<_,(i64,String,String,String,i64)>("SELECT household,reference,ending,signed,revoked FROM mandate WHERE org=$1 ORDER BY household,revoked").bind(self.org).fetch_all(&mut *self.c).await?);
+            let submissions: Vec<(String, String, i64)> = sqlx::query_as(
+                "SELECT batch,reference_enc,recorded FROM debit_submission WHERE org=$1 AND yr=$2",
+            )
+            .bind(self.org)
+            .bind(self.yr)
+            .fetch_all(&mut *self.c)
+            .await?;
+            let mut proof = json!({});
+            for (id, encrypted, recorded) in submissions {
+                let reference = String::from_utf8(vault.open(&encrypted)?).map_err(fail)?;
+                proof[id] = json!({"reference":reference,"recorded":recorded});
+            }
+            response["submissions"] = proof;
             response["batches"]=json!(sqlx::query_as::<_,(String,String,String,i64,i64,i64)>("SELECT id,account,charge_date,amount,quantity,sent FROM debit_batch WHERE org=$1 AND yr=$2 ORDER BY charge_date DESC").bind(self.org).bind(self.yr).fetch_all(&mut *self.c).await?);
             let mut lines=sqlx::query_as::<_,(String,String,String,i64,String,String)>("SELECT id,account,booked,cents,concept,ref FROM bank_line WHERE org=$1 AND yr=$2 ORDER BY booked DESC,id").bind(self.org).bind(self.yr).fetch_all(&mut *self.c).await?;
             for line in &mut lines {
@@ -162,6 +190,10 @@ pub struct Command {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Action {
+    LiveTerminal {
+        version: String,
+        enable: bool,
+    },
     Terminal {
         config: Option<gateway::Config>,
     },
@@ -211,6 +243,7 @@ enum Action {
     Send {
         id: String,
         send: bool,
+        submission: Option<String>,
     },
     Download {
         id: String,
@@ -231,6 +264,7 @@ enum Action {
         reason: Option<String>,
     },
     Statement {
+        account: Option<String>,
         text: String,
         auto: bool,
     },
@@ -281,6 +315,9 @@ pub async fn change(
     };
     let mut result = json!({"ok":true});
     let msg = match input.change {
+        Action::LiveTerminal { version, enable } => {
+            l.live_terminal(&vault, &version, enable).await?
+        }
         Action::Terminal { config } => {
             require(!local(l.c).await? && (r.tpv || config.is_none()))?;
             l.configure_terminal(&vault, config).await?
@@ -402,19 +439,40 @@ pub async fn change(
         } => {
             require(r.debit)?;
             result = l.build(&vault, &account, &date, receipts).await?;
-            format!("Remesa de demostración · {}", result["id"])
+            format!("Remesa SEPA preparada · {}", result["id"])
         }
-        Action::Send { id, send } => {
+        Action::Send {
+            id,
+            send,
+            submission,
+        } => {
             require(!send || r.debit)?;
-            l.batch(&id, send).await?;
-            format!(
-                "{} · {id}",
-                if send {
-                    "Envío simulado"
-                } else {
-                    "Remesa anulada"
-                }
-            )
+            let production = local(l.c).await?;
+            let message = if !send {
+                "Remesa anulada"
+            } else if production {
+                ensure(
+                    id.starts_with("FILA-"),
+                    "Anula esta remesa de muestra y vuelve a prepararla.",
+                )?;
+                let proof = note(submission.as_deref().unwrap_or_default())?;
+                let sealed = vault.seal(proof.as_bytes())?;
+                let mark = digest(&format!("{org}:{yr}:{}", proof.to_uppercase()));
+                let inserted=sqlx::query("INSERT INTO debit_submission(org,yr,batch,account,actor,recorded,reference_enc,reference_hash)
+                    SELECT org,yr,id,account,$4,$5,$6,$7 FROM debit_batch
+                    WHERE org=$1 AND yr=$2 AND id=$3 AND sent=0 ON CONFLICT DO NOTHING")
+                    .bind(&org).bind(yr).bind(&id).bind(&u.uid).bind(now()).bind(sealed).bind(mark)
+                    .execute(&mut *l.c).await?.rows_affected();
+                ensure(
+                    inserted == 1,
+                    "El justificante ya está registrado o la remesa no está preparada.",
+                )?;
+                "Presentación bancaria registrada"
+            } else {
+                "Envío simulado"
+            };
+            l.batch(&id, send, message).await?;
+            format!("{message} · {id}")
         }
         Action::Download { id } => {
             let xml: String = sqlx::query_scalar(
@@ -491,8 +549,12 @@ pub async fn change(
                 result["format"]
             )
         }
-        Action::Statement { text, auto } => {
-            result = l.import(&vault, &text, auto).await?;
+        Action::Statement {
+            text,
+            auto,
+            account,
+        } => {
+            result = l.import(&vault, &text, auto, account.as_deref()).await?;
             format!(
                 "Norma 43 · {} nuevos · {} conciliados",
                 result["added"], result["matched"]

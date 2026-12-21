@@ -17,7 +17,13 @@ import {
 import { Terminal } from "./checkout";
 import { channelName, paymentStatus } from "./billing-model";
 import { BankXml } from "./bank-xml";
-import { batchReview, bookings, bankName } from "./billing-model";
+import {
+  batchReview,
+  bookings,
+  bankName,
+  bankCode,
+  ruralBank,
+} from "./billing-model";
 import { Modal, SearchBox } from "./common";
 import { money, number, when, code, normalize, Data, Member } from "./model";
 
@@ -62,7 +68,7 @@ const labels: Record<string, string> = {
   mandate: "Registrar mandato",
   revoke: "Revocar mandato",
   batch: "Preparar remesa SEPA",
-  send: "Registrar envío simulado",
+  send: "Registrar presentación de la remesa",
   cancel: "Anular remesa",
   statement: "Importar Norma 43",
   link: "Conciliar movimiento",
@@ -159,7 +165,8 @@ function Field({
     </label>
   );
 }
-function BankField() {
+function BankField({ creditor }: { creditor: boolean }) {
+  const [code, setCode] = useState("");
   const [bank, setBank] = useState("");
   return (
     <label>
@@ -170,19 +177,22 @@ function BankField() {
         autoComplete="off"
         maxLength={42}
         spellCheck={false}
-        onChange={(event) => setBank(bankName(event.currentTarget.value))}
+        onChange={(event) => {
+          setCode(bankCode(event.currentTarget.value));
+          setBank(bankName(event.currentTarget.value));
+        }}
       />
-      <small aria-live="polite">{bank && "Código de entidad · " + bank}</small>
+      <small aria-live="polite">
+        {bank && code + " · " + bank}
+        {creditor && ruralBank(code) && " · Grupo Caja Rural · Ruralvía"}
+      </small>
     </label>
   );
 }
-function Settings({ v }: { v: Rules }) {
+function Settings({ v, production }: { v: Rules; production?: boolean }) {
   return (
     <>
-      <p className="hint">
-        Las reglas se aplican a recibos nuevos. Las pasarelas funcionan en modo
-        de prueba.
-      </p>
+      <p className="hint">Las reglas se aplican a recibos nuevos.</p>
       <div className="fields">
         {[
           ["cash", "Efectivo"],
@@ -197,15 +207,19 @@ function Settings({ v }: { v: Rules }) {
           </label>
         ))}
       </div>
-      <label>
-        Simulador TPV
-        <select name="gateway" defaultValue={v.gateway}>
-          <option value="local">Local</option>
-          <option value="stripe">Stripe · simulado</option>
-          <option value="redsys">Redsys · simulado</option>
-          <option value="bizum">Bizum · simulado</option>
-        </select>
-      </label>
+      {production ? (
+        <input type="hidden" name="gateway" value="local" />
+      ) : (
+        <label>
+          Simulador TPV
+          <select name="gateway" defaultValue={v.gateway}>
+            <option value="local">Local</option>
+            <option value="stripe">Stripe · simulado</option>
+            <option value="redsys">Redsys · simulado</option>
+            <option value="bizum">Bizum · simulado</option>
+          </select>
+        </label>
+      )}
       <label>
         Domiciliación
         <select name="debit" defaultValue={v.debit}>
@@ -258,6 +272,9 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
     [state, setState] = useState(""),
     [limit, more] = useState(25),
     [info, tell] = useState("");
+  const rural = (id: string) => ruralBank(b.bankCodes?.[id]);
+  const hasRural = accounts.some(([id]) => rural(id));
+  const presenting = batches.find(([id]) => id === target);
   const names = new Map(data.members.map((m) => [m.id, m.fullname]));
   const family = (n: number) =>
     "#" + code(n) + " · " + (names.get(n) || "Sin ficha");
@@ -304,7 +321,9 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               result.matched +
               " conciliados"
           : result.xml
-            ? "Remesa XML descargada para pruebas"
+            ? b.production
+              ? "Remesa XML descargada"
+              : "Remesa XML descargada para pruebas"
             : "Cambio guardado",
       );
       open("");
@@ -400,7 +419,12 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
         });
       case "send":
       case "cancel":
-        return change({ action: "send", id: target, send: action === "send" });
+        return change({
+          action: "send",
+          id: target,
+          send: action === "send",
+          submission: field("submission") || undefined,
+        });
       case "confirm":
         return change({ action, reference, reason, force: f.has("force") });
       case "return":
@@ -427,7 +451,12 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
           } catch {
             text = new TextDecoder("windows-1252").decode(bytes);
           }
-          return change({ action, text, auto: f.has("auto") });
+          return change({
+            action,
+            text,
+            auto: f.has("auto"),
+            account: field("account") === "all" ? undefined : field("account"),
+          });
         } catch {
           err("No se pudo leer el extracto.");
         }
@@ -606,13 +635,15 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               </div>
               {!archived && (
                 <div className="club-actions">
-                  {(data.rights.tpv || b.terminal) && (
+                  {(b.production || data.rights.tpv || b.terminal) && (
                     <button className="link" onClick={() => dialog("terminal")}>
                       <WalletCards size={17} />{" "}
                       {b.terminal
-                        ? b.terminal.adapter === "stripe-test"
-                          ? "Stripe · Pruebas"
-                          : "Redsys · Pruebas"
+                        ? b.production
+                          ? "TPV · Producción"
+                          : b.terminal.adapter === "stripe-test"
+                            ? "Stripe · Pruebas"
+                            : "Redsys · Pruebas"
                         : "TPV de cuotas"}
                     </button>
                   )}
@@ -747,6 +778,11 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                 </span>
                 <div>
                   <b>•••• {ending}</b>
+                  {rural(id) && (
+                    <small>
+                      {rural(id)} · {b.bankCodes?.[id]}
+                    </small>
+                  )}
                   <small>{bookings[booking]}</small>
                 </div>
                 {!archived && (
@@ -760,10 +796,45 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                 )}
               </div>
             ))}
+            {hasRural && b.production && (
+              <details className="bill-schedule">
+                <summary>
+                  Grupo Caja Rural · Cómo presentar la remesa en Ruralvía
+                </summary>
+                <ol>
+                  <li>
+                    Selecciona la cuenta de cobro y descarga el XML SEPA Core.
+                    Confirma con tu caja que admite pain.008.001.08.
+                  </li>
+                  <li>
+                    En Ruralvía Empresas abre Cobros y pagos → Cobros → Remesas
+                    de recibos (N19). Adjunta el XML y utiliza el identificador
+                    de la remesa como descripción.
+                  </li>
+                  <li>
+                    Revisa cuenta, fecha, número de recibos e importe antes de
+                    firmar. Conserva el justificante y elige Registrar
+                    presentación en Filà.
+                  </li>
+                  <li>
+                    En Banco y XML importa el extracto Norma 43 de la misma
+                    cuenta y revisa los abonos y devoluciones.
+                  </li>
+                </ol>
+                <a
+                  className="link"
+                  href="https://cajarural.ruralvia.com/sites/default/files/campanas/2023/044-cierre-web-clasica/gestion-ficheros/fichero-19.pdf"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Manual de Ruralvía Empresas · PDF
+                </a>
+              </details>
+            )}
             {!accounts.length && (
               <p className="hint">
-                Registra una cuenta española de prueba para generar remesas y
-                conciliar extractos.
+                Registra una cuenta española para generar remesas y conciliar
+                extractos.
               </p>
             )}
             <div className="line bill-wrap">
@@ -803,9 +874,10 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                 )}
             </div>
             <p className="hint">
-              {actionable.length} recibos pendientes con mandato activo. Los
-              archivos de prueba contienen los datos de las cuentas. No los
-              presentes al banco.
+              {actionable.length} recibos pendientes con mandato activo.{" "}
+              {b.production
+                ? "Presenta el fichero en tu banca electrónica y registra aquí el justificante."
+                : "Los archivos de prueba contienen datos de cuentas. No los presentes al banco."}
             </p>
             {batches.map(([id, account, d, amount, qty, sent]) => (
               <div className="bill-record" key={id}>
@@ -816,10 +888,13 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   <small>
                     {id} · {date(d)} ·{" "}
                     {accounts.find((a) => a[0] === account)?.[1]} ·{" "}
+                    {rural(account) && "Ruralvía · N19 · "}
                     {sent < 0
                       ? "Anulada"
                       : sent
-                        ? "Envío simulado"
+                        ? b.submissions?.[id]
+                          ? "Presentada · " + b.submissions[id].reference
+                          : "Envío simulado"
                         : "Preparada"}
                   </small>
                 </div>
@@ -847,7 +922,9 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                         disabled={!data.rights.debit}
                         onClick={() => dialog("send", id)}
                       >
-                        Simular envío
+                        {b.production
+                          ? "Registrar presentación"
+                          : "Simular envío"}
                       </button>
                     </>
                   )}
@@ -1004,14 +1081,15 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                 <>
                   {b.terminal && (
                     <p className="note">
-                      El TPV de pruebas está activo. El ajuste inmediato
-                      confirma el recibo al recibir una autorización válida. El
-                      ajuste manual requiere además la aprobación de tesorería.
-                      El simulador queda reservado para cuando desactives el
-                      terminal.
+                      {b.production
+                        ? "TPV de producción."
+                        : "El TPV de pruebas está activo."}{" "}
+                      El ajuste inmediato confirma el recibo al recibir una
+                      autorización válida. El ajuste manual requiere además la
+                      aprobación de tesorería.
                     </p>
                   )}
-                  <Settings v={b.rules} />
+                  <Settings v={b.rules} production={b.production} />
                 </>
               )}
               {form === "return" && order && (
@@ -1214,8 +1292,14 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               {["account", "mandate"].includes(form) && (
                 <>
                   <Field name="holder" label="Titular" />
-                  <BankField />
-                  <p className="hint">Introduce únicamente datos de prueba.</p>
+                  <BankField creditor={form === "account"} />
+                  <p className="hint">
+                    {b.production
+                      ? form === "account"
+                        ? "Comprueba que el identificador de acreedor corresponde a esta cuenta."
+                        : "Comprueba la firma y conserva el mandato original."
+                      : "Introduce únicamente datos de prueba."}
+                  </p>
                 </>
               )}
               {form === "batch" && (
@@ -1226,6 +1310,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                       {accounts.map(([id, label, end]) => (
                         <option value={id} key={id}>
                           {label} · {end}
+                          {rural(id) && " · " + rural(id)}
                         </option>
                       ))}
                     </select>
@@ -1244,18 +1329,56 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     ))}
                   </div>
                   <p className="hint">
-                    Se descargará un XML SEPA Core de prueba. No se realizará
-                    ningún envío.
+                    {b.production
+                      ? "Se descargará el XML SEPA Core para presentar en el banco."
+                      : "Se descargará un XML SEPA Core de prueba."}{" "}
+                    Filà no lo enviará automáticamente.
                   </p>
                 </>
               )}
-              {form === "send" && (
-                <p>
-                  Se marcará la remesa como enviada y se aplicará la regla de
-                  cada recibo. La simulación no transmite datos a ninguna
-                  entidad.
-                </p>
-              )}
+              {form === "send" &&
+                (b.production ? (
+                  <>
+                    {presenting && rural(presenting[1]) && (
+                      <div className="note">
+                        <strong>{rural(presenting[1])} · Ruralvía</strong>
+                        <p>
+                          {date(presenting[2])} · {presenting[4]} recibos ·{" "}
+                          {money(presenting[3])}
+                        </p>
+                        <p>
+                          Consulta las remesas enviadas en N19. Si queda alguna
+                          firma pendiente, completa la firma antes de registrar
+                          el justificante.
+                        </p>
+                      </div>
+                    )}
+                    <p>
+                      Registra la referencia que te ha entregado el banco por la
+                      presentación de {target}. Los recibos configurados para
+                      confirmarse al envío se aplicarán ahora.
+                    </p>
+                    <label>
+                      Referencia del justificante bancario
+                      <input
+                        required
+                        minLength={4}
+                        maxLength={180}
+                        name="submission"
+                      />
+                    </label>
+                    <label className="check">
+                      <input type="checkbox" required />
+                      He presentado esta remesa y he revisado sus importes.
+                    </label>
+                  </>
+                ) : (
+                  <p>
+                    Se marcará la remesa como enviada y se aplicará la regla de
+                    cada recibo. La simulación no transmite datos a ninguna
+                    entidad.
+                  </p>
+                ))}
               {form === "cancel" && (
                 <p>
                   Los recibos volverán a estar pendientes para una nueva remesa.
@@ -1269,6 +1392,38 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               {form === "statement" && (
                 <>
                   <label>
+                    Cuenta del extracto
+                    <select
+                      name="account"
+                      required
+                      defaultValue={accounts.length === 1 ? accounts[0][0] : ""}
+                    >
+                      {accounts.length > 1 && (
+                        <option value="" disabled>
+                          Elige una cuenta o la opción multicuenta
+                        </option>
+                      )}
+                      {accounts.map(([id, label, ending]) => (
+                        <option key={id} value={id}>
+                          {label} · {ending}
+                          {rural(id) && " · " + rural(id)}
+                        </option>
+                      ))}
+                      {accounts.length > 1 && (
+                        <option value="all">
+                          Multicuenta · Todas las registradas
+                        </option>
+                      )}
+                    </select>
+                  </label>
+                  {hasRural && b.production && (
+                    <p className="hint">
+                      En Ruralvía solicita el extracto normalizado de la cuenta
+                      en Norma 43. Conserva el fichero original, sin convertirlo
+                      a Excel o PDF.
+                    </p>
+                  )}
+                  <label>
                     Cuaderno 43 · euros
                     <input name="statement" type="file" required />
                   </label>
@@ -1279,8 +1434,10 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   </label>
                   <p className="hint">
                     Esta opción puede confirmar recibos y registrar
-                    devoluciones. Utiliza solo extractos ficticios de cuentas
-                    registradas.
+                    devoluciones.{" "}
+                    {b.production
+                      ? "Revisa la cuenta y el periodo antes de importar."
+                      : "Utiliza solo extractos ficticios de cuentas registradas."}
                   </p>
                 </>
               )}

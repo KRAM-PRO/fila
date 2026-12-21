@@ -1,14 +1,15 @@
 //! Payment initiation and settlement are separate transactions. A redirect
-//! can only start a sandbox checkout. A browser return never settles one.
+//! initiates checkout. A browser return never settles one.
 use super::*;
+pub(crate) mod live;
 pub(crate) mod stripe;
 use rand::Rng;
 use redsys::{Decision, Merchant, Method, Payment};
 
 const ADAPTER: &str = "redsys-test";
-const BAD: &str = "Revisa el comercio, terminal, clave de pruebas y origen HTTPS del TPV.";
+const BAD: &str = "Revisa el comercio, terminal, clave de firma y origen HTTPS del TPV.";
 const CHANGED: &str = "Ha cambiado el TPV de cuotas. Actualiza la pantalla y revisa el método.";
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Config {
     #[serde(default = "default_adapter")]
@@ -30,6 +31,26 @@ fn default_adapter() -> String {
     ADAPTER.into()
 }
 impl Config {
+    fn live(&self) -> bool {
+        matches!(self.adapter.as_str(), live::REDSYS | live::STRIPE)
+    }
+    fn stripe(&self) -> bool {
+        matches!(self.adapter.as_str(), stripe::ADAPTER | live::STRIPE)
+    }
+    fn stripe_channel(&self) -> &'static str {
+        if self.live() {
+            stripe::LIVE_CHANNEL
+        } else {
+            stripe::CHANNEL
+        }
+    }
+    fn redsys_target(&self) -> &'static str {
+        if self.live() {
+            redsys::LIVE
+        } else {
+            redsys::SANDBOX
+        }
+    }
     fn merchant<'a>(&'a self, notification: &'a str) -> Merchant<'a> {
         Merchant {
             fuc: &self.fuc,
@@ -49,11 +70,23 @@ impl Config {
                 && (16..=128).contains(&self.key.len()),
             BAD,
         )?;
-        if self.adapter == stripe::ADAPTER {
+        if self.live() {
+            ensure(
+                Uuid::parse_str(&self.endpoint)
+                    .is_ok_and(|v| v.get_version_num() == 4 && v.to_string() == self.endpoint)
+                    && url.host_str().is_some_and(|host| {
+                        host != "localhost" && host.contains('.') && !host.ends_with(".invalid")
+                    }),
+                BAD,
+            )?;
+        }
+        if self.stripe() {
             return stripe::validate(self);
         }
         ensure(
-            self.adapter == ADAPTER && self.webhook.is_empty() && self.endpoint.is_empty(),
+            self.webhook.is_empty()
+                && ((self.adapter == ADAPTER && self.endpoint.is_empty())
+                    || (self.adapter == live::REDSYS && self.fuc != "999008881")),
             BAD,
         )?;
         self.merchant(&self.notify(&Uuid::new_v4().to_string()))
@@ -68,10 +101,11 @@ impl Config {
         serde_json::from_slice(&vault.open(raw)?).map_err(fail)
     }
     fn method(&self, channel: &str) -> Result<Method> {
-        ensure(self.adapter == ADAPTER, CHANGED)?;
-        match channel {
-            "redsys_card" => Ok(Method::Card),
-            "redsys_bizum" if self.bizum => Ok(Method::Bizum),
+        match (self.adapter.as_str(), channel) {
+            (ADAPTER, "redsys_card") | (live::REDSYS, "redsys_live_card") => Ok(Method::Card),
+            (ADAPTER, "redsys_bizum") | (live::REDSYS, "redsys_live_bizum") if self.bizum => {
+                Ok(Method::Bizum)
+            }
             _ => Err(invalid(CHANGED)),
         }
     }
@@ -94,13 +128,14 @@ struct Order {
     cents: i64,
     status: String,
     enabled: i64,
+    adapter: String,
     created: i64,
     member: i64,
 }
-const ORDER:&str="SELECT p.org,p.yr,p.owner,p.ref AS ref_id,p.order_code,p.channel,p.callback,t.settings,r.cents,p.status,t.enabled,p.created,r.member
+const ORDER:&str="SELECT p.org,p.yr,p.owner,p.ref AS ref_id,p.order_code,p.channel,p.callback,t.settings,r.cents,p.status,t.enabled,t.adapter,p.created,r.member
     FROM payment_order p JOIN payment_terminal t ON t.org=p.org AND t.id=p.terminal
     JOIN receipt r ON p.org=r.org AND p.yr=r.yr AND p.ref=r.ref
-    WHERE t.adapter IN ('redsys-test','stripe-test')";
+    WHERE t.adapter IN ('redsys-test','stripe-test','redsys-live','stripe-live')";
 
 fn checkout(
     config: &Config,
@@ -110,9 +145,9 @@ fn checkout(
     channel: &str,
     cents: i64,
 ) -> Result<Value> {
-    if config.adapter == stripe::ADAPTER {
+    if config.stripe() {
         ensure(
-            channel == stripe::CHANNEL && (50..=99_999_999).contains(&cents),
+            channel == config.stripe_channel() && (50..=99_999_999).contains(&cents),
             "El importe de Stripe debe estar entre 0,50 € y 999.999,99 €.",
         )?;
         return Ok(
@@ -131,7 +166,7 @@ fn checkout(
         .map_err(|_| invalid(BAD))?;
     Ok(
         json!({"ok":true,"reference":reference,"pending":true,"grant":0,
-        "checkout":{"order":order,"channel":channel,"cents":cents,"action":redsys::SANDBOX,"fields":form}}),
+        "checkout":{"order":order,"channel":channel,"cents":cents,"action":config.redsys_target(),"fields":form}}),
     )
 }
 impl Ledger<'_> {
@@ -146,7 +181,14 @@ impl Ledger<'_> {
             .await?;
         if let Some(config) = config {
             config.validate()?;
-            let (id, name) = if config.adapter == stripe::ADAPTER {
+            let production = config.live();
+            require(production == local(self.c).await?)?;
+            let (id, name) = if production {
+                (
+                    config.endpoint.clone(),
+                    if config.stripe() { "Stripe" } else { "Redsys" },
+                )
+            } else if config.stripe() {
                 let taken: i64 =
                     sqlx::query_scalar("SELECT COUNT(*) FROM payment_terminal WHERE id=$1")
                         .bind(&config.endpoint)
@@ -163,7 +205,11 @@ impl Ledger<'_> {
             let sealed = vault.seal(&serde_json::to_vec(&config).map_err(fail)?)?;
             sqlx::query("INSERT INTO payment_terminal(org,id,adapter,enabled,settings,created) VALUES($1,$2,$3,1,$4,$5)")
                 .bind(self.org).bind(id).bind(config.adapter).bind(sealed).bind(now()).execute(&mut *self.c).await?;
-            Ok(format!("TPV de cuotas · {name} de pruebas configurado"))
+            Ok(if production {
+                format!("TPV real de cuotas · {name} · {}", config.endpoint)
+            } else {
+                format!("TPV de cuotas · {name} de pruebas configurado")
+            })
         } else {
             Ok("TPV de cuotas · vuelta al simulador local".to_owned())
         }
@@ -189,12 +235,21 @@ impl Ledger<'_> {
         vault: &Vault,
         uid: &str,
     ) -> Result<()> {
+        let production = local(self.c).await?;
+        response["production"] = json!(production);
+        if production && rights.admin {
+            response["merchant"] = live::preview(self.org).await;
+        }
         if let Some(t) = self.terminal(vault).await? {
+            require(t.config.live() == production)?;
             let mut details = json!({"adapter":t.config.adapter,"bizum":t.config.bizum});
             if rights.admin {
-                if t.config.adapter == stripe::ADAPTER {
+                if t.config.stripe() {
                     details["webhookUrl"] =
                         json!(format!("{}/api/payments/stripe/{}", t.config.origin, t.id));
+                }
+                if production {
+                    details["version"] = json!(t.id);
                 }
                 details["terminal"] = json!(t.config.terminal);
                 details["fuc"] = json!(t.config.fuc);
@@ -223,11 +278,14 @@ impl Ledger<'_> {
         }
         let current = self.terminal(vault).await?;
         match (&current, channel) {
-            (None, None) => {}
-            (Some(t), Some(name)) => {
+            (None, None) => {
                 require(!local(self.c).await?)?;
-                if t.config.adapter == stripe::ADAPTER {
-                    ensure(name == stripe::CHANNEL, CHANGED)?;
+            }
+            (Some(t), Some(name)) => {
+                require(t.config.live() == local(self.c).await?)?;
+                live::require_current(self.org, &t.config).await?;
+                if t.config.stripe() {
+                    ensure(name == t.config.stripe_channel(), CHANGED)?;
                 } else {
                     t.config.method(name)?;
                 }
@@ -283,12 +341,25 @@ impl Ledger<'_> {
         .bind(key)
         .fetch_one(&mut *self.c)
         .await?;
-        require(uid == order.owner && !local(self.c).await?)?;
+        let config = Config::open(vault, &order.settings)?;
+        require(
+            uid == order.owner
+                && config.live() == local(self.c).await?
+                && config.adapter == order.adapter,
+        )?;
         if order.status != "open" || order.enabled == 0 {
             return Ok(json!({"ok":true,"reference":order.ref_id,"status":order.status}));
         }
+        live::require_current(self.org, &config).await?;
+        let methods: String =
+            sqlx::query_scalar("SELECT methods FROM demo_season WHERE org=$1 AND yr=$2")
+                .bind(self.org)
+                .bind(self.yr)
+                .fetch_one(&mut *self.c)
+                .await?;
+        require(methods.split(',').any(|m| m == "TPV"))?;
         checkout(
-            &Config::open(vault, &order.settings)?,
+            &config,
             &order.ref_id,
             &order.order_code,
             &order.callback,
@@ -332,6 +403,7 @@ pub(crate) async fn notify(
         .await?
         .ok_or_else(denied)?;
     let config = Config::open(&vault, &order.settings)?;
+    require(config.adapter == order.adapter)?;
     let p = Payment {
         order: &order.order_code,
         cents: order.cents,
@@ -367,7 +439,13 @@ async fn settle(
     if locked == 0 {
         return Err(Problem(StatusCode::SERVICE_UNAVAILABLE, "Cábila en pausa."));
     }
-    require(!local(&mut tx).await?)?;
+    let production = matches!(order.adapter.as_str(), live::REDSYS | live::STRIPE);
+    require(local(&mut tx).await? == production)?;
+    let provider = if production {
+        format!("{provider} · producción")
+    } else {
+        format!("{provider} de pruebas")
+    };
     if let Some(id) = event {
         let written=sqlx::query("INSERT INTO stripe_event(event_id,order_code,outcome,received) VALUES($1,$2,$3,$4) ON CONFLICT(event_id) DO NOTHING")
             .bind(id).bind(&order.order_code).bind(state).bind(now()).execute(&mut *tx).await?.rows_affected();
@@ -408,17 +486,14 @@ async fn settle(
             "Denegación contradictoria · revisar con el proveedor"
         }
     } else if decision == Decision::Declined {
-        l.reject(
-            &r,
-            &format!("{provider} de pruebas · pago denegado o caducado"),
-        )
-        .await?;
+        l.reject(&r, &format!("{provider} · pago denegado o caducado"))
+            .await?;
         "Denegado"
     } else if r.rule == "gateway_manual" {
         l.status(
             &r,
             "pending",
-            "TPV de pruebas autorizado · falta confirmación manual",
+            "TPV autorizado · falta confirmación manual",
             0,
         )
         .await?;
@@ -426,7 +501,7 @@ async fn settle(
     } else {
         l.confirm(
             &r,
-            &format!("{provider} de pruebas · notificación verificada"),
+            &format!("{provider} · notificación verificada"),
             &Uuid::new_v4().to_string(),
             "",
         )
@@ -438,7 +513,7 @@ async fn settle(
         "system",
         &order.org,
         &format!(
-            "{provider} de pruebas · {} · {} · {outcome}",
+            "{provider} · {} · {} · {outcome}",
             order.order_code, order.ref_id
         ),
     )

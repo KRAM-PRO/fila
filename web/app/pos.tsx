@@ -578,7 +578,7 @@ function receipt(t: Ticket, org: string) {
         {t.method === "TPV" ? " simulado" : ""}
       </b>
       {t.voided > 0 && <strong>Devuelto · {t.reason}</strong>}
-      <small>Demostración · Sin valor fiscal</small>
+      <small>Ticket interno · Sin valor fiscal</small>
     </div>
   );
 }
@@ -899,8 +899,8 @@ export function Counter(props: PanelProps) {
               {input("Motivo de devolución", "reason")}
               {check("Reponer el stock sin consumir", "restock")}
               <p className="hint">
-                La devolución es completa. El ajuste de caja y tarjeta es
-                simulado.
+                La devolución es completa. El ajuste se registra en Filà.
+                Entrega el importe que corresponda por separado.
               </p>
             </>
           )}

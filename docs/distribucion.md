@@ -1,6 +1,6 @@
-# Distribución local de Filà 0.15.4
+# Construcción de Filà 0.15.5 Beta
 
-El [manual de uso](guia-local.md) explica el primer inicio. Este documento describe cómo reconstruir y probar el piloto. Consulta el [estado de las funcionalidades](validacion.md) antes de elegir una integración.
+Para instalar y administrar el servidor utiliza la [guía de producción de Linux](linux.md). Este documento describe el entorno de desarrollo y la construcción de los paquetes.
 
 ## Código y datos
 
@@ -42,7 +42,7 @@ Usa imágenes oficiales ya descargadas en arquitectura amd64. El comando siguien
 docker run --rm --platform linux/amd64 --network none --user 65534:65534 \
   --cap-drop=ALL --security-opt=no-new-privileges -e HOME=/tmp/user -w /tmp \
   -v "$PWD/target/distribucion:/release:ro" -v "$PWD/packaging:/tests:ro" \
-  python:3.13-slim-bookworm python3 -u /tests/linux/smoke.py /release/Fila-0.15.4-Linux-x86_64.run
+  python:3.13-slim-bookworm python3 -u /tests/linux/smoke.py /release/Fila-0.15.5-Linux-x86_64.run
 ```
 
 ## Construcción para Mac

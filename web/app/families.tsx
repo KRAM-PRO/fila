@@ -75,8 +75,8 @@ export function Share({ link, address }: { link: string; address?: string }) {
         </a>
       </div>
       <p className="hint">
-        En la demo, el enlace y el QR solo funcionan en el equipo que ejecuta
-        Filà.
+        Comparte este enlace o el QR únicamente con la persona que vaya a
+        completar el alta.
       </p>
     </div>
   );
@@ -524,7 +524,7 @@ function ImportForm({ save, busy }: FormProps) {
       <p className="hint">
         Una fila por persona. Repite la referencia de la familia y escribe
         primero al adulto responsable, con el importe en euros, los puntos y el
-        correo opcional. Usa datos ficticios.
+        correo opcional.
       </p>
       <a
         className="link row"

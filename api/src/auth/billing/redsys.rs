@@ -1,4 +1,4 @@
-//! Adaptador de pruebas para redirección. No abre conexiones.
+//! Adaptador de redirección. No abre conexiones.
 use base64::{
     Engine as _,
     engine::general_purpose::{STANDARD, URL_SAFE, URL_SAFE_NO_PAD},
@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 pub(super) const SANDBOX: &str = "https://sis-t.redsys.es:25443/sis/realizarPago";
+pub(super) const LIVE: &str = "https://sis.redsys.es/sis/realizarPago";
 const VERSION: &str = "HMAC_SHA512_V2";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Method {

@@ -18,6 +18,7 @@ export type Rights = {
   guest: boolean;
   debit: boolean;
   tpv: boolean;
+  fee_tpv: boolean;
   locale: string;
   labels: Record<string, string>;
   roles: string[];

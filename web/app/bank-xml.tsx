@@ -158,8 +158,9 @@ export function BankXml({ accounts, family, busy, submit, tell }: Props) {
                   />
                 </label>
                 <p className="hint">
-                  Usa ficheros ficticios. La vista previa no modifica cuotas ni
-                  puntos. Filà no verifica quién emitió el informe.
+                  Comprueba la procedencia del fichero. La vista previa no
+                  modifica cuotas ni puntos. Filà no verifica quién emitió el
+                  informe.
                 </p>
                 <button className="primary" disabled={locked}>
                   {locked ? "Revisando…" : "Ver operaciones"}

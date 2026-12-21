@@ -109,7 +109,7 @@ pub(crate) async fn change(
     )?;
     let event = match &action {
         Action::Payment { member, method, .. } => {
-            auth::require(rights.allows_payment(method))?;
+            auth::require(rights.allows_fee(method))?;
             if !rights.cash {
                 auth::require(rights.wallet && *member == rights.member && method == "TPV")?;
                 let minor: i64 =
@@ -277,10 +277,7 @@ pub(crate) async fn change(
                 "Revisa el orden de las fechas.",
             )?;
             ensure(
-                !methods.is_empty()
-                    && methods
-                        .iter()
-                        .all(|v| method_ok(v) && rights.allows_payment(v)),
+                !methods.is_empty() && methods.iter().all(|v| method_ok(v) && rights.allows_fee(v)),
                 "Activa algún método de pago.",
             )?;
             // Preserve a cábila's configured preferences while a platform
@@ -289,7 +286,7 @@ pub(crate) async fn change(
                 season
                     .methods
                     .split(',')
-                    .filter(|m| !rights.allows_payment(m))
+                    .filter(|m| !rights.allows_fee(m))
                     .map(str::to_owned),
             );
             if let Some(png) = logo {

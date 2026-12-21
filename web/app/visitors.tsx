@@ -34,12 +34,11 @@ function paper(card: GuestCard, name: string, org: string) {
       <QRCodeSVG value={card.pass} size={146} level="M" />
       <b>{event ? card.label : card.balance + " pt"}</b>
       <small>
-        {event ? money(card.cents || 0) : "#" + (card.code || "")} ·
-        Demostración
+        {event ? money(card.cents || 0) : "#" + (card.code || "")} · Uso interno
       </small>
       {!event && (
         <>
-          <small>Consulta y recarga</small>
+          <small>Consulta de saldo</small>
           <QRCodeSVG
             value={
               location.origin + "/invitado?cabila=" + org + "#" + card.pass
@@ -193,13 +192,7 @@ export function GuestShop() {
                   1,
                 )}
                 {!data.pass &&
-                  input(
-                    "Correo opcional de prueba",
-                    "contact",
-                    "",
-                    "email",
-                    true,
-                  )}
+                  input("Correo opcional", "contact", "", "email", true)}
                 <p className="hint">
                   TPV simulado. No se realizará ningún cargo. Conserva el enlace
                   de esta página después de comprar.
@@ -485,11 +478,15 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
               </div>
               <p className="hint">
                 Un euro equivale a {p.rate} pt.{" "}
-                {p.web ? "Compra web habilitada." : "Compra web desactivada."}{" "}
-                Los cobros son simulados.
+                {p.web && r.tpv
+                  ? "Compra web habilitada."
+                  : "Compra web desactivada."}{" "}
+                {data.local
+                  ? "Registra el importe recibido en caja antes de entregar el QR."
+                  : "Los cobros son simulados."}
               </p>
               <div className="club-actions">
-                {(r.cash || (r.guest && p.web)) &&
+                {(r.cash || (r.guest && r.tpv && p.web)) &&
                   button("purchase", "", "Comprar o recargar", "primary")}
                 {(r.guest || r.cash) && button("lookup", "", "Consultar QR")}
                 {r.guest && button("link", "", "Vincular")}
@@ -516,7 +513,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                   </button>
                 </div>
               ))}
-              {p.web && (
+              {p.web && r.tpv && (
                 <div className="guest-link">
                   <QRCodeSVG size={110} value={external} />
                   <div>
@@ -664,32 +661,33 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
           {mode === "purchase" && (
             <>
               {input("Importe (€)", "amount", 10, "number", false, 1)}
-              {pick("Método simulado", "method", {
-                ...(r.cash ? { Efectivo: "Efectivo" } : {}),
-                ...(r.tpv ? { TPV: "TPV" } : {}),
-              })}
-              {!pass &&
-                input(
-                  "Correo opcional de prueba",
-                  "contact",
-                  "",
-                  "email",
-                  true,
-                )}
+              {pick(
+                data.local ? "Método de pago" : "Método simulado",
+                "method",
+                {
+                  ...(r.cash ? { Efectivo: "Efectivo" } : {}),
+                  ...(r.tpv ? { TPV: "TPV" } : {}),
+                },
+              )}
+              {!pass && input("Correo opcional", "contact", "", "email", true)}
             </>
           )}
           {mode === "issue" && door && (
             <>
               {input("Nombre o referencia", "description")}
-              {pick("Método simulado", "method", {
-                ...(door.price > 0
-                  ? {
-                      ...(r.cash ? { Efectivo: "Efectivo" } : {}),
-                      ...(r.tpv ? { TPV: "TPV" } : {}),
-                    }
-                  : { Gratis: "Gratis" }),
-                ...(r.admin ? { Invitación: "Invitación" } : {}),
-              })}
+              {pick(
+                data.local ? "Método de pago" : "Método simulado",
+                "method",
+                {
+                  ...(door.price > 0
+                    ? {
+                        ...(r.cash ? { Efectivo: "Efectivo" } : {}),
+                        ...(r.tpv ? { TPV: "TPV" } : {}),
+                      }
+                    : { Gratis: "Gratis" }),
+                  ...(r.admin ? { Invitación: "Invitación" } : {}),
+                },
+              )}
             </>
           )}
           {mode === "revoke" && (

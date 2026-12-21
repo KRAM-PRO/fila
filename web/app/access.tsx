@@ -196,7 +196,7 @@ type KeyClient = {
 };
 const keySupport = () =>
   typeof PublicKeyCredential !== "undefined" &&
-  location.hostname === "localhost" &&
+  (location.hostname === "localhost" || location.protocol === "https:") &&
   !!(PublicKeyCredential as KeyClient).parseRequestOptionsFromJSON;
 async function keyLogin(email: string) {
   const key = await api<KeyStart>("/api/auth/key", { action: "start", email });
@@ -252,7 +252,7 @@ export function Gate({ children }: { children: ReactNode }) {
       try {
         set(await api<Status>("/api/auth/status"));
       } catch {
-        err("No se pudo contactar con el servidor local de Filà.");
+        err("No se pudo contactar con el servidor de Filà.");
       }
     }
     check();
@@ -374,7 +374,7 @@ export function Gate({ children }: { children: ReactNode }) {
         <small className="auth-footer">
           <LockKeyhole size={13} />
           {s.local
-            ? "Piloto local · Sin TPV real"
+            ? "Filà · Producción"
             : "Entorno local · Datos de demostración"}
         </small>
       </div>
@@ -828,8 +828,8 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
               ))}
             {!keySupport() && (
               <p className="hint">
-                Las llaves de acceso requieren un navegador compatible y entrar
-                desde <a href="http://localhost:3275">localhost:3275</a>.
+                Las llaves de acceso requieren un navegador compatible y el
+                dominio HTTPS configurado o localhost.
               </p>
             )}
             {data?.passkeys.map(([id, t]) => (
@@ -1127,7 +1127,7 @@ export function Team({
             <div className="stack">
               <p className="hint">
                 Este enlace es personal. Caduca en 48 horas y solo se puede usar
-                una vez en este servidor local. Copia el enlace antes de cerrar.
+                una vez en este servidor. Copia el enlace antes de cerrar.
               </p>
               <Share link={link} address={recipient} />
             </div>

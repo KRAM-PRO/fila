@@ -23,7 +23,14 @@ for (const file of [
   "web/.next/BUILD_ID",
   "web/public/fila.svg",
   "LICENSE",
-  "Guia.md",
+  "linux.md",
+  "produccion.md",
+  "bancos.md",
+  "fila.service",
+  "nginx.conf",
+  "canales.mjs",
+  "fila-canales.service",
+  "fila-canales.timer",
   "Dependencias.txt",
 ])
   await access(join(base, file));

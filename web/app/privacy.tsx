@@ -158,8 +158,8 @@ export function Privacy({ org }: { org: Org }) {
         >
           <div className="stack">
             <p className="hint">
-              {org.label} · Solo datos de prueba. Los campos y documentos se
-              cifran y se eliminan al vencer su plazo.
+              {org.label} · Los campos y documentos se cifran y se eliminan al
+              vencer su plazo.
             </p>
             {tabs(
               admin

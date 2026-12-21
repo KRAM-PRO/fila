@@ -10,7 +10,7 @@ import tempfile
 
 BASE = Path(__file__).resolve().parent
 PROJECT = BASE.parents[1]
-VERSION = "0.15.4"
+VERSION = "0.15.5"
 TARGET = "x86_64-unknown-linux-musl"
 
 
@@ -32,7 +32,8 @@ def build(dest, opt):
     put(BASE / "fila", dest / "fila", 0o755)
     for name in ['fila-ocr', 'node']:
         put(BASE / name, bin_dir / name, 0o755)
-    for name in ['servidor.mjs', 'comprobar.mjs']:
+    for name in ['servidor.mjs', 'comprobar.mjs', 'fila.service', 'nginx.conf',
+                 'fila-canales.service', 'fila-canales.timer']:
         put(BASE / name, dest / name)
     for src, name in [('usr/local/bin/node', 'node-musl'),
                       ('lib/ld-musl-x86_64.so.1', 'ld-musl-x86_64.so.1'),
@@ -43,9 +44,12 @@ def build(dest, opt):
     for file in ['musl-COPYRIGHT','GCC-COPYING.RUNTIME','GCC-COPYING3','OpenSSL-LICENSE.txt']:
         put(opt.licenses / file, dest / file)
     (dest / "VERSION").write_text(VERSION+"\n")
-    for file, name in [('LICENSE','LICENSE'),('docs/guia-local.md','Guia.md'),
+    for file, name in [('LICENSE','LICENSE'),('docs/produccion.md','produccion.md'),
+                       ('scripts/channels.mjs','canales.mjs'),('docs/bancos.md','bancos.md'),
                        ('docs/linux.md','linux.md'),('docs/terceros.md','Componentes.md')]:
         put(PROJECT / file, dest / name)
+    notices = dest / 'Componentes.md'
+    notices.write_text(notices.read_text().replace('../web/public/', 'web/public/'))
     # Image optimisation is disabled for this deployment. The Rust API
     # normalises uploads. Do not copy native optional plugins from the host.
     ignore = shutil.ignore_patterns('*.node','*.dylib','*.so','*.so.*','sharp','@img',

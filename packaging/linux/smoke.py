@@ -24,7 +24,7 @@ def run(cmd, ok=True, **kwargs):
 
 def launch(binary,mode,home,repeat=False):
     env={**os.environ,"FILA_HOME":str(home)}
-    p=subprocess.Popen([binary,"demo" if mode=="demo" else "iniciar"],env=env)
+    p=subprocess.Popen([binary,"iniciar"],env=env)
     try:
         for i in range(250):
             assert p.poll() is None
@@ -36,7 +36,7 @@ def launch(binary,mode,home,repeat=False):
                 time.sleep(.25)
         else:
             raise TimeoutError("Inicio")
-        db=home/mode/("fila-demo.sqlite" if mode=="demo" else "fila.sqlite")
+        db=home/mode/"fila.sqlite"
         assert db.exists() and db.parent.stat().st_mode & 0o077==0
         with sqlite3.connect(db.as_uri()+"?mode=ro",uri=True) as conn:
             assert conn.execute("pragma integrity_check").fetchone()==("ok",)
@@ -68,15 +68,14 @@ def main(package):
         damaged.write_bytes(package.read_bytes()[:8192])
         run(["sh",damaged,"--comprobar"],ok=False)
         run(["sh",package])
-        binary=root/".local/opt/fila-0.15.4/fila"
+        binary=root/".local/opt/fila-0.15.5/fila"
         assert binary.is_file()
         run(["sh",package],ok=False)
         data=root/"Carpeta privada"
-        for mode in ("local","demo"):
-            launch(binary,mode,data)
-        assert (data/"local/fila.key").read_bytes()!=(data/"demo/fila.key").read_bytes()
+        launch(binary,"local",data)
+        assert not (data/"demo").exists()
         launch(binary,"local",data,True)
-        print("Instalación, separación de claves y reinicio verificados en Linux x86-64.")
+        print("Instalación, perfil de producción y reinicio verificados en Linux x86-64.")
 
 
 if __name__=="__main__":

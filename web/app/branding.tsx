@@ -430,13 +430,13 @@ export function Config({
                 </label>
               </div>
               <div className="divider" />
-              <h2>Métodos de pago simulados</h2>
+              <h2>Métodos de pago de cuotas</h2>
               <div className="checks">
                 {["Efectivo", "TPV", "Domiciliación"]
                   .filter(
                     (m) =>
                       m === "Efectivo" ||
-                      (m === "TPV" ? org.rights.tpv : org.rights.debit),
+                      (m === "TPV" ? org.rights.fee_tpv : org.rights.debit),
                   )
                   .map((s) => (
                     <label key={s} className="check">

@@ -465,7 +465,7 @@ function Jobs({ org, data: { pos, rights: r } }: PanelProps) {
                     : ""),
               ),
               kind === "ticket" ? amount : t.note,
-              "Demo",
+              "Sin valor fiscal",
             ];
     download(
       new Blob(
@@ -540,8 +540,8 @@ function Jobs({ org, data: { pos, rights: r } }: PanelProps) {
         )}
       </div>
       <p className="hint">
-        Los lectores que emulan un teclado escriben en el campo QR. Las
-        operaciones de datáfono siguen siendo de prueba.
+        Los lectores que emulan un teclado escriben en el campo QR. Este
+        programa no procesa pagos de datáfono.
       </p>
     </>
   );

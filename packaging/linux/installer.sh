@@ -1,11 +1,11 @@
 #!/bin/sh
-# Filà, instalador por usuario para Linux de 64 bits.
+# Filà, instalador de producción para Linux de 64 bits.
 set -eu
 umask 077
 version='@VERSION@'
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 usage() {
-    printf '%s\n' "Filà $version · Linux x86-64" \
+    printf '%s\n' "Filà $version Beta · Producción · Linux x86-64" \
       "  sh $0                         Instalar en ~/.local/opt/fila-$version" \
       "  sh $0 --destino DIRECTORIO    Elegir una carpeta nueva" \
       "  sh $0 --comprobar             Validar sin instalar"
@@ -45,8 +45,14 @@ if [ "$check" = 1 ]; then
     exit 0
 fi
 mv -T "$stage/programa" "$dest"
-printf '\nFilà %s instalado en %s\n\n' "$version" "$dest"
-printf '  Piloto vacío     "%s/fila" iniciar\n  Demostración     "%s/fila" demo\n\n' "$dest" "$dest"
-echo 'Abre http://localhost:3275 cuando el servidor esté listo. Pulsa Ctrl+C para salir.'
+printf '\nFilà %s Beta · Producción · Linux x86-64\n' "$version"
+printf 'Programa instalado en %s\n' "$dest"
+printf 'Guía de despliegue y primer acceso privado   %s/linux.md\n' "$dest"
+printf 'TPV, Wallet y comunicaciones               %s/produccion.md\n' "$dest"
+printf 'Plantillas de servicio y HTTPS             %s/fila.service y %s/nginx.conf\n' "$dest" "$dest"
+echo 'Crea la cuenta administradora antes de activar el dominio público.'
+if [ "$(id -u)" != 0 ]; then
+    printf 'Inicio en primer plano   "%s/fila" iniciar\n' "$dest"
+fi
 exit 0
 # Inicio del archivo comprimido

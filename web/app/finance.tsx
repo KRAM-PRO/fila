@@ -123,8 +123,8 @@ export function FinancePanel(props: PanelProps) {
         {!s.closed && button("request", "", "Solicitar", "primary")}
       </div>
       <p className="hint">
-        Otra persona de administración revisa la solicitud y registra el pago
-        simulado.
+        Otra persona de administración revisa la solicitud y registra el pago.
+        El dinero se entrega por separado.
       </p>
       {s.entries
         .filter((e) => !admin || (e.debit === "6291" && !e.source))
@@ -271,9 +271,8 @@ export function FinancePanel(props: PanelProps) {
                       </div>
                     ))}
                   <p className="hint">
-                    {s.closed ? "Cerrado" : "Provisional"} · Importes de
-                    demostración en euros. La comparación usa el diario de la
-                    temporada anterior.
+                    {s.closed ? "Cerrado" : "Provisional"} · Importes en euros.
+                    La comparación usa el diario de la temporada anterior.
                   </p>
                 </>
               ) : (

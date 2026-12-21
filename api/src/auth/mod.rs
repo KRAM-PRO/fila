@@ -137,13 +137,21 @@ pub async fn guard(req: Request, next: Next) -> Response {
     let h = req.headers();
     if req.method() != "GET" && req.method() != "HEAD" {
         let source = h.get("origin").and_then(|v| v.to_str().ok());
-        if !h.get("x-fila-client").is_some_and(|v| v == "web")
-            || !(source.is_some_and(|s| {
+        let allowed = if let Ok(public) = std::env::var("FILA_PUBLIC_ORIGIN") {
+            (public.starts_with("https://") && source == Some(public.as_str()))
+                || (req.uri().path() == "/api/relay"
+                    && source.is_none()
+                    && !h.contains_key("origin"))
+        } else {
+            source.is_some_and(|s| {
                 s.starts_with("https://") && std::env::var("FILA_LAN_ORIGIN").is_ok_and(|v| s == v)
             }) || matches!(
                 source,
                 None | Some("http://127.0.0.1:3275" | "http://localhost:3275")
-            ))
+            )
+        };
+        if !h.get("x-fila-client").is_some_and(|v| v == "web")
+            || !allowed
             || h.get("sec-fetch-site").is_some_and(|v| v == "cross-site")
         {
             return denied().into_response();
@@ -342,7 +350,14 @@ fn with_cookie(value: &str, age: u32, body: Value) -> Response {
     (
         [(
             header::SET_COOKIE,
-            format!("fila_session={value}; Path=/; Max-Age={age}; HttpOnly; SameSite=Strict"),
+            format!(
+                "fila_session={value}; Path=/; Max-Age={age}; HttpOnly; SameSite=Strict{}",
+                if std::env::var_os("FILA_PUBLIC_ORIGIN").is_some() {
+                    "; Secure"
+                } else {
+                    ""
+                }
+            ),
         )],
         Json(body),
     )

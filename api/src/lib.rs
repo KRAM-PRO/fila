@@ -279,7 +279,7 @@ async fn summary(
     season.methods = season
         .methods
         .split(',')
-        .filter(|m| r.allows_payment(m))
+        .filter(|m| r.allows_fee(m))
         .collect::<Vec<_>>()
         .join(",");
     let pilot = auth::local(&mut tx).await?;

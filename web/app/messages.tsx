@@ -380,7 +380,7 @@ export function MessagesPanel(props: PanelProps) {
               {mode === "preferences" && (
                 <>
                   {input(
-                    "Teléfono de prueba para SMS o WhatsApp",
+                    "Teléfono para SMS o WhatsApp",
                     "phone",
                     s.phone,
                     "tel",
@@ -388,7 +388,7 @@ export function MessagesPanel(props: PanelProps) {
                   )}
                   <p className="hint">
                     Autorizo los canales seleccionados para esta cábila. Puedo
-                    retirar el permiso desmarcándolos. Usa solo datos ficticios.
+                    retirar el permiso desmarcándolos.
                   </p>
                 </>
               )}

@@ -6,6 +6,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if demo == local {
         return Err("Selecciona FILA_DEMO=1 o FILA_LOCAL=1 de forma exclusiva.".into());
     }
+    if let Some(raw) = env::var_os("FILA_PUBLIC_ORIGIN") {
+        let value = raw.to_str().ok_or("El origen público no es válido.")?;
+        let public = url::Url::parse(value)?;
+        if demo
+            || public.scheme() != "https"
+            || public.domain().is_none()
+            || public.origin().ascii_serialization() != value
+        {
+            return Err(
+                "FILA_PUBLIC_ORIGIN requiere el origen HTTPS exacto de la instalación local."
+                    .into(),
+            );
+        }
+    }
     let data = std::path::PathBuf::from(env::var_os("FILA_DATA_DIR").unwrap_or_else(|| {
         if demo {
             "data".into()
@@ -52,6 +66,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let vault = fila_api::auth::Vault::local(&data.join("fila.key"))?;
     let pool = fila_api::init_workspace(&url, demo).await?;
+    if env::var_os("FILA_PUBLIC_ORIGIN").is_some() {
+        let accounts: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM account WHERE root=1")
+            .fetch_one(&pool)
+            .await?;
+        if accounts == 0 {
+            return Err("Crea la cuenta administradora desde localhost antes de activar el dominio público.".into());
+        }
+    }
     let messages = pool.clone();
     tokio::spawn(async move {
         loop {

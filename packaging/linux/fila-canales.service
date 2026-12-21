@@ -1,0 +1,21 @@
+[Unit]
+Description=Filà · Envío de mensajes al relé HTTPS
+After=fila.service network-online.target
+Requisite=fila.service
+
+[Service]
+Type=oneshot
+User=fila
+Group=fila
+WorkingDirectory=/opt/fila
+EnvironmentFile=/etc/fila/cola.env
+EnvironmentFile=/etc/fila/canales.env
+ExecStart=/opt/fila/fila comunicaciones
+TimeoutStartSec=65min
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+InaccessiblePaths=/var/lib/fila
+CapabilityBoundingSet=

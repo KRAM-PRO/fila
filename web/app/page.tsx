@@ -196,7 +196,7 @@ function Workspace() {
       } catch {
         if (!stale)
           setAlert(
-            "No se pudo cargar la cábila. Comprueba la conexión con el servidor local.",
+            "No se pudo cargar la cábila. Comprueba la conexión con el servidor.",
           );
       }
     }
@@ -469,6 +469,12 @@ function Workspace() {
         return result;
       try {
         setData(await api<Data>(url(org, yr)));
+        if (
+          module === "billing" &&
+          "action" in change &&
+          change.action === "live_terminal"
+        )
+          setIdx(await api<Index>("/api/demo"));
       } catch {
         setData(undefined);
         setAlert("Guardado. Actualiza para ver los cambios.");
@@ -676,9 +682,8 @@ function Workspace() {
           <div className="spacer" />
           <ThemeButton />
           <span className="demo">
-            <FlaskConical size={15} />
-            {idx.local ? "Piloto" : "Demo"}
-            <span> local</span>
+            {idx.local ? <ShieldCheck size={15} /> : <FlaskConical size={15} />}
+            {idx.local ? "Producción" : "Demo local"}
           </span>
           <div className="year">
             <CalendarDays size={17} />
