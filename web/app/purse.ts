@@ -15,6 +15,9 @@ export type PointRules = {
   pending: string;
   transfer: string;
   limit: number;
+  per_transfer: number;
+  incoming: number;
+  request_hours: number;
   origins: string[];
   minors: boolean;
   first_expiry: boolean;
@@ -24,6 +27,7 @@ export type PointRules = {
   packs: Pack[];
 };
 export type Balance = {
+  transfer?: { sent: number; received: number; available: number };
   mode: string;
   expires: number;
   fee: number;
@@ -47,7 +51,14 @@ export type Balance = {
     meeting: string;
   }[];
 };
+export type TransferPart = {
+  origin: string;
+  points: number;
+  expires: number;
+  meeting: string;
+};
 export type Purse = {
+  alias: string;
   rules: PointRules;
   balances: Record<number, Balance>;
   requests: {
@@ -55,6 +66,10 @@ export type Purse = {
     sender: number;
     recipient: number;
     initiator: number;
+    expires: number;
+    decided: number;
+    can_answer: boolean;
+    parts: TransferPart[];
     points: number;
     status: string;
     created: number;

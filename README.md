@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.44/Fila-0.15.44-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.45/Fila-0.15.45-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.44 · BETA</strong>
+  <strong>Filà 0.15.45 · BETA</strong>
   <br>
-  <sub>69,2 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.44/Fila-0.15.44-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.44">Notas de versión</a></sub>
+  <sub>69,3 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.45/Fila-0.15.45-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.45">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -46,6 +46,8 @@ Una familia comparte una cuota de **300 €** que incluye **150 puntos**. Cada i
 | El banco confirma los 100 € del recibo | **300 €** | **150** |
 
 La administración fija los importes por adulto y menor, descuentos, plazos, prórrogas y recargos. El titular puede compartir los puntos, repartirlos o combinar ambas opciones. También puede limitar consumos por día o producto y consultar los movimientos de cada carnet.
+
+**[Transferir puntos](docs/produccion.md#transferencias-de-puntos)** permite enviarlos o pedirlos por QR, número de socio o alias voluntario. Al abrir una propuesta, la cifra se amplía y muestra el desglose por origen y caducidad. La otra persona confirma desde su cuenta. Cada cábila decide quién puede transferir y fija los límites diarios.
 
 **[Acceso familiar](docs/produccion.md#cuentas-supervisadas)** permite que el titular gestione los carnets de menores o autorice una cuenta propia a partir de la edad que fije la cábila. Puede retirar la autorización y renovar el QR sin perder el saldo.
 
@@ -101,7 +103,7 @@ La tesorería puede conciliar un único abono de **100 €** con dos recibos de 
 <details>
 <summary><strong>Socios, carnets y privacidad</strong></summary>
 
-Altas manuales, invitaciones por correo, enlace o QR, solicitudes con aprobación e importación de Excel o CSV. El carnet admite fotografía, PIN, QR fijo o temporal, bloqueo, reemisión e impresión. Los socios pueden comprar puntos por importe o paquete, consultar el origen y la caducidad de su saldo y solicitar transferencias. Las recargas se contabilizan por separado de los puntos de cuota. Los pases de Apple Wallet y Google Wallet se configuran con las [credenciales de cada emisor](docs/produccion.md#certificados-para-los-pases). Cada socio adulto puede guardar su carnet con saldo actualizado en [Apple Wallet](docs/produccion.md#actualizaciones-de-apple-wallet) y [Google Wallet](docs/produccion.md#saldo-actualizado-en-google-wallet). Los avisos en el pase se autorizan por separado desde Comunicaciones. El panel de plataforma muestra el estado de Wallet y avisa cuando quedan 30 días o menos para renovar los certificados de Apple.
+Altas manuales, invitaciones por correo, enlace o QR, solicitudes con aprobación e importación de Excel o CSV. El carnet admite fotografía, PIN, QR fijo o temporal, bloqueo, reemisión e impresión. Los socios pueden comprar puntos por importe o paquete, consultar su saldo y revisar los movimientos. Las recargas se contabilizan por separado de los puntos de cuota. Los pases de Apple Wallet y Google Wallet se configuran con las [credenciales de cada emisor](docs/produccion.md#certificados-para-los-pases). Cada socio adulto puede guardar su carnet con saldo actualizado en [Apple Wallet](docs/produccion.md#actualizaciones-de-apple-wallet) y [Google Wallet](docs/produccion.md#saldo-actualizado-en-google-wallet). Los avisos en el pase se autorizan por separado desde Comunicaciones. El panel de plataforma muestra el estado de Wallet y avisa cuando quedan 30 días o menos para renovar los certificados de Apple.
 
 Cada entidad gestiona campos privados, documentos y plazos de conservación. Puede exigir una [llave de acceso para consentimientos y autorizaciones de menores](docs/produccion.md#autorizaciones-y-privacidad). Los titulares pueden descargar justificantes, retirar sus respuestas y [exportar sus datos personales](docs/produccion.md#descargar-mis-datos) por cábila. También pueden [solicitar la supresión de datos](docs/produccion.md#solicitudes-de-supresión), seguir la revisión y guardar la respuesta incluso después de una baja.
 

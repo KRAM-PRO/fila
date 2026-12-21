@@ -41,9 +41,13 @@ pub(super) async fn extend(
         "SELECT yr,origin,minted,remaining,expires FROM point_lot WHERE org=$1 AND member=$2 AND member>0 ORDER BY yr,expires,id",
         [member],{yr:i64,origin:String,minted:i64,remaining:i64,expires:i64});
     section!("transfers",
-        "SELECT yr,created,points,status,CASE WHEN sender=$2 THEN 'out' ELSE 'in' END AS direction
+        "SELECT yr,created,points,CASE WHEN status='open' AND expires>0 AND expires<=$3 THEN 'expired' ELSE status END AS status,
+         CASE WHEN sender=$2 THEN 'out' ELSE 'in' END AS direction,expires,decided
          FROM point_request WHERE org=$1 AND (sender=$2 OR recipient=$2) AND $2>0 ORDER BY yr,created,id",
-        [member],{yr:i64,created:i64,points:i64,status:String,direction:String});
+        [member,now()],{yr:i64,created:i64,points:i64,status:String,direction:String,expires:i64,decided:i64});
+    section!("transfer_aliases",
+        "SELECT yr,label,changed FROM transfer_alias WHERE org=$1 AND uid=$2 AND member=$3 ORDER BY yr",
+        [uid,member],{yr:i64,label:String,changed:i64});
     section!("guest_wallets",
         "SELECT yr,created,balance,age,verified,blocked FROM visitor WHERE org=$1 AND owner=$2 ORDER BY yr,created,id",
         [uid],{yr:i64,created:i64,balance:i64,age:String,verified:i64,blocked:i64});

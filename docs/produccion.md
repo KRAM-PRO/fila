@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.44 Beta
+# Servicios de producción · Filà 0.15.45 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -88,7 +88,7 @@ Los avisos de seguridad y las confirmaciones de pago protegidos utilizan el text
 
 ### Navegación y lectura del carnet
 
-En navegadores compatibles, las secciones y las pestañas de cobros, almacén, turnos, tesorería, comunicaciones, invitados, caja y terminales cambian con un fundido. El indicador se desplaza a la pestaña elegida. El nombre del socio acompaña el paso del listado o el historial al carnet. Al abrir un recibo o el historial de un pedido a proveedor, el importe pasa de la fila al detalle y se amplía. La referencia de un mandato acompaña la apertura del documento en Mi cuenta y en Domiciliaciones. Al abrir una ventana se desenfoca el fondo. Filà respeta las preferencias del dispositivo para reducir movimiento y transparencia.
+En navegadores compatibles, las secciones y las pestañas de cobros, almacén, turnos, tesorería, comunicaciones, invitados, caja y terminales cambian con un fundido. El indicador se desplaza a la pestaña elegida. El nombre del socio acompaña el paso del listado o el historial al carnet. Al abrir un recibo o el historial de un pedido a proveedor, el importe pasa de la fila al detalle y se amplía. La referencia de un mandato acompaña la apertura del documento en Mi cuenta y en Domiciliaciones. En el monedero, la cifra de puntos pasa de la solicitud a la vista de revisión. Al pulsar **Transferir** se amplía el formulario desde el botón. Al abrir una ventana se desenfoca el fondo. Filà respeta las preferencias del dispositivo para reducir movimiento y transparencia.
 
 En el catálogo y la carta móvil, pulsa la foto con la lupa. La miniatura se amplía y muestra el precio, la disponibilidad y los alérgenos registrados. Vuelve a tocar la imagen o pulsa Escape para cerrar. Abrir la foto mantiene el pedido sin cambios. En la carta, toca el resto de la ficha para añadir una unidad. En la barra, toda la ficha sigue siendo un botón de venta.
 
@@ -294,6 +294,35 @@ En **Pagos de cuota**, pulsa **Actualizar** para ver el estado. Antes de autoriz
 La confirmación **al enviar** adelanta el importe desde la notificación de inicio del cargo. Con **confirmación bancaria**, Filà espera el aviso de éxito. En todos los casos los puntos incluidos dependen de completar la cuota. Un fallo o una devolución bancaria íntegra comunicada por Stripe aplica la política de devolución. La caducidad de un enlace sin cargo no genera gastos.
 
 Los reembolsos voluntarios se gestionan con Stripe. Tras comprobar el resultado definitivo de un reembolso total, regístralo en el recibo de Filà. Evita duplicar el abono si ya hay una disputa. Un reembolso parcial requiere conciliación aparte y no debe registrarse como devolución total. Consulta el [procedimiento de Stripe](https://docs.stripe.com/payments/sepa-debit#refunds).
+
+## Transferencias de puntos
+
+### Configurar la temporada
+
+En **Mi carnet → Reglas de puntos**, elige el alcance de **Transferencias**. Empiezan desactivadas. Puedes permitirlas dentro de cada familia o entre socios de la misma cábila. Selecciona los orígenes permitidos entre cuota, compra y promoción. Los menores quedan excluidos salvo que los autorices expresamente. Siguen vigentes los requisitos de las cuentas supervisadas y el bloqueo de los carnets.
+
+| Ajuste | Cómo se aplica |
+|---|---|
+| Límite diario por socio | Total que puede enviar cada persona. Si la ficha tiene un máximo diario de gasto, los envíos también consumen ese límite. |
+| Máximo por transferencia | Tope opcional para cada envío o petición. Debe ser igual o inferior al máximo diario de envío. |
+| Máximo recibido por día | Suma de las transferencias aceptadas por el destinatario. Las recargas quedan fuera de este cálculo. |
+| Vigencia de la solicitud | Las propuestas nuevas tienen 48 horas de plazo por defecto. Puedes dar hasta 720 horas. |
+
+El valor **0** desactiva cada tope opcional o el plazo de respuesta. Los límites diarios se reinician a las **00:00 UTC**. La caducidad de los puntos siempre se mantiene.
+
+### Enviar o pedir puntos
+
+1. Abre **Mi carnet → Transferir** y elige **Enviar** o **Solicitar**. Puedes seleccionar un familiar, escribir el número de socio o leer su QR.
+2. Si se permiten transferencias entre socios de la cábila, los adultos también pueden buscar por **alias**. Cada adulto decide si publica el suyo desde **Alias para transferencias**. La búsqueda muestra hasta ocho coincidencias a partir de tres caracteres, solo con alias y número de ficha. El alias pertenece a la temporada y se puede retirar.
+3. Indica los puntos y pulsa **Revisar transferencia**. Comprueba los números de origen y destino. Al proponer un envío verás los lotes que lo financiarán. Al pedir puntos a otra persona, su saldo permanece privado.
+4. La persona que autoriza la salida introduce el PIN de su carnet si lo tiene configurado. En un envío lo hace al proponerlo. Cuando le piden puntos, lo hace al aceptar.
+5. La otra parte abre **Revisar** y confirma o rechaza. En las operaciones nuevas, la aceptación requiere una cuenta distinta de la que inició la solicitud, también cuando ayuda administración. Hasta ese momento puedes retirar tu solicitud.
+
+**Ejemplo.** Ofreces 6 puntos y 2 de ellos caducan dentro de dos horas. Aunque el plazo general sea de 48 horas, la propuesta vence en dos horas. Si se acepta, los 2 puntos mantienen su fecha original y los otros 4 conservan la suya.
+
+La propuesta deja el saldo disponible para otros usos. Al aceptar, Filà vuelve a comprobar los límites, los carnets y los puntos. Si hay que sustituir los lotes ofrecidos o se ha reemitido un carnet de la propuesta, retírala y prepara otra. El **Historial de transferencias** distingue envíos aceptados, retirados, rechazados y caducados. Solo los aceptados mueven saldo.
+
+Al actualizar la instalación, las solicitudes antiguas conservan su vigencia sin plazo de respuesta. Si una propuesta anterior a la actualización intenta gastar puntos de un carnet protegido con PIN, retírala y envía una nueva con el PIN.
 
 ## Recargas por TPV
 
@@ -624,7 +653,7 @@ En **Mi ficha → Descargar mis datos en JSON**, el archivo `fila.personal.v2` a
 |---|---|
 | Ficha y documentos | Datos de cuenta, roles, fichas por temporada, campos y autorizaciones vigentes y PDF en base64. |
 | Solicitudes de supresión | Solicitudes abiertas y respuestas aún disponibles de esta cábila, con las fechas, categorías y actuaciones. |
-| Cuotas y puntos | Cuotas a nombre del titular, recibos propios, movimientos, lotes con vencimiento y solicitudes de transferencia sin identificar a la contraparte. |
+| Cuotas y puntos | Cuotas a nombre del titular, recibos propios, movimientos, lotes con vencimiento, alias propios y solicitudes de transferencia con sus plazos y fechas de resolución, sin identificar a la contraparte. |
 | Compras y monederos | Resumen de tickets personales, recargas y movimientos de monederos de invitado vinculados a la cuenta. |
 | Eventos y turnos | Reservas, entradas asignadas, pasos por el control de acceso, disponibilidad, turnos y fichajes. |
 | Comunicaciones | Canales autorizados, teléfono configurado, estados de entrega, dispositivos Web Push y datos de alta o actualización de Wallet. |
@@ -1108,7 +1137,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.44
+programa=/opt/fila-0.15.45
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos

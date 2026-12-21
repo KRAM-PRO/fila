@@ -9,6 +9,7 @@ const shared = {
   mandate: "fila-mandate",
   purchase: "fila-purchase",
   kitchen: "fila-kitchen",
+  transfer: "fila-transfer",
 };
 let running: ViewTransition | undefined;
 let sequence = 0;

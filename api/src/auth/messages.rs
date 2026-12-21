@@ -613,6 +613,11 @@ pub(super) async fn erase_external(c: &mut AnyConnection, org: &str, uid: &str) 
         .bind(uid)
         .execute(&mut *c)
         .await?;
+    sqlx::query("DELETE FROM transfer_alias WHERE org=$1 AND uid=$2")
+        .bind(org)
+        .bind(uid)
+        .execute(&mut *c)
+        .await?;
     sqlx::query("DELETE FROM channel_choice WHERE org=$1 AND uid=$2")
         .bind(org)
         .bind(uid)

@@ -169,6 +169,14 @@ La migración 0009 conserva el saldo de cuota en `demo_fee`. Las reservas de `pu
 
 `POST /passes` verifica el origen y pide a Rust la ficha mediante `POST /api/pass/{org}/{yr}/{member}`. La sesión debe ser válida y la persona debe poder ver el QR. Las claves de emisor se configuran en el proceso web. Se comprueban localmente la estructura y la firma de prueba de ambos formatos. Falta validar la cadena del emisor y los dispositivos. Para ejecutar la batería web completa se requieren OpenSSL, zip y unzip.
 
+### Propuestas y solicitudes de puntos
+
+La migración 0056 amplía `point_request` y crea `transfer_alias`. La búsqueda se acota a la cábila, la temporada, la cuenta que publicó el alias y la ficha adulta activa que aún le corresponde. La exportación personal incluye el alias propio y los plazos. La supresión de contacto elimina los alias de esa cuenta en la cábila.
+
+`find_transfer` y `preview_transfer` devuelven datos sin avanzar la revisión del espacio. El servidor limita las consultas por cuenta. La web acompaña la confirmación con una huella de los datos revisados. En los envíos, `funding` vincula los lotes concretos, las cantidades, las reservas familiares, los carnets y la configuración del PIN. El desglose visible omite identificadores internos. Las peticiones de puntos consultan los lotes del pagador únicamente cuando interviene la parte emisora.
+
+`offer` crea una propuesta sin reservar saldo. `answer` vuelve a evaluar el permiso, el plazo, las reglas y los topes de ambas partes bajo el bloqueo de la revisión. Para aceptar se exige otra ficha y, desde esta migración, otra cuenta. El plan de consumo se calcula antes de aplicarlo. La salida, el alta de los lotes recibidos, los dos movimientos y el cierre de la solicitud se escriben en la misma transacción. Las propuestas caducadas se excluyen del máximo de 30 pendientes por iniciador y su estado se calcula al leerlas. Las anteriores a 0056 carecen de autor y plazo registrados.
+
 ## Inventario y proveedores
 
 La migración 0010 separa la configuración y los lotes por organización, temporada y módulo en `season_document`. Los ajustes pasan por `POST /api/inventory/{org}/{yr}` y requieren rol de catálogo, revisión de datos y bloqueo de la cábila. Los proveedores, pedidos y documentos requieren administración. Los adjuntos cifrados se descargan mediante una solicitud autorizada por identificador. El proceso de lectura de texto usa la entrada estándar y libera la conexión de base de datos antes de invocar el auxiliar local.

@@ -398,7 +398,7 @@ async fn summary(
             }
         }
     }
-    let purse = auth::wallet::overview(&mut tx, &org, yr, &r, &members, &fees, &vault).await?;
+    let purse = auth::wallet::overview(&mut tx, &org, yr, &r, &u, &members, &fees, &vault).await?;
     let billing = auth::billing::Ledger {
         c: &mut tx,
         org: &org,

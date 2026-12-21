@@ -1,3 +1,4 @@
+mod transfers;
 use super::{ops::*, *};
 use crate::{Fee, Member, write::ensure};
 use std::collections::BTreeMap;
@@ -23,6 +24,12 @@ pub(crate) struct Rules {
     pending: String,
     transfer: String,
     limit: i64,
+    #[serde(default)]
+    per_transfer: i64,
+    #[serde(default)]
+    incoming: i64,
+    #[serde(default = "transfers::hours")]
+    request_hours: i64,
     origins: Vec<String>,
     minors: bool,
     first_expiry: bool,
@@ -41,6 +48,9 @@ impl Default for Rules {
             pending: "block".into(),
             transfer: "off".into(),
             limit: 50,
+            per_transfer: 0,
+            incoming: 0,
+            request_hours: transfers::hours(),
             origins: vec!["purchase".into()],
             minors: false,
             first_expiry: true,
@@ -85,6 +95,18 @@ struct RequestRow {
     status: String,
     initiator: i64,
     created: i64,
+    expires: i64,
+    decided: i64,
+    #[serde(skip)]
+    proposed_by: String,
+    #[serde(skip)]
+    funding: String,
+    #[serde(skip)]
+    breakdown: String,
+    #[sqlx(skip)]
+    parts: Vec<transfers::Part>,
+    #[sqlx(skip)]
+    can_answer: bool,
 }
 #[derive(FromRow, Serialize)]
 struct Movement {
@@ -122,16 +144,43 @@ pub(crate) enum Change {
         package: i64,
         method: String,
     },
+    FindTransfer {
+        member: i64,
+        query: String,
+    },
+    TransferAlias {
+        member: i64,
+        label: String,
+    },
+    PreviewTransfer {
+        member: i64,
+        #[serde(default)]
+        id: String,
+        #[serde(default)]
+        target: String,
+        #[serde(default)]
+        points: i64,
+        #[serde(default)]
+        request: bool,
+    },
     Offer {
         member: i64,
         target: String,
         points: i64,
         request: bool,
+        #[serde(default)]
+        pin: String,
+        #[serde(default)]
+        expected: Option<String>,
     },
     Answer {
         member: i64,
         id: String,
         accept: bool,
+        #[serde(default)]
+        pin: String,
+        #[serde(default)]
+        expected: Option<String>,
     },
     Card {
         member: i64,
@@ -194,7 +243,11 @@ fn available(f: &Fee, mode: &str, member: i64, reserved: i64, all: i64) -> i64 {
 }
 fn check_transfer(p: &Rules, from: &Member, to: &Member, points: i64) -> Result<()> {
     ensure(
-        from.id != to.id && points > 0 && points <= p.limit,
+        from.id != to.id
+            && points > 0
+            && points <= p.limit
+            && (p.per_transfer == 0 || points <= p.per_transfer)
+            && (p.incoming == 0 || points <= p.incoming),
         "Comprueba destinatario y límite de envío.",
     )?;
     ensure(
@@ -547,7 +600,7 @@ impl Book<'_> {
         })
         .await
     }
-    async fn debit(&mut self, m: &Member, d: Debit<'_>) -> Result<()> {
+    async fn plan(&mut self, m: &Member, d: &Debit<'_>) -> Result<Vec<Lot>> {
         let o = self.o;
         let y = self.y;
         let (f, rec) = self.fee(m.household).await?;
@@ -590,7 +643,7 @@ impl Book<'_> {
             }
         }
         if d.points == 0 {
-            return Ok(());
+            return Ok(vec![]);
         }
         if a.daily > 0 || sent {
             let (out,sends):(i64,i64)=sqlx::query_as("SELECT CAST(COALESCE(SUM(-delta),0) AS BIGINT),CAST(COALESCE(SUM(CASE WHEN other>0 THEN -delta ELSE 0 END),0) AS BIGINT) FROM point_movement WHERE org=$1 AND yr=$2 AND member=$3 AND delta<0 AND kind NOT IN ('Reserva','Reserva anulada') AND instant>=$4").bind(o).bind(y).bind(m.id).bind(now()/86400*86400).fetch_one(&mut *self.c).await?;
@@ -625,8 +678,35 @@ impl Book<'_> {
             }
             let n = lot.remaining.min(left);
             if lot.id.is_empty() {
-                sqlx::query("UPDATE demo_fee SET balance=balance-$4 WHERE org=$1 AND yr=$2 AND household=$3").bind(o).bind(y).bind(f.household).bind(n).execute(&mut *self.c).await?;
-                sqlx::query("UPDATE purse_person SET reserved=reserved-$4 WHERE org=$1 AND yr=$2 AND member=$3").bind(o).bind(y).bind(m.id).bind(n.min(a.reserved)).execute(&mut *self.c).await?;
+                lot.reserved = n.min(a.reserved);
+            }
+            lot.remaining = n;
+            parts.push(lot);
+            left -= n;
+        }
+        ensure(left == 0, "Saldo insuficiente o puntos no transferibles.")?;
+        Ok(parts)
+    }
+    async fn debit(&mut self, m: &Member, d: Debit<'_>) -> Result<()> {
+        let parts = self.plan(m, &d).await?;
+        self.commit_parts(m, d, parts).await
+    }
+    async fn commit_parts(&mut self, m: &Member, d: Debit<'_>, parts: Vec<Lot>) -> Result<()> {
+        if d.points == 0 {
+            return Ok(());
+        }
+        let o = self.o;
+        let y = self.y;
+        let sent = d.target > 0;
+        for lot in &parts {
+            let n = lot.remaining;
+            ensure(
+                valid(lot.expires),
+                "Ha caducado un lote de puntos. Actualiza el saldo.",
+            )?;
+            if lot.id.is_empty() {
+                sqlx::query("UPDATE demo_fee SET balance=balance-$4 WHERE org=$1 AND yr=$2 AND household=$3").bind(o).bind(y).bind(m.household).bind(n).execute(&mut *self.c).await?;
+                sqlx::query("UPDATE purse_person SET reserved=reserved-$4 WHERE org=$1 AND yr=$2 AND member=$3").bind(o).bind(y).bind(m.id).bind(lot.reserved).execute(&mut *self.c).await?;
             } else {
                 sqlx::query("UPDATE point_lot SET remaining=remaining-$2 WHERE id=$1")
                     .bind(&lot.id)
@@ -634,17 +714,10 @@ impl Book<'_> {
                     .execute(&mut *self.c)
                     .await?;
             }
-            if lot.id.is_empty() && !sent {
-                lot.reserved = n.min(a.reserved);
-            }
-            lot.remaining = n;
             if sent {
-                self.mint(d.target, &lot, d.operation).await?
+                self.mint(d.target, lot, d.operation).await?;
             }
-            parts.push(lot);
-            left -= n;
         }
-        ensure(left == 0, "Saldo insuficiente o puntos no transferibles.")?;
         self.movement(Move {
             member: m.id,
             delta: -d.points,
@@ -692,6 +765,15 @@ pub(crate) async fn change(
     Json(input): Json<Command<Change>>,
 ) -> Output {
     let u = user(&pool, &h).await?;
+    match &input.change {
+        Change::FindTransfer { .. } | Change::PreviewTransfer { .. } => {
+            limit(&pool, &format!("transfer-find:{}", u.uid), 50).await?
+        }
+        Change::Offer { .. } | Change::Answer { accept: true, .. } => {
+            limit(&pool, &format!("transfer-action:{}", u.uid), 20).await?
+        }
+        _ => (),
+    }
     let mut tx = pool.begin().await?;
     let r = ops::lock(&mut tx, &o, y, &u, input.revision).await?;
     require(r.wallet || r.cash)?;
@@ -713,6 +795,10 @@ pub(crate) async fn change(
                     && (1..=1000).contains(&p.guest_rate)
                     && (0..=100000000).contains(&p.cap)
                     && (1..=1000000).contains(&p.limit)
+                    && (0..=p.limit).contains(&p.per_transfer)
+                    && (0..=1000000).contains(&p.incoming)
+                    && (0..=720).contains(&p.request_hours)
+                    && (p.transfer == "off" || !p.origins.is_empty())
                     && [p.days, p.promo_days, p.warning]
                         .iter()
                         .all(|v| (0..=3650).contains(v))
@@ -825,69 +911,52 @@ pub(crate) async fn change(
             b.issue_reload(&m, cents, &method, terms, key).await?;
             format!("Recarga de puntos · #{member} · {cents} céntimos")
         }
+        Change::FindTransfer { member, query } => {
+            let out = b.find_transfer(&r, member, &query).await?;
+            tx.rollback().await?;
+            return Ok(Json(out));
+        }
+        Change::TransferAlias { member, label } => {
+            b.alias(&r, &u, member, &label).await?;
+            format!("Visibilidad en transferencias · #{member}")
+        }
+        Change::PreviewTransfer {
+            member,
+            id,
+            target,
+            points,
+            request,
+        } => {
+            let a = if id.is_empty() {
+                b.offer(&r, &u, member, &target, points, request).await?
+            } else {
+                b.pending(&r, &u, member, &id, true).await?
+            };
+            let review = b.review(&a, member, false).await?;
+            tx.rollback().await?;
+            return Ok(Json(review.summary));
+        }
         Change::Offer {
             member,
             target,
             points,
             request,
+            pin,
+            expected,
         } => {
-            let m = person(b.c, &o, y, member).await?;
-            require(can_pay(&r, &m))?;
-            let other = if let Ok(i) = target.trim().trim_start_matches('#').parse::<i64>() {
-                person(b.c, &o, y, i).await?
-            } else {
-                resolve(b.c, &o, y, target.trim()).await?
-            };
-            let (from, to) = if request { (&other, &m) } else { (&m, &other) };
-            check_transfer(&b.p, from, to, points)?;
-            let open:i64=sqlx::query_scalar("SELECT COUNT(*) FROM point_request WHERE org=$1 AND yr=$2 AND initiator=$3 AND status='open'").bind(&o).bind(y).bind(member).fetch_one(&mut *b.c).await?;
-            ensure(open < 30, "Resuelve primero las solicitudes pendientes.")?;
-            sqlx::query("INSERT INTO point_request VALUES($1,$2,$3,$4,$5,$6,'open',$7,$8)")
-                .bind(id())
-                .bind(&o)
-                .bind(y)
-                .bind(from.id)
-                .bind(to.id)
-                .bind(points)
-                .bind(member)
-                .bind(now())
-                .execute(&mut *b.c)
-                .await?;
+            let a = b.offer(&r, &u, member, &target, points, request).await?;
+            b.propose(a, member, &pin, expected).await?;
             format!("Solicitud de {points} puntos · #{member}")
         }
-        Change::Answer { member, id, accept } => {
-            let a: RequestRow = sqlx::query_as(
-                "SELECT * FROM point_request WHERE org=$1 AND yr=$2 AND id=$3 AND status='open'",
-            )
-            .bind(&o)
-            .bind(y)
-            .bind(&id)
-            .fetch_optional(&mut *b.c)
-            .await?
-            .ok_or(invalid("Solicitud ya procesada."))?;
-            let m = person(b.c, &o, y, member).await?;
-            require(can_pay(&r, &m) && [a.sender, a.recipient].contains(&member))?;
-            if accept {
-                require(a.initiator != member)?;
-                let sender = person(b.c, &o, y, a.sender).await?;
-                let recipient = person(b.c, &o, y, a.recipient).await?;
-                check_transfer(&b.p, &sender, &recipient, a.points)?;
-                b.debit(
-                    &sender,
-                    Debit {
-                        operation: &id,
-                        points: a.points,
-                        target: recipient.id,
-                        ..Default::default()
-                    },
-                )
-                .await?;
-            }
-            sqlx::query("UPDATE point_request SET status=$2 WHERE id=$1")
-                .bind(&id)
-                .bind(if accept { "accepted" } else { "declined" })
-                .execute(&mut *b.c)
-                .await?;
+        Change::Answer {
+            member,
+            id,
+            accept,
+            pin,
+            expected,
+        } => {
+            let a = b.pending(&r, &u, member, &id, accept).await?;
+            b.answer(a, &u, member, accept, &pin, expected).await?;
             format!("Resolución de transferencia · {id}")
         }
         Change::Card {
@@ -974,6 +1043,7 @@ pub(crate) async fn overview(
     o: &str,
     y: i64,
     r: &team::Rights,
+    u: &User,
     members: &[Member],
     fees: &[Fee],
     vault: &Vault,
@@ -1068,6 +1138,8 @@ pub(crate) async fn overview(
             .fetch_all(&mut *c)
             .await?;
     requests.retain(|a| visible.contains(&a.sender) || visible.contains(&a.recipient));
+    let directory =
+        transfers::overview(c, o, y, r, u, &mut requests, &mut balances, &rules, members).await?;
     let mut history: Vec<Movement> = sqlx::query_as(
         "SELECT * FROM point_movement WHERE org=$1 AND yr=$2 ORDER BY instant DESC,id",
     )
@@ -1076,7 +1148,9 @@ pub(crate) async fn overview(
     .fetch_all(&mut *c)
     .await?;
     history.retain(|a| visible.contains(&a.member));
-    Ok(json!({"rules":rules,"balances":balances,"requests":requests,"history":history}))
+    Ok(
+        json!({"alias":directory,"rules":rules,"balances":balances,"requests":requests,"history":history}),
+    )
 }
 pub(super) async fn pass_card(
     c: &mut AnyConnection,

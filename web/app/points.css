@@ -139,3 +139,114 @@ summary {
     font-size: 16px;
   }
 }
+
+.transfer-section,
+.transfer-detail {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.transfer-section:empty {
+  display: none;
+}
+.transfer-section .wallet-detail {
+  gap: 10px;
+}
+.transfer-section .point-split strong {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.45rem;
+  color: var(--link);
+}
+.transfer-pending {
+  background: var(--soft);
+}
+.transfer-detail {
+  gap: 14px;
+}
+.transfer-detail details > summary {
+  cursor: pointer;
+  font-weight: 720;
+  color: var(--link);
+  line-height: 1.6;
+}
+.transfer-detail details[open] > summary {
+  margin-bottom: 12px;
+}
+.transfer-detail input:not([type="checkbox"]),
+.transfer-detail select {
+  min-width: 0;
+  width: 100%;
+}
+.transfer-detail .product-filters button {
+  flex: 1;
+  min-height: 44px;
+}
+.transfer-find,
+.transfer-route > div,
+.transfer-selected,
+.transfer-selected span,
+.transfer-route strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.transfer-selected,
+.transfer-option {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.transfer-find button {
+  flex-shrink: 0;
+}
+.transfer-selected {
+  background: var(--faint);
+  padding: 10px 12px;
+  border-radius: 12px;
+}
+.transfer-detail .transfer-option span {
+  text-align: start;
+}
+.transfer-route {
+  display: grid;
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--soft);
+  color: var(--link);
+  gap: 10px;
+}
+.transfer-route > div {
+  font-variant-numeric: tabular-nums;
+  font-weight: 720;
+  font-size: 1.12rem;
+}
+.transfer-amount {
+  width: fit-content;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--link);
+}
+.transfer-route b {
+  font-weight: 820;
+  display: block;
+  font-size: clamp(1.7rem, 6vw, 2.4rem);
+  line-height: 1.25;
+}
+.transfer-route small {
+  font-weight: 650;
+}
+.transfer-detail .check {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+.transfer-detail .check input {
+  flex-shrink: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .transfer-review,
+  .transfer-detail details[open] > .stack,
+  .transfer-selected {
+    animation: fila-fade-in 0.2s ease-out;
+  }
+}

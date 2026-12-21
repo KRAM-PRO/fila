@@ -48,7 +48,7 @@ Los números corresponden a [los requisitos acordados](requisitos.md). Las prueb
 | 12 | Rechazos y devoluciones por fichero o manuales con bloqueo, reversión o deuda e historial compensatorio. |
 | 13 | Recargas por equivalencia o paquetes, bonificaciones y límites. La venta por tarjeta se simula. |
 | 14 | Caducidad de saldos, consumo por vencimiento y avisos. La nueva temporada arranca con saldo cero. |
-| 15 | Transferencias por carnet o número con destinatario, confirmación, límites y conservación del vencimiento. |
+| 15 | Transferencias por carnet o número con destinatario, confirmación, límites y conservación del vencimiento. La Beta 0.15.45 incorpora [alias voluntario, revisión de lotes, plazos y aceptación desde otra cuenta](produccion.md#transferencias-de-puntos) después de este informe. |
 | 16 | Tarifas propias, ubicaciones, eventos, puntos, efectivo, tarjeta simulada y cobro mixto. |
 | 17 | Invitado sin cuota, recarga, QR digital, ticket imprimible, contacto y vinculación. La tienda web está disponible con TPV simulado en la demo. |
 | 18 | Roles acumulables, permisos específicos, fondo, arqueo, descuadres y devoluciones. En la versión de este informe el arqueo de barra excluía recargas y cuotas. La Beta 0.15.36 añade el [arqueo integrado opcional](produccion.md#arqueo-integrado) después de este informe. |

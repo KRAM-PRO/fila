@@ -36,6 +36,10 @@
 :root[data-fila-motion="kitchen"] dialog[open] .kitchen-number {
   view-transition-name: fila-kitchen;
 }
+:root[data-fila-motion="transfer"] dialog[open] .transfer-amount {
+  view-transition-name: fila-transfer;
+}
+::view-transition-group(fila-transfer),
 ::view-transition-group(fila-kitchen),
 ::view-transition-group(fila-purchase),
 ::view-transition-group(fila-mandate),
@@ -46,6 +50,8 @@
   animation-duration: 285ms;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+::view-transition-old(fila-transfer),
+::view-transition-new(fila-transfer),
 ::view-transition-old(fila-kitchen),
 ::view-transition-new(fila-kitchen),
 ::view-transition-old(fila-purchase),
@@ -252,7 +258,8 @@ button.qr-full {
       .child-name,
       .mandate-ref,
       .purchase-amount,
-      .kitchen-number
+      .kitchen-number,
+      .transfer-amount
     ) {
     animation: fila-fade-in 175ms ease-out;
   }
@@ -264,7 +271,8 @@ button.qr-full {
         .child-name,
         .mandate-ref,
         .purchase-amount,
-        .kitchen-number
+        .kitchen-number,
+        .transfer-amount
       )
     ) {
     animation: fila-focus 175ms cubic-bezier(0.2, 0.76, 0.23, 1);

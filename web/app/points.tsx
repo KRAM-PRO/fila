@@ -4,7 +4,6 @@ import { CashMethod } from "./cash-destination";
 import { ZoomCode } from "./zoom-code";
 import { QRCodeSVG } from "qrcode.react";
 import {
-  ArrowRightLeft,
   Clock3,
   Plus,
   LockKeyhole,
@@ -13,7 +12,6 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   WalletCards,
-  ScanLine,
   ImagePlus,
   Smartphone,
   CircleAlert,
@@ -38,14 +36,13 @@ import {
 import type { TopupResult } from "./billing-model";
 import type { Pack, PointRules } from "./purse";
 import { Modal } from "./common";
-import { Scanner } from "./forms";
+import { Transfers } from "./transfers";
 
 const labels: Record<string, string> = {
   rules: "Reglas de puntos",
   family: "Saldo de la cuota",
   share: "Asignación y límites",
   reload: "Recargar puntos",
-  offer: "Enviar o solicitar",
   card: "Gestionar carnet",
   photo: "Fotografía del carnet",
   pin: "PIN del carnet",
@@ -230,16 +227,34 @@ function RulesForm({
         p.first_expiry,
       )}
       {options(tr("Transferencias"), "transfer", p.transfer, {
-        off: "Desactivadas",
-        family: "Dentro de la familia",
-        club: "Socios de la cábila",
+        off: tr("Desactivadas"),
+        family: tr("Dentro de la familia"),
+        club: tr("Socios de la cábila"),
       })}
       {field(tr("Límite diario por socio (pt)"), "limit", p.limit, 1)}
-      {toggle("minors", "Permitir transferencias con menores", p.minors)}
+      <div className="fields">
+        {field(
+          tr("Máximo por transferencia (pt)"),
+          "per_transfer",
+          p.per_transfer,
+        )}
+        {field(tr("Máximo recibido por día (pt)"), "incoming", p.incoming)}
+        {field(
+          tr("Vigencia de la solicitud (horas)"),
+          "request_hours",
+          p.request_hours,
+        )}
+      </div>
+      <small>
+        {tr(
+          "Cero desactiva cada límite opcional. La vigencia máxima es de 720 horas. Los topes diarios se reinician a las 00:00 UTC.",
+        )}
+      </small>
+      {toggle("minors", tr("Permitir transferencias con menores"), p.minors)}
       <p>{tr("Orígenes transferibles")}</p>
       <div className="club-actions">
         {Object.entries(origins).map(([k, t]) =>
-          toggle("origins", t, p.origins.includes(k), k),
+          toggle("origins", tr(t), p.origins.includes(k), k),
         )}
       </div>
     </>
@@ -361,7 +376,7 @@ export function PointTools({
 
   const {
       rights: r,
-      purse: { balances, rules: p, requests, history },
+      purse: { balances, rules: p, history },
     } = data,
     b = balances[m.id],
     pr = b?.profile;
@@ -374,8 +389,6 @@ export function PointTools({
     [submitting, submittingNow] = useState(false),
     [which, pick] = useState(0),
     [packs, set] = useState(p.packs),
-    [camera, scan] = useState(false),
-    [target, to] = useState(""),
     [who, select] = useState(m.id);
   const person = counter ? who : m.id;
   const pack = p.packs[which],
@@ -385,8 +398,7 @@ export function PointTools({
     );
   const guest = fee && fee.paid < fee.due && p.pending === "guest",
     bundle = p.reload === "packs" && !guest;
-  const canTransfer = r.member === m.id || r.admin,
-    manage = r.admin || m.household === r.member;
+  const manage = r.admin || m.household === r.member;
   const available = data.season.methods.split(",");
   const online =
     data.local &&
@@ -410,17 +422,12 @@ export function PointTools({
     !!methodNames.length &&
     p.reload !== "off" &&
     (r.cash || m.minor === 0 || m.id !== r.member);
-  const pending = requests.filter(
-    (a) => a.status === "open" && [a.sender, a.recipient].includes(m.id),
-  );
   const movements = history.filter((h) => h.member === m.id);
   const toggleMode = (key: string) => {
     show(key);
     err("");
     tell("");
     set(p.packs);
-    scan(false);
-    to("");
     pick(0);
   };
   async function savePass(kind: string) {
@@ -476,6 +483,9 @@ export function PointTools({
               pending: v("pending"),
               transfer: v("transfer"),
               limit: n("limit"),
+              per_transfer: n("per_transfer"),
+              incoming: n("incoming"),
+              request_hours: n("request_hours"),
               origins: f.getAll("origins"),
               minors: f.has("minors"),
               first_expiry: f.has("first_expiry"),
@@ -503,14 +513,6 @@ export function PointTools({
             daily: n("daily"),
             denied: f.getAll("denied").join(","),
             denied_item: f.getAll("item").join(","),
-          });
-        case "offer":
-          return send({
-            action,
-            member,
-            target,
-            points: n("points"),
-            request: v("type") === "request",
           });
         case "reload":
           if (bundle && !pack) throw Error("Elige un paquete disponible.");
@@ -657,9 +659,6 @@ export function PointTools({
             button("reload", "Recargar", <Plus size={16} />)}
           {!counter && (
             <>
-              {p.transfer !== "off" &&
-                canTransfer &&
-                button("offer", "Transferir", <ArrowRightLeft size={16} />)}
               {button("card", "Carnet", <ShieldCheck size={16} />)}
               {manage &&
                 button("share", "Límites", <SlidersHorizontal size={16} />)}
@@ -671,49 +670,21 @@ export function PointTools({
       )}
       {!counter && (
         <>
-          {pending.map((a) => (
-            <div className="note stack" key={a.id}>
-              <strong>
-                {a.points} pt · #{code(a.sender)} → #{code(a.recipient)}
-              </strong>
-              <p>
-                {when(a.created)} ·{" "}
-                {a.initiator === m.id
-                  ? tr("En espera")
-                  : tr("Revisa y confirma la transferencia")}
-              </p>
-              {canTransfer && !archived && (
-                <div className="club-actions">
-                  {[false, true].map((accept) =>
-                    accept && a.initiator === m.id ? null : (
-                      <button
-                        key={String(accept)}
-                        disabled={busy}
-                        className={accept ? "primary" : "link"}
-                        onClick={() =>
-                          send({
-                            action: "answer",
-                            member: m.id,
-                            id: a.id,
-                            accept,
-                          })
-                        }
-                      >
-                        {accept ? tr("Confirmar") : tr("Cancelar")}
-                      </button>
-                    ),
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
+          <Transfers
+            key={org + "-" + data.season.yr + "-" + m.id}
+            data={data}
+            member={m}
+            archived={archived}
+            busy={busy}
+            submit={submit}
+          />
           {!!b.lots?.length && (
             <details>
               <summary>{tr("Origen y caducidad")}</summary>
               {b.lots.map((l) => (
                 <div className="point-split" key={l.id}>
                   <span>
-                    {origins[l.origin]} ·{" "}
+                    {tr(origins[l.origin])} ·{" "}
                     {l.expires
                       ? (at >= l.expires ? "Caducó " : "Hasta ") +
                         date(l.expires - 1)
@@ -988,55 +959,6 @@ export function PointTools({
                   )}
                 </div>
               )}
-              {mode === "offer" && (
-                <>
-                  {options(tr("Operación"), "type", "send", {
-                    send: "Enviar",
-                    request: "Solicitar",
-                  })}
-                  <label>
-                    {tr("Otro socio · número o QR")}
-                    <input
-                      required
-                      list="point-people"
-                      value={target}
-                      onChange={(e) => to(e.target.value)}
-                    />
-                  </label>
-                  <datalist id="point-people">
-                    {data.members
-                      .filter((v) => v.enabled && v.id !== m.id)
-                      .map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.fullname}
-                        </option>
-                      ))}
-                  </datalist>
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => scan(!camera)}
-                  >
-                    <ScanLine size={17} />
-                    {tr("Leer carnet")}
-                  </button>
-                  {camera && (
-                    <Scanner
-                      onRead={(t) => {
-                        to(t);
-                        scan(false);
-                      }}
-                    />
-                  )}
-                  {field(tr("Puntos"), "points", 1, 1)}
-                  <p className="hint">
-                    {tr("Máximo diario de")} {p.limit}{" "}
-                    {tr(
-                      "puntos. Se requiere la aceptación de la otra persona. Los puntos conservan su caducidad.",
-                    )}
-                  </p>
-                </>
-              )}
               {mode === "reload" && (
                 <>
                   {counter ? (
@@ -1100,15 +1022,13 @@ export function PointTools({
                 </>
               )}
               <button disabled={busy || submitting} className="primary">
-                {mode === "offer"
-                  ? tr("Enviar solicitud")
-                  : mode === "reload"
-                    ? data.local
-                      ? tr("Continuar con la recarga")
-                      : tr("Simular recarga")
-                    : mode === "block" || mode === "renew"
-                      ? tr(labels[mode])
-                      : tr("Guardar")}
+                {mode === "reload"
+                  ? data.local
+                    ? tr("Continuar con la recarga")
+                    : tr("Simular recarga")
+                  : mode === "block" || mode === "renew"
+                    ? tr(labels[mode])
+                    : tr("Guardar")}
               </button>
             </form>
           )}

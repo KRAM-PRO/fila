@@ -158,3 +158,240 @@ async fn pin_dynamic_expiry_reissue_and_gate() {
     assert!(!contents.join("").contains("572916"));
     assert_eq!(read(&a, "soc").await["purse"]["balances"]["1"]["total"], 10);
 }
+
+async fn transfer_data(a: &Router, u: &str, change: Value) -> Value {
+    let revision = read(a, u).await["revision"].clone();
+    call(
+        a,
+        &path(),
+        u,
+        json!({"revision":revision,"change":change}),
+        200,
+    )
+    .await
+    .0
+}
+
+async fn outstanding(a: &Router, u: &str) -> Value {
+    read(a, u).await["purse"]["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["status"] == "open")
+        .unwrap()
+        .clone()
+}
+
+#[tokio::test]
+async fn voluntary_transfer_search_scoped_to_adults_and_club_rules() {
+    let (a, _) = fixture().await;
+    setup(&a).await;
+    let alias =
+        |member, label: &str| json!({"action":"transfer_alias","member":member,"label":label});
+    let find = |member| json!({"action":"find_transfer","member":member,"query":"joa"});
+    change(&a, "other", alias(2, "Joàn"), 403).await;
+    let mut rules = read(&a, "admin").await["purse"]["rules"].clone();
+    rules["transfer"] = json!("club");
+    change(&a, "admin", json!({"action":"rules","rules":rules}), 200).await;
+    change(&a, "soc", alias(2, "Joàn"), 403).await;
+    change(&a, "other", alias(2, "Joàn"), 200).await;
+    change(&a, "kid", alias(3, "Joana"), 403).await;
+    change(&a, "kid", find(3), 403).await;
+    change(&a, "soc", alias(1, "JOAN"), 422).await;
+    let before = read(&a, "soc").await;
+    assert_eq!(
+        transfer_data(&a, "soc", find(1)).await,
+        json!({"matches":[[2,"Joàn"]]})
+    );
+    assert_eq!(read(&a, "soc").await["revision"], before["revision"]);
+    change(
+        &a,
+        "other",
+        json!({"action":"card","operation":"block","member":2}),
+        200,
+    )
+    .await;
+    assert_eq!(
+        transfer_data(&a, "soc", find(1)).await,
+        json!({"matches":[]})
+    );
+    change(&a, "other", alias(2, ""), 200).await;
+    assert_eq!(read(&a, "other").await["purse"]["alias"], "");
+}
+
+#[tokio::test]
+async fn outgoing_transfer_review_binds_lots_cards_and_deadline() {
+    let (a, p) = fixture().await;
+    setup(&a).await;
+    change(&a, "soc", reload(), 200).await;
+    let expiry: i64 =
+        sqlx::query_scalar("SELECT expires FROM point_lot WHERE origin='bonus' AND member=1")
+            .fetch_one(&p)
+            .await
+            .unwrap();
+    sqlx::query("UPDATE point_lot SET expires=$1 WHERE origin='purchase'")
+        .bind(expiry)
+        .execute(&p)
+        .await
+        .unwrap();
+    let mut gift =
+        json!({"action":"preview_transfer","member":1,"target":"#2","points":4,"request":false});
+    let info = transfer_data(&a, "soc", gift.clone()).await;
+    assert_eq!(info["lot_deadline"], expiry);
+    assert_eq!(
+        info["parts"],
+        json!([{"origin":"purchase","points":4,"meeting":"","expires":expiry}])
+    );
+    gift["action"] = json!("offer");
+    gift["expected"] = info["expected"].clone();
+    gift["points"] = json!(5);
+    change(&a, "soc", gift.clone(), 422).await;
+    gift["points"] = json!(4);
+    change(&a, "soc", gift.clone(), 200).await;
+    let row = outstanding(&a, "other").await;
+    assert_eq!(row["expires"], expiry);
+    for hidden in ["proposed_by", "funding", "breakdown"] {
+        assert!(row.get(hidden).is_none());
+    }
+    let mut answer = json!({"action":"answer","id":row["id"],"member":2,"accept":true});
+    sqlx::query("UPDATE point_lot SET expires=expires+60 WHERE origin='purchase'")
+        .execute(&p)
+        .await
+        .unwrap();
+    change(&a, "other", answer.clone(), 422).await;
+    answer["accept"] = json!(false);
+    change(&a, "other", answer.clone(), 200).await;
+    assert_eq!(
+        read(&a, "soc").await["purse"]["requests"][0]["status"],
+        "declined"
+    );
+    change(&a, "soc", gift, 422).await;
+    change(
+        &a,
+        "soc",
+        json!({"action":"offer","member":1,"target":"2","points":4,"request":false}),
+        200,
+    )
+    .await;
+    let new = outstanding(&a, "other").await;
+    change(
+        &a,
+        "other",
+        json!({"action":"card","operation":"renew","member":2}),
+        200,
+    )
+    .await;
+    answer["id"] = new["id"].clone();
+    answer["accept"] = json!(true);
+    change(&a, "other", answer, 422).await;
+    assert_eq!(read(&a, "soc").await["purse"]["balances"]["1"]["total"], 12);
+}
+
+#[tokio::test]
+async fn transfer_requests_keep_sender_private_and_apply_pin_and_incoming_limit() {
+    let (a, _) = fixture().await;
+    setup(&a).await;
+    let mut rules = read(&a, "admin").await["purse"]["rules"].clone();
+    rules["incoming"] = json!(5);
+    rules["per_transfer"] = json!(4);
+    change(&a, "admin", json!({"action":"rules","rules":rules}), 200).await;
+    change(
+        &a,
+        "soc",
+        json!({"action":"card","member":1,"operation":"pin","value":"572916"}),
+        200,
+    )
+    .await;
+    let mut ask =
+        json!({"action":"preview_transfer","member":2,"target":"1","points":4,"request":true});
+    let info = transfer_data(&a, "other", ask.clone()).await;
+    assert_eq!(info["parts"], json!([]));
+    assert_eq!(info["pin"], false);
+    ask["action"] = json!("offer");
+    ask["points"] = json!(5);
+    change(&a, "other", ask.clone(), 422).await;
+    ask["points"] = json!(4);
+    change(&a, "other", ask.clone(), 200).await;
+    change(&a, "soc", reload(), 200).await;
+    let row = outstanding(&a, "soc").await;
+    let preview = transfer_data(
+        &a,
+        "soc",
+        json!({"action":"preview_transfer","member":1,"id":row["id"]}),
+    )
+    .await;
+    assert_eq!(preview["pin"], true);
+    let mut accept = json!({"action":"answer","member":1,"id":row["id"],"accept":true,"expected":preview["expected"]});
+    change(&a, "soc", accept.clone(), 422).await;
+    accept["pin"] = json!("572916");
+    change(&a, "soc", accept.clone(), 200).await;
+    ask["points"] = json!(2);
+    change(&a, "other", ask, 200).await;
+    let next = outstanding(&a, "soc").await;
+    change(
+        &a,
+        "soc",
+        json!({"action":"answer","member":1,"id":next["id"],"accept":true,"pin":"572916"}),
+        422,
+    )
+    .await;
+    let d = read(&a, "admin").await;
+    assert_eq!(d["purse"]["balances"]["1"]["transfer"]["sent"], 4);
+    assert_eq!(d["purse"]["balances"]["2"]["transfer"]["received"], 4);
+    assert_eq!(d["purse"]["balances"]["1"]["total"], 8);
+}
+
+#[tokio::test]
+async fn administrator_cannot_accept_both_sides_and_closed_proposals_never_move_points() {
+    let (a, p) = fixture().await;
+    setup(&a).await;
+    change(&a, "soc", reload(), 200).await;
+    let offer = json!({"action":"offer","member":1,"target":"2","points":6,"request":false});
+    change(&a, "admin", offer.clone(), 200).await;
+    let row = outstanding(&a, "admin").await;
+    assert_eq!(row["can_answer"], false);
+    assert_eq!(
+        row["expires"].as_i64().unwrap() - row["created"].as_i64().unwrap(),
+        48 * 3600
+    );
+    change(
+        &a,
+        "admin",
+        json!({"action":"answer","member":2,"id":row["id"],"accept":true}),
+        403,
+    )
+    .await;
+    change(
+        &a,
+        "soc",
+        json!({"action":"answer","member":1,"id":row["id"],"accept":false}),
+        200,
+    )
+    .await;
+    assert_eq!(
+        read(&a, "other").await["purse"]["requests"][0]["status"],
+        "cancelled"
+    );
+    change(&a, "soc", offer, 200).await;
+    let next = outstanding(&a, "other").await;
+    sqlx::query("UPDATE point_request SET expires=1 WHERE status='open'")
+        .execute(&p)
+        .await
+        .unwrap();
+    change(
+        &a,
+        "other",
+        json!({"action":"answer","member":2,"id":next["id"],"accept":true}),
+        422,
+    )
+    .await;
+    let d = read(&a, "soc").await;
+    assert!(
+        d["purse"]["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["status"] == "expired")
+    );
+    assert_eq!(d["purse"]["balances"]["1"]["total"], 12);
+}

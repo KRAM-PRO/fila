@@ -525,6 +525,13 @@ function Workspace() {
         },
       );
       if (
+        module === "wallet" &&
+        "action" in change &&
+        (change.action === "preview_transfer" ||
+          change.action === "find_transfer")
+      )
+        return result;
+      if (
         module === "mandates" &&
         "action" in change &&
         (change.action === "download" ||
