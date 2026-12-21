@@ -74,7 +74,10 @@ export type Till = {
   note: string;
   available: boolean;
   breakdown: Partial<
-    Record<"bar" | "fee" | "member" | "guest" | "entry" | "refund", number>
+    Record<
+      "bar" | "fee" | "member" | "guest" | "entry" | "refund" | "expense",
+      number
+    >
   >;
 };
 export type Pos = {

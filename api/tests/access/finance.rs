@@ -155,3 +155,176 @@ async fn calendar_compares_only_posted_net_amounts_for_each_season_and_club() {
     assert_eq!(-total('7'), 9600);
     assert_eq!(total('6'), 2000);
 }
+
+#[tokio::test]
+async fn evidence_scope_and_separate_approval_disbursements_and_corrections() {
+    let a = setup().await;
+    let ask = json!({"action":"request","label":"Material para la barra","cents":450,
+        "proof":{"mime":"application/pdf","base64":"JVBERi0xLjQ="}});
+    let id = change(&a, "admin", ask, 200).await["id"].clone();
+    let path = format!(
+        "/api/finance/lluna/{}/{}",
+        seed::current(),
+        id.as_str().unwrap()
+    );
+    call(&a, &path, "soc", json!({}), 403).await;
+    assert_eq!(
+        call(&a, &path, "second", json!({}), 200).await.0["data"],
+        "JVBERi0xLjQ="
+    );
+    assert!(!read(&a, "admin").await.to_string().contains("JVBERi0xLjQ="));
+    let approve = json!({"action":"review","id":id,"approve":true});
+    change(&a, "admin", approve.clone(), 422).await;
+    change(&a, "second", approve, 200).await;
+    let book = read(&a, "second").await["finance"].clone();
+    assert_eq!(book["claims"][0]["status"], "approved");
+    assert_eq!(book["summary"]["6291"], 450);
+    assert_eq!(book["summary"]["410"], -450);
+    assert!(book["summary"]["572"].is_null());
+    let pay = |n: i64, r: &str| json!({"action":"pay_claim","id":id,"method":"bank","cents":n,"reference":r});
+    change(&a, "admin", pay(100, "B01"), 403).await;
+    let p = change(&a, "second", pay(100, "B01"), 200).await["id"].clone();
+    change(&a, "second", pay(100, " b01 "), 422).await;
+    change(&a, "second", pay(351, "B02"), 422).await;
+    change(
+        &a,
+        "second",
+        json!({"action":"reverse","id":p,"reason":"Corrección"}),
+        422,
+    )
+    .await;
+    change(
+        &a,
+        "second",
+        json!({"action":"reverse","id":id,"reason":"Corrección"}),
+        422,
+    )
+    .await;
+    change(&a, "second", json!({"action":"close"}), 422).await;
+    let book = read(&a, "second").await["finance"].clone();
+    assert_eq!(book["claims"][0]["status"], "partial");
+    assert_eq!(book["claims"][0]["pending"], 350);
+    assert_eq!(book["summary"]["572"], -100);
+    change(&a, "second", pay(350, "B02"), 200).await;
+    let undo = json!({"action":"undo_payment","id":p,"reason":"Transferencia devuelta"});
+    change(&a, "admin", undo.clone(), 403).await;
+    change(&a, "second", undo.clone(), 200).await;
+    change(&a, "second", undo, 422).await;
+    change(&a, "second", pay(100, "B03"), 200).await;
+    let book = read(&a, "second").await["finance"].clone();
+    assert_eq!(book["claims"][0]["status"], "paid");
+    assert_eq!(book["summary"]["572"], -450);
+    assert_eq!(book["summary"]["410"], 0);
+    assert_eq!(book["summary"]["6291"], 450);
+    change(&a, "second", json!({"action":"close"}), 200).await;
+}
+
+async fn drawer(a: &Router, change: Value) -> Value {
+    let revision = read(a, "admin").await["revision"].clone();
+    call(
+        a,
+        &format!("/api/pos/lluna/{}", seed::current()),
+        "admin",
+        json!({"revision":revision,"change":change}),
+        200,
+    )
+    .await
+    .0
+}
+#[tokio::test]
+async fn cash_claim_uses_open_drawer_and_correction_never_rewrites_a_count() {
+    let a = setup().await;
+    let id = change(
+        &a,
+        "soc",
+        json!({"action":"request","label":"Carteles","cents":2400}),
+        200,
+    )
+    .await["id"]
+        .clone();
+    change(
+        &a,
+        "admin",
+        json!({"action":"review","id":id,"approve":true}),
+        200,
+    )
+    .await;
+    drawer(&a, json!({"action":"integration","enabled":true})).await;
+    let open = json!({"action":"open","site":"main","cents":2000});
+    let first = drawer(&a, open.clone()).await["id"].clone();
+    let pay = |n: i64, t: Value| json!({"action":"pay_claim","id":id,"method":"cash","reference":"Caja 001","cents":n,"till":t});
+    change(&a, "admin", pay(100, Value::Null), 422).await;
+    change(&a, "admin", pay(2001, first.clone()), 422).await;
+    let p = change(&a, "admin", pay(1250, first.clone()), 200).await["id"].clone();
+    let user = read(&a, "soc").await;
+    let mine = &user["finance"]["claims"][0];
+    assert_eq!(mine["paid"], 1250);
+    assert_eq!(mine["pending"], 1150);
+    assert!(mine["payments"][0].get("memo").is_none());
+    assert!(mine.get("reviewer").is_none());
+    let state = read(&a, "admin").await;
+    assert_eq!(state["pos"]["tills"][0]["breakdown"]["expense"], -1250);
+    assert_eq!(state["pos"]["tills"][0]["expected"], 750);
+    drawer(
+        &a,
+        json!({"action":"close","id":first,"cents":750,"note":""}),
+    )
+    .await;
+    drawer(&a, json!({"action":"integration","enabled":false})).await;
+    let second = drawer(&a, open).await["id"].clone();
+    let undo =
+        |t: Value| json!({"action":"undo_payment","id":p,"till":t,"reason":"Dinero reintegrado"});
+    change(&a, "admin", undo(first.clone()), 422).await;
+    change(&a, "admin", undo(Value::Null), 422).await;
+    change(&a, "admin", undo(second.clone()), 200).await;
+    let state = read(&a, "admin").await;
+    let drawers = state["pos"]["tills"].as_array().unwrap();
+    assert_eq!(
+        drawers.iter().find(|t| t["id"] == first).unwrap()["expected"],
+        750
+    );
+    assert_eq!(
+        drawers.iter().find(|t| t["id"] == second).unwrap()["expected"],
+        3250
+    );
+    assert_eq!(state["finance"]["summary"]["570"], 0);
+    change(
+        &a,
+        "admin",
+        json!({"action":"reverse","id":id,"reason":"Solicitud errónea"}),
+        200,
+    )
+    .await;
+    assert_eq!(
+        read(&a, "soc").await["finance"]["claims"][0]["status"],
+        "reversed"
+    );
+}
+#[tokio::test]
+async fn withdrawal_and_rejection_are_not_postings() {
+    let a = setup().await;
+    let request = json!({"action":"request","cents":400,"label":"Material"});
+    let id = change(&a, "soc", request.clone(), 200).await["id"].clone();
+    let withdraw = json!({"action":"withdraw","id":id});
+    change(&a, "second", withdraw.clone(), 422).await;
+    change(&a, "soc", withdraw, 200).await;
+    change(
+        &a,
+        "admin",
+        json!({"action":"review","id":id,"approve":true}),
+        422,
+    )
+    .await;
+    let id = change(&a, "soc", request, 200).await["id"].clone();
+    let reject = |reason: &str| json!({"action":"review","id":id,"approve":false,"reason":reason});
+    change(&a, "admin", reject(""), 422).await;
+    change(&a, "admin", reject("Falta la factura"), 200).await;
+    let state = read(&a, "soc").await;
+    let rows = state["finance"]["claims"].as_array().unwrap();
+    assert!(rows.iter().any(|a| a["status"] == "withdrawn"));
+    assert!(
+        rows.iter()
+            .any(|a| a["decision"] == "Falta la factura" && a["status"] == "rejected")
+    );
+    assert!(read(&a, "admin").await["finance"]["summary"]["6291"].is_null());
+}

@@ -239,7 +239,7 @@ En **Tesorería → Resumen**, despliega los importes pendientes antes de pulsar
 
 En modo simplificado, registra ingresos y gastos externos por caja o banco. En **Cuentas** puedes activar la partida doble y crear cuentas. Las cuentas que empiezan por 6 son gastos y las que empiezan por 7 son ingresos. Los saldos del plan se muestran como debe menos haber. El resumen presenta los ingresos en positivo. El presupuesto muestra la diferencia entre el importe real y el previsto.
 
-Una persona socia adulta puede solicitar un reembolso. Para registrarlo hace falta otra cuenta administradora. **Registrar pago** añade el asiento de salida bancaria de la demo. No transfiere dinero. Para las rectificaciones, abre **Diario** e indica el motivo. El original se conserva. El CSV del diario usa céntimos enteros y fechas UTC.
+Una persona socia adulta puede [solicitar un reembolso](produccion.md#reembolsos-de-gastos) y adjuntar una foto o PDF. Otra cuenta administradora lo aprueba o lo rechaza con un motivo. La aprobación registra un gasto pendiente de pago. **Registrar pago** permite anotar entregas parciales en banco o efectivo. Si se usa arqueo integrado, selecciona una caja abierta. Para corregir la entrega, abre el detalle y pulsa **Rectificar pago**. El original se conserva. El CSV del diario usa céntimos enteros y fechas UTC.
 
 Cierra las cajas, resuelve los reembolsos y cierra el diario. Este cierre conserva el informe y bloquea cambios del diario hasta una reapertura justificada. La operativa puede continuar. Integra los cambios posteriores antes de pasar de temporada. En **Asamblea**, imprime o guarda en PDF el informe y compáralo con el diario anterior, que aparecerá a cero si no se registraron asientos entonces.
 

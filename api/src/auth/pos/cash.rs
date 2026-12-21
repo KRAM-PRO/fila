@@ -123,6 +123,48 @@ impl<'a> Desk<'a> {
         ensure(written == 1, "Esta operación ya se ha anotado en caja.")
     }
 
+    // A correction must follow the original payment's drawer policy even
+    // when the club has changed its settings since the disbursement.
+    pub(crate) async fn expense(
+        &self,
+        c: &mut AnyConnection,
+        till: Option<&str>,
+        cents: i64,
+        was_integrated: Option<bool>,
+    ) -> Result<()> {
+        require(self.rights.admin)?;
+        let integrated = match was_integrated {
+            Some(v) => v,
+            None => {
+                read::<Config>(c, self.org, self.yr, "pos")
+                    .await?
+                    .integrated
+            }
+        };
+        if !integrated {
+            return ensure(till.is_none(), "El pago se registra fuera de caja.");
+        }
+        let key = till.ok_or(invalid("Selecciona una caja abierta para el efectivo."))?;
+        let drawer: Till =
+            sqlx::query_as("SELECT * FROM till WHERE org=$1 AND yr=$2 AND id=$3 AND closed=0")
+                .bind(self.org)
+                .bind(self.yr)
+                .bind(key)
+                .fetch_optional(&mut *c)
+                .await?
+                .ok_or(invalid(
+                    "La caja ya no está disponible. Actualiza la pantalla.",
+                ))?;
+        require(self.allowed(&drawer, None))?;
+        if cents > 0 {
+            ensure(
+                expected(c, self.org, self.yr, &drawer).await? >= cents,
+                "No hay suficiente efectivo previsto en la caja.",
+            )?;
+        }
+        Ok(())
+    }
+
     pub(super) async fn overview(
         &self,
         c: &mut AnyConnection,
@@ -178,6 +220,9 @@ async fn totals(
             UNION ALL
             SELECT till, CASE WHEN reversal=1 THEN 'refund' ELSE kind END AS kind,cents FROM till_cash
                 WHERE org=$1 AND yr=$2 AND ($3='' OR till=$3)
+            UNION ALL
+            SELECT till,'expense' AS kind,-cents FROM expense_payment
+                WHERE org=$1 AND yr=$2 AND till IS NOT NULL AND ($3='' OR till=$3)
         ) AS movements GROUP BY till,kind")
         .bind(o).bind(y).bind(id).fetch_all(c).await?;
     let mut totals = Map::<String, Map<String, i64>>::new();

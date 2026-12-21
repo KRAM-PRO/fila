@@ -10,9 +10,46 @@ export type Entry = {
   source: string;
   reversal: string;
 };
+export type ExpensePayment = {
+  id: string;
+  method: "cash" | "bank";
+  cents: number;
+  instant: number;
+  actor?: string;
+  memo?: string;
+  till?: string;
+  reversal: string;
+  reversed: string;
+};
+export type Claim = {
+  id: string;
+  actor?: string;
+  label: string;
+  own: boolean;
+  status:
+    | "requested"
+    | "approved"
+    | "partial"
+    | "paid"
+    | "rejected"
+    | "withdrawn"
+    | "reversed";
+  cents: number;
+  instant: number;
+  paid: number;
+  pending: number;
+  legacy: boolean;
+  reviewer?: string;
+  reviewed: number;
+  decision: string;
+  mime: string;
+  payments: ExpensePayment[];
+};
 export type State = {
+  claims: Claim[];
   plan: {
     double: boolean;
+    payable: string;
     accounts: Record<string, string>;
     budgets: Record<string, number>;
   };

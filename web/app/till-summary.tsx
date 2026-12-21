@@ -10,6 +10,7 @@ const labels = {
   guest: "Recargas de invitados",
   entry: "Entradas",
   refund: "Cuotas y entradas devueltas",
+  expense: "Reembolsos de gastos",
 } as const;
 
 export function TillSummary({

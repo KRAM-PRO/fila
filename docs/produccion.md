@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.40 Beta
+# Servicios de producción · Filà 0.15.41 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -333,11 +333,27 @@ Para devolver una entrada de TPV sin usar, realiza los siguientes pasos como adm
 2. Tramita la devolución en el comercio. Cuando se complete la devolución total, pulsa **Registrar devolución** e indica su referencia única. Filà anula la entrada, libera la plaza y deja de contar el ingreso. Si el proveedor descarta el reembolso, utiliza **Desbloquear entrada**.
 3. Mantén el bloqueo mientras haya dudas. Antes de cancelar un evento, resuelve los pedidos pendientes y las entradas de TPV sin usar. Comprueba también las incidencias y las devoluciones pendientes antes de cambiar de temporada.
 
+## Reembolsos de gastos
+
+Abre **Tesorería → Reembolsos**. En las cuentas de socio, Tesorería abre directamente las solicitudes propias. Una persona socia adulta y activa o una cuenta de administración puede solicitar un reembolso. Se requiere una sesión personal. La solicitud y los pagos que se registran en Filà no ordenan transferencias bancarias.
+
+1. Pulsa **Solicitar**. Escribe el concepto y el importe. Si tienes un justificante, adjunta un PDF o una foto PNG o JPEG de hasta 1,4 MB. Solo la persona solicitante y administración pueden descargarlo. Una foto se puede ampliar sin descargar el archivo. Usa un concepto breve que se pueda incluir en el diario. Evita poner datos bancarios o personales en el concepto.
+2. Mientras figure **Por revisar**, el solicitante puede retirar la petición. Otra persona con permisos de administración abre el detalle desde el importe y elige **Aprobar** o **Rechazar**. Un rechazo requiere un motivo visible para el solicitante. La aprobación registra el gasto y deja el importe a pagar.
+3. Al entregar el dinero, una cuenta administradora distinta de la solicitante pulsa **Registrar pago**. Puede ser quien aprobó el gasto. Escoge **Banco** o **Efectivo**, introduce el importe entregado y una referencia única en la temporada. Si divides una entrega, usa referencias distintas para cada parte. La referencia se conserva para administración y no se puede reutilizar tras una rectificación.
+4. Si el [arqueo integrado](#arqueo-integrado) está activo, un pago en efectivo requiere una caja abierta y permiso de cajero para esa ubicación y turno. La salida se descuenta del efectivo previsto. El importe debe caber en el saldo previsto de la apertura. Con el arqueo integrado desactivado se registra la salida en el diario sin modificar una caja de barra.
+5. Pulsa el importe para consultar las fechas y los pagos parciales. **Por pagar** suma únicamente los importes aprobados que aún se deben. El resumen de Tesorería y el informe de Asamblea indican también cuántas solicitudes esperan revisión. El informe de Asamblea muestra totales sin listar los nombres ni las fotos. En Reembolsos, administración puede filtrar, buscar y descargar el CSV de las solicitudes visibles. Los importes se expresan en céntimos y las fechas en UTC. El CSV indica el tipo de justificante y omite el archivo, las referencias de pago y las observaciones.
+6. Si un pago vuelve a la cábila o se anotó por error, usa **Rectificar pago** en el detalle. Confirma la recuperación del importe completo e indica el motivo. El pago conserva el registro original y el importe vuelve a quedar pendiente. Si el pago salió de una caja integrada, registra la entrada en una caja abierta autorizada, aunque la de origen esté cerrada o haya cambiado la configuración. Para corregir solo una parte, rectifica el apunte y registra el importe correcto con una referencia nueva.
+7. Si la aprobación era incorrecta, usa **Anular aprobación** cuando el importe neto pagado sea cero. Para continuar con el gasto correcto, presenta otra solicitud. Antes de cerrar el diario o cambiar de temporada, resuelve las peticiones pendientes de revisión y pago.
+
+**Ejemplo.** Un socio presenta una factura de 45 €. La aprobación anota 45 € de gasto y 45 € por pagar. Se entregan 15 € en efectivo y se registran 30 € por banco. El socio ve dos pagos y saldo pendiente cero. El gasto total sigue siendo de 45 €.
+
+El diario utiliza la cuenta 6291 para el gasto y crea una cuenta de reembolsos pendientes al aprobar por primera vez. Si el código 410 ya estaba en uso, se conserva esa cuenta y se elige un código derivado libre. Cada pago reduce la deuda contra banco (572) o caja (570). En la actualización, las solicitudes antiguas ya aprobadas mantienen el pago bancario registrado con la versión anterior. Las solicitudes que aún esperan revisión pasan al procedimiento nuevo.
+
 ## Arqueo integrado
 
-Por defecto, cada apertura cuenta su fondo inicial y el efectivo de barra una vez descontados los tickets devueltos. Cuando la misma caja recibe dinero de cuotas, recargas de socios o invitados y entradas, administración puede incluir también esos cobros durante la temporada.
+Por defecto, cada apertura cuenta su fondo inicial y el efectivo de barra una vez descontados los tickets devueltos. Cuando la misma caja recibe dinero de cuotas, recargas de socios o invitados y entradas, administración puede incluir también esos cobros durante la temporada. Los [reembolsos de gastos](#reembolsos-de-gastos) pagados en efectivo se descuentan al registrar el pago.
 
-1. En **Caja y tickets → Cajas → Configurar arqueo**, marca **Arqueo integrado** y guarda. Hazlo antes de empezar a cobrar. La opción afecta a los cobros nuevos de la temporada y conserva los cierres anteriores.
+1. En **Caja y tickets → Cajas → Configurar arqueo**, marca **Arqueo integrado** y guarda. Hazlo antes de empezar a cobrar. La opción afecta a los nuevos cobros y pagos de la temporada y conserva los cierres anteriores.
 2. En **Abrir caja**, elige la ubicación y escribe el fondo. Solo puede haber una apertura activa por ubicación. El cajero utiliza sus propias aperturas. Un administrador con permiso de caja también puede usar la de otro cajero dentro de su turno y ámbito autorizados.
 3. En cada cuota, recarga o entrada pagada en **Efectivo**, elige **Caja del cobro** y guarda al recibir el dinero. Si el recibo de una cuota requiere confirmación manual, el efectivo figura en la caja desde ese momento. La confirmación posterior aplica las reglas de la cuota sin volver a sumar el efectivo. Los puntos, TPV, domiciliaciones e invitaciones quedan fuera del recuento.
 4. Toca el **importe previsto** para ver el desglose por concepto e imprimirlo. En **Arquear**, introduce el efectivo que has contado, incluido el fondo. Si falta o sobra dinero, explica la diferencia antes de cerrar. Los pedidos de barra pendientes de pago deben resolverse primero.
@@ -1011,7 +1027,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.40
+programa=/opt/fila-0.15.41
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos

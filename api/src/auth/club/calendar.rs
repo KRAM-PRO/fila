@@ -150,6 +150,7 @@ pub(super) async fn activate(
         pending == 0,
         "Cierra las cajas y completa las comandas antes de cambiar de temporada.",
     )?;
+    finance::settled(c, org, old).await?;
     let running: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM duty WHERE org=$1 AND yr=$2 AND started>0 AND stopped=0",
     )

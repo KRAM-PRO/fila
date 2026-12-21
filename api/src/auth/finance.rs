@@ -1,9 +1,13 @@
 use super::{ops::*, *};
+mod expenses;
 use crate::write::ensure;
+pub(crate) use expenses::{document, settled};
 use std::collections::BTreeMap as Map;
 #[derive(Serialize, Deserialize)]
 struct Plan {
     double: bool,
+    #[serde(default)]
+    payable: String,
     accounts: Map<String, String>,
     budgets: Map<String, i64>,
 }
@@ -30,6 +34,7 @@ impl Default for Plan {
         .collect();
         Self {
             double: false,
+            payable: String::new(),
             accounts,
             budgets: Map::new(),
         }
@@ -73,10 +78,28 @@ pub(crate) enum Change {
     Request {
         label: String,
         cents: i64,
+        proof: Option<expenses::Proof>,
+    },
+    Withdraw {
+        id: String,
+    },
+    PayClaim {
+        id: String,
+        cents: i64,
+        method: String,
+        reference: String,
+        till: Option<String>,
+    },
+    UndoPayment {
+        id: String,
+        reason: String,
+        till: Option<String>,
     },
     Review {
         id: String,
         approve: bool,
+        #[serde(default)]
+        reason: String,
     },
     Reverse {
         id: String,
@@ -100,7 +123,8 @@ fn amount(v: i64) -> Result<()> {
     ensure((1..=99999999999).contains(&v), "Importe no válido.")
 }
 async fn insert(c: &mut AnyConnection, o: &str, y: i64, u: &User, e: &Entry) -> Result<()> {
-    sqlx::query("INSERT INTO journal(org,yr,id,instant,actor,label,debit,credit,cents,status,source,reversal) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)").bind(o).bind(y).bind(id()).bind(now()).bind(&u.uid).bind(&e.label).bind(&e.debit).bind(&e.credit).bind(e.cents).bind(&e.status).bind(&e.source).bind(&e.reversal).execute(c).await?;
+    let key = if e.id.is_empty() { id() } else { e.id.clone() };
+    sqlx::query("INSERT INTO journal(org,yr,id,instant,actor,label,debit,credit,cents,status,source,reversal) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)").bind(o).bind(y).bind(key).bind(now()).bind(&u.uid).bind(&e.label).bind(&e.debit).bind(&e.credit).bind(e.cents).bind(&e.status).bind(&e.source).bind(&e.reversal).execute(c).await?;
     Ok(())
 }
 async fn journal(c: &mut AnyConnection, o: &str, y: i64) -> Result<Vec<Entry>> {
@@ -195,6 +219,7 @@ async fn changes(c: &mut AnyConnection, o: &str, y: i64, entries: &[Entry]) -> R
 }
 pub(crate) async fn change(
     State(pool): State<AnyPool>,
+    Extension(vault): Extension<Vault>,
     h: HeaderMap,
     Path((o, y)): Path<(String, i64)>,
     Json(input): Json<Command<Change>>,
@@ -203,7 +228,14 @@ pub(crate) async fn change(
     require(u.terminal.is_empty())?;
     let mut c = pool.begin().await?;
     let r = ops::lock(&mut c, &o, y, &u, input.revision).await?;
-    require(r.admin || matches!(input.change, Change::Request { .. }) && r.wallet && r.member > 0)?;
+    require(
+        r.admin
+            || matches!(
+                input.change,
+                Change::Request { .. } | Change::Withdraw { .. }
+            ) && r.wallet
+                && r.member > 0,
+    )?;
     if !r.admin {
         let allowed:i64=sqlx::query_scalar("SELECT COUNT(*) FROM roster WHERE org=$1 AND yr=$2 AND id=$3 AND minor=0 AND enabled=1").bind(&o).bind(y).bind(r.member).fetch_one(&mut *c).await?;
         require(allowed == 1)?
@@ -220,6 +252,14 @@ pub(crate) async fn change(
         (closed == 1) == matches!(input.change, Change::Reopen { .. }),
         "Revisa si el ejercicio está cerrado.",
     )?;
+    let ctx = expenses::Context {
+        org: &o,
+        year: y,
+        user: &u,
+        rights: &r,
+        vault: &vault,
+    };
+    let mut record = String::new();
     let msg = match input.change {
         Change::Mode { double } => {
             plan.double = double;
@@ -275,39 +315,52 @@ pub(crate) async fn change(
             .await?;
             "Asiento manual"
         }
-        Change::Request { label, cents } => {
-            amount(cents)?;
-            insert(
-                &mut c,
-                &o,
-                y,
-                &u,
-                &Entry {
-                    debit: "6291".into(),
-                    credit: "572".into(),
-                    label: note(&label)?,
-                    cents,
-                    status: "requested".into(),
-                    ..Entry::default()
-                },
-            )
-            .await?;
+        Change::Request {
+            label,
+            cents,
+            proof,
+        } => {
+            record = ctx.request(&mut c, &label, cents, proof).await?;
             "Solicitud de reembolso"
         }
-        Change::Review { id, approve } => {
-            let n=sqlx::query("UPDATE journal SET reviewer=$4,reviewed=$5,status=$6 WHERE org=$1 AND yr=$2 AND id=$3 AND status='requested' AND actor<>$4").bind(&o).bind(y).bind(id).bind(&u.uid).bind(now()).bind(if approve{"posted"}else{"rejected"}).execute(&mut *c).await?.rows_affected();
-            ensure(
-                n == 1,
-                "El reembolso debe estar pendiente y revisarlo otra persona.",
-            )?;
+        Change::Review {
+            id,
+            approve,
+            reason,
+        } => {
+            ctx.review(&mut c, &mut plan, &id, approve, &reason).await?;
+            record = id;
             if approve {
-                "Reembolso registrado"
+                "Reembolso aprobado"
             } else {
                 "Reembolso rechazado"
             }
         }
+        Change::Withdraw { id } => {
+            ctx.withdraw(&mut c, &id).await?;
+            record = id;
+            "Retirada de solicitud de reembolso"
+        }
+        Change::PayClaim {
+            id,
+            cents,
+            method,
+            reference,
+            till,
+        } => {
+            record = ctx
+                .pay(&mut c, &id, cents, &method, &reference, till.as_deref())
+                .await?;
+            "Pago de reembolso"
+        }
+        Change::UndoPayment { id, reason, till } => {
+            record = ctx.undo(&mut c, &id, &reason, till.as_deref()).await?;
+            "Rectificación de pago de reembolso"
+        }
         Change::Reverse { id, reason } => {
-            let orig:Entry=sqlx::query_as("SELECT * FROM journal WHERE org=$1 AND yr=$2 AND id=$3 AND status='posted' AND source='' AND reversal='' AND NOT EXISTS (SELECT 1 FROM journal WHERE reversal=$3)").bind(&o).bind(y).bind(&id).fetch_optional(&mut *c).await?.ok_or(invalid("El asiento no admite otra rectificación."))?;
+            let orig:Entry=sqlx::query_as("SELECT * FROM journal WHERE org=$1 AND yr=$2 AND id=$3 AND status='posted' AND source IN ('','claim') AND reversal='' AND NOT EXISTS (SELECT 1 FROM journal WHERE reversal=$3)").bind(&o).bind(y).bind(&id).fetch_optional(&mut *c).await?.ok_or(invalid("El asiento no admite otra rectificación."))?;
+            ctx.can_reverse(&mut c, &orig).await?;
+            record = id.clone();
             insert(
                 &mut c,
                 &o,
@@ -344,6 +397,7 @@ pub(crate) async fn change(
                     opened == 0 && entries.iter().all(|e| e.status != "requested"),
                     "Cierra las cajas y revisa los reembolsos pendientes.",
                 )?;
+                settled(&mut c, &o, y).await?;
                 entries = journal(&mut c, &o, y).await?;
                 let summary = balance(&entries);
                 ensure(summary.values().sum::<i64>() == 0, "El diario no cuadra.")?;
@@ -359,9 +413,14 @@ pub(crate) async fn change(
         }
     };
     save(&mut c, &o, y, "finance", &plan).await?;
-    audit(&mut c, &u.uid, &o, msg).await?;
+    let message = if record.is_empty() {
+        msg.to_owned()
+    } else {
+        format!("{msg} · {record}")
+    };
+    audit(&mut c, &u.uid, &o, &message).await?;
     c.commit().await?;
-    Ok(Json(json!({"ok":true})))
+    Ok(Json(json!({"ok":true,"id":record})))
 }
 
 pub(crate) async fn overview(
@@ -370,6 +429,7 @@ pub(crate) async fn overview(
     y: i64,
     r: &team::Rights,
     u: &User,
+    vault: &Vault,
 ) -> Result<Value> {
     if !u.terminal.is_empty() || !(r.admin || r.wallet && r.member > 0) {
         return Ok(Value::Null);
@@ -381,9 +441,21 @@ pub(crate) async fn overview(
         if allowed == 0 {
             return Ok(Value::Null);
         }
-        let rows:Vec<Entry>=sqlx::query_as("SELECT * FROM journal WHERE org=$1 AND yr=$2 AND actor=$3 AND debit='6291' ORDER BY instant DESC").bind(o).bind(y).bind(&u.uid).fetch_all(c).await?;
-        let claims:Vec<_>=rows.into_iter().map(|e|json!({"id":e.id,"label":e.label,"instant":e.instant,"status":e.status,"cents":e.cents})).collect();
-        return Ok(json!({"closed":closed,"entries":claims}));
+    }
+    let claims = expenses::list(c, o, y, u, r.admin, vault).await?;
+    if !r.admin {
+        let entries: Vec<_> = claims
+            .iter()
+            .map(|a| {
+                json!({"id":a["id"],"label":a["label"],"cents":a["cents"],"instant":a["instant"],
+                "status":match a["status"].as_str(){
+                    Some("requested")=>"requested",
+                    Some("withdrawn"|"rejected"|"reversed")=>"rejected",
+                    _=>"posted",
+                }})
+            })
+            .collect();
+        return Ok(json!({"closed":closed,"entries":entries,"claims":claims}));
     }
     let plan: Plan = read(c, o, y, "finance").await?;
     let entries = journal(c, o, y).await?;
@@ -391,8 +463,8 @@ pub(crate) async fn overview(
     let summary = balance(&entries);
     let previous = balance(&journal(c, o, y - 1).await?);
     let banks:Vec<(String,i64,i64)>=sqlx::query_as("SELECT b.label,CAST(COALESCE(SUM(l.cents),0) AS BIGINT),COUNT(l.id) FROM bank_account b LEFT JOIN bank_line l ON l.org=b.org AND l.account=b.id AND l.yr=$2 WHERE b.org=$1 GROUP BY b.id,b.label ORDER BY b.label").bind(o).bind(y).fetch_all(&mut *c).await?;
-    let people:Vec<(String,String)>=sqlx::query_as("SELECT DISTINCT a.uid,a.name FROM account a JOIN journal j ON j.actor=a.uid WHERE j.org=$1 AND j.yr=$2").bind(o).bind(y).fetch_all(c).await?;
+    let people:Vec<(String,String)>=sqlx::query_as("SELECT uid,name FROM account WHERE uid IN (SELECT actor FROM journal WHERE org=$1 AND yr=$2 UNION SELECT reviewer FROM journal WHERE org=$1 AND yr=$2)").bind(o).bind(y).fetch_all(c).await?;
     Ok(
-        json!({"plan":plan,"entries":entries,"delta":delta,"summary":summary,"previous":previous,"banks":banks,"seals":seals,"closed":closed,"people":people,"me":u.uid}),
+        json!({"plan":plan,"claims":claims,"entries":entries,"delta":delta,"summary":summary,"previous":previous,"banks":banks,"seals":seals,"closed":closed,"people":people,"me":u.uid}),
     )
 }

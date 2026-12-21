@@ -23,7 +23,8 @@ import {
   names,
   PanelProps,
 } from "./operations";
-import { Purchases, Settlement, DocumentZoom } from "./supply";
+import { Purchases, Settlement } from "./supply";
+import { DocumentZoom } from "./document-zoom";
 import { SearchBox } from "./common";
 
 const titles = {

@@ -846,8 +846,8 @@ export function Counter(props: PanelProps & { refresh: () => void }) {
               <p className="hint">
                 {tr(
                   pos.config.integrated
-                    ? "Arqueo integrado activo. Asigna el efectivo de cuotas, recargas y entradas a una caja abierta."
-                    : "Los nuevos cobros de cuotas, recargas y entradas se gestionan fuera de caja.",
+                    ? "Arqueo integrado activo. Asigna el efectivo de cuotas, recargas, entradas y reembolsos a una caja abierta."
+                    : "Las nuevas cuotas, recargas, entradas y reembolsos se gestionan fuera de caja.",
                 )}{" "}
                 {tr(
                   "Pulsa el importe previsto para ver el desglose de cada apertura.",
@@ -1149,12 +1149,12 @@ export function Counter(props: PanelProps & { refresh: () => void }) {
               )}
               <p>
                 {tr(
-                  "Exige una caja abierta al cobrar cuotas, recargas y entradas en efectivo durante esta temporada.",
+                  "Exige una caja abierta al cobrar cuotas, recargas y entradas o pagar reembolsos en efectivo.",
                 )}
               </p>
               <p className="hint">
                 {tr(
-                  "El cambio solo afecta a cobros nuevos. Las devoluciones de importes ya anotados seguirán necesitando una caja.",
+                  "El cambio afecta a operaciones nuevas. Las devoluciones y rectificaciones de efectivo ya anotado en caja seguirán requiriendo una caja.",
                 )}
               </p>
             </>

@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.40/Fila-0.15.40-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.41/Fila-0.15.41-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.40 · BETA</strong>
+  <strong>Filà 0.15.41 · BETA</strong>
   <br>
-  <sub>68,2 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.40/Fila-0.15.40-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.40">Notas de versión</a></sub>
+  <sub>68,3 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.41/Fila-0.15.41-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.41">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -90,6 +90,7 @@ La tesorería puede conciliar un único abono de **100 €** con dos recibos de 
 | [Pedidos por TPV](docs/produccion.md#pedidos-por-tpv) | Pagar desde la carta móvil, escanear el QR de la barra o usar un [datáfono Stripe Terminal](docs/produccion.md#datáfonos-stripe-terminal). Filà reserva los productos y los puntos, y envía el pedido a cocina cuando llega la confirmación del comercio. |
 | [Entradas por TPV](docs/produccion.md#entradas-por-tpv) | Abrir la venta anticipada por evento, reservar aforo durante el pago y emitir el QR de acceso tras la confirmación del comercio. |
 | [Recargas por TPV](docs/produccion.md#recargas-por-tpv) | Autorizar las ventas de puntos a socios e invitados por separado en cada temporada. Consultar pedidos, revisar incidencias y acreditar puntos tras la confirmación del proveedor. |
+| [Reembolsos de gastos](docs/produccion.md#reembolsos-de-gastos) | Presentar justificantes, revisar solicitudes, registrar pagos parciales por banco o caja, consultar el saldo pendiente y exportar las solicitudes a CSV. |
 | Contabilidad | Llevar un diario simplificado o por partida doble, controlar presupuestos y deudas, registrar subvenciones y patrocinios y preparar el informe de la asamblea. |
 | Temporadas | Renovar familias, conservar carnets y comparar socios, cuotas, puntos, ingresos y gastos entre temporadas. Exportar el diario a CSV. |
 

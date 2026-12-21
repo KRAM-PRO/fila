@@ -63,6 +63,16 @@ pub(super) async fn extend(
             WHERE v.org=t.org AND v.yr=t.yr AND v.id=t.guest AND v.owner=$2))
          ORDER BY t.yr,t.created,t.order_code",
         [uid],{yr:i64,created:i64,cents:i64,points:i64,bonus:i64,channel:String,status:String,credited:i64});
+    section!("expense_claims",
+        "SELECT yr,id,submitted,label,cents,status,reviewed,decision,paid,withdrawn,reversed FROM expense_progress
+         WHERE org=$1 AND actor=$2 ORDER BY yr,submitted,id",
+        [uid],{yr:i64,id:String,submitted:i64,label:String,cents:i64,status:String,reviewed:i64,decision:String,paid:i64,withdrawn:i64,reversed:String});
+    section!("expense_payments",
+        "SELECT p.yr,p.claim,j.instant,p.cents,p.method FROM expense_payment p
+         JOIN journal a ON a.org=p.org AND a.yr=p.yr AND a.id=p.claim
+         JOIN journal j ON j.org=p.org AND j.yr=p.yr AND j.id=p.id
+         WHERE p.org=$1 AND a.actor=$2 ORDER BY p.yr,j.instant,p.id",
+        [uid],{yr:i64,claim:String,instant:i64,cents:i64,method:String});
     section!("bookings",
         "SELECT b.yr,m.title,m.begins,m.finishes,m.cancelled FROM booking b JOIN meeting m
             ON m.org=b.org AND m.yr=b.yr AND m.id=b.meeting

@@ -1,30 +1,21 @@
-import { useText, translateLabels } from "./language";
+import { csv } from "./finance-csv";
+import { ExpenseClaims } from "./expense-claims";
+import { useText } from "./language";
+import { navigate } from "./motion";
 import { FormEvent, useState } from "react";
 import { Download, Printer } from "lucide-react";
 import { when, money } from "./model";
 import type { Entry } from "./finance-model";
-import {
-  PanelProps,
-  fields,
-  input,
-  pick,
-  tabs,
-  usePanel,
-  download,
-  names,
-} from "./operations";
+import { PanelProps, fields, input, pick, tabs, usePanel } from "./operations";
 const titles = {
   post: "Nuevo asiento",
   mode: "Modo de trabajo",
   account: "Añadir cuenta",
   budget: "Presupuesto",
-  request: "Solicitar reembolso",
   reverse: "Rectificar asiento",
   close: "Cerrar diario",
   reopen: "Reabrir diario",
   sync: "Integrar movimientos",
-  approve: "Registrar reembolso",
-  reject: "Rechazar reembolso",
 };
 const sum = (values: Record<string, number>, group: string) =>
   Object.entries(values).reduce(
@@ -36,40 +27,9 @@ const totals = (s: Record<string, number>) => [
   sum(s, "6"),
   -sum(s, "7") - sum(s, "6"),
 ];
-const baseStatus: Record<string, string> = {
-  requested: "Pendiente",
-  posted: "Registrado",
-  rejected: "Rechazado",
-};
 const labels = ["Ingresos", "Gastos", "Resultado"];
-function csv(rows: (string | number)[][], name: string) {
-  download(
-    new Blob(
-      [
-        "\ufeff" +
-          rows
-            .map((r) =>
-              r
-                .map(
-                  (v) =>
-                    '"' +
-                    String(v)
-                      .replace(/^(\s*[+=@-])/, "'$1")
-                      .replaceAll('"', '""') +
-                    '"',
-                )
-                .join(";"),
-            )
-            .join("\r\n"),
-      ],
-      { type: "text/csv;charset=utf-8" },
-    ),
-    name + ".csv",
-  );
-}
 export function FinancePanel(props: PanelProps) {
   const tr = useText();
-  const status = translateLabels(tr, baseStatus);
 
   const {
     data: {
@@ -79,7 +39,6 @@ export function FinancePanel(props: PanelProps) {
       season,
     },
     org,
-    archived,
   } = props;
   const { tab, show, mode, key, button, modal, notice, send } = usePanel(
     props,
@@ -88,8 +47,7 @@ export function FinancePanel(props: PanelProps) {
   );
   const [expense, kind] = useState(false),
     [filter, select] = useState("");
-  const accounts = s.plan?.accounts || {},
-    people = names(s.people || []);
+  const accounts = s.plan?.accounts || {};
   const list = Object.entries(accounts);
   const opts = Object.fromEntries(list.map(([k, v]) => [k, k + " · " + v]));
   function save(e: FormEvent<HTMLFormElement>) {
@@ -98,7 +56,6 @@ export function FinancePanel(props: PanelProps) {
       cents = c("amount"),
       label = v("label"),
       code = v("code");
-    if (action === "request") send({ action, cents, label });
     if (action === "account") send({ action, label, code });
     if (action === "post") {
       const [debit, credit] = s.plan.double
@@ -116,60 +73,18 @@ export function FinancePanel(props: PanelProps) {
         ...(action === "reverse" ? { id: key } : {}),
         reason: v("reason"),
       });
-    if (action === "approve" || action === "reject")
-      send({ action: "review", id: key, approve: action === "approve" });
     if (action === "sync" || action === "close") send({ action });
   }
-  const claim = (
-    <div className="stack">
-      <div className="line bill-wrap">
-        <h2>{tr("Reembolsos")}</h2>
-        {!s.closed && button("request", "", "Solicitar", "primary")}
-      </div>
-      <p className="hint">
-        {tr(
-          "Otra persona de administración revisa la solicitud y registra el pago. El dinero se entrega por separado.",
-        )}
-      </p>
-      {s.entries
-        .filter((e) => !admin || (e.debit === "6291" && !e.source))
-        .map((e) => (
-          <div key={e.id} className="bill-record stack">
-            <div className="line bill-wrap">
-              <strong>{e.label}</strong>
-              <b>{money(e.cents)}</b>
-            </div>
-            <small>
-              {when(e.instant)} · {admin && people[e.actor] + " · "}
-              {status[e.status]}
-              {s.entries.some((j) => j.reversal === e.id)
-                ? tr(" · Rectificado")
-                : ""}
-            </small>
-            {admin && e.actor !== s.me && e.status === "requested" && (
-              <div className="club-actions">
-                {button("approve", e.id, "Registrar pago")}
-                {button("reject", e.id, "Rechazar", "link")}
-              </div>
-            )}
-          </div>
-        ))}
-    </div>
-  );
-  const request = mode === "request" && (
-    <>
-      {input(tr("Justificante o referencia"), "label")}
-      {input(tr("Importe (€)"), "amount", "", "money", false, 0.01)}
-    </>
-  );
   if (!admin)
     return (
       <div className="billing ops stack">
-        {notice}
-        <section className="card padding">{claim}</section>
-        {modal(save, request)}
+        <section className="card padding">
+          <ExpenseClaims {...props} />
+        </section>
       </div>
     );
+  const payable = s.claims.reduce((n, a) => n + a.pending, 0);
+  const requested = s.claims.filter((a) => a.status === "requested").length;
   const entries = s.entries.filter(
     (e) =>
       e.status === "posted" &&
@@ -199,6 +114,7 @@ export function FinancePanel(props: PanelProps) {
       {!s.closed &&
         e.id &&
         !e.source &&
+        !s.claims.some((a) => a.id === e.id) &&
         !e.reversal &&
         !s.entries.some((j) => j.reversal === e.id) &&
         button("reverse", e.id, "Rectificar", "link")}
@@ -264,6 +180,26 @@ export function FinancePanel(props: PanelProps) {
                   </div>
                 ))}
               </div>
+              {(payable > 0 || requested > 0) && (
+                <div className="line bill-wrap">
+                  <div>
+                    <strong>
+                      {tr("Reembolsos por pagar")} · {money(payable)}
+                    </strong>
+                    <small>
+                      {tr("Solicitudes por revisar")} · {requested}
+                    </small>
+                  </div>
+                  {tab === 0 && (
+                    <button
+                      className="link"
+                      onClick={() => navigate(() => show(4), null, "billing")}
+                    >
+                      {tr("Ver reembolsos")}
+                    </button>
+                  )}
+                </div>
+              )}
               {!!s.delta.length && (
                 <p className="note">
                   {tr("Hay")} {s.delta.length}{" "}
@@ -475,13 +411,12 @@ export function FinancePanel(props: PanelProps) {
               ))}
             </>
           )}
-          {tab === 4 && claim}
+          {tab === 4 && <ExpenseClaims {...props} />}
         </div>
       </section>
       {modal(
         save,
         <>
-          {request}
           {mode === "account" && (
             <>
               {input(tr("Código"), "code")}
@@ -562,16 +497,6 @@ export function FinancePanel(props: PanelProps) {
               {tr(
                 "Se registrarán los ajustes de cuotas confirmadas, ventas, recargas, entradas y compras. Los pagos a proveedores se asignan al banco.",
               )}
-            </p>
-          )}
-          {["approve", "reject"].includes(mode) && (
-            <p>
-              {s.entries.find((e) => e.id === key)?.label} ·{" "}
-              {mode === "approve"
-                ? tr(
-                    "Se anotará la salida en el banco. No se realizará una transferencia.",
-                  )
-                : tr("La solicitud quedará rechazada.")}
             </p>
           )}
         </>,

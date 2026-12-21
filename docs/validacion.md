@@ -56,7 +56,7 @@ Los números corresponden a [los requisitos acordados](requisitos.md). Las prueb
 | 20 | Servidor local para varios puestos, HTTPS opcional y cola de canjes. No se replican bases entre una nube y otra instalación. |
 | 21 | Catálogo, unidades, recetas, costes, lotes, existencias por punto de venta, traslados, recuentos, caducidad y mermas. |
 | 22 | Proveedores, pedidos, albaranes, documentos, precios, previsión y liquidación. Apple Vision leyó una factura sintética. El operador revisa el resultado. La Beta 0.15.40 incorpora [entregas parciales, devoluciones por lote y reintegros](produccion.md#compras-y-devoluciones-a-proveedores) con posterioridad a este informe. |
-| 23 | Diario simplificado y por partida doble, presupuestos, patrocinios, reembolsos, cierres e informes. Sin presentación fiscal. |
+| 23 | Diario simplificado y por partida doble, presupuestos, patrocinios, reembolsos, cierres e informes. Sin presentación fiscal. La Beta 0.15.41 separa la [aprobación del registro de los pagos](produccion.md#reembolsos-de-gastos) después de este informe. |
 | 24 | Buzón interno, preferencias, avisos con la web abierta, campañas, segmentación y cola. Correo, SMS, WhatsApp y actualización de pases necesitan adaptar y probar un relé. |
 | 25 | Color, imagen o SVG, previsualización, iconos, nombres de menú y manifiesto por entidad. Pendientes dominio propio, editor completo de diseño y personalización de todos los documentos. |
 | 26 | Menús y títulos en castellano, valenciano e inglés, preferencia personal y etiquetas por cábila. Las Betas 0.15.21 y 0.15.22 amplían el catálogo de la interfaz, el acceso y la compra sin cuenta, con [idiomas por cábila](produccion.md#idiomas-y-textos). |

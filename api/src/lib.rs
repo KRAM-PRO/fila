@@ -172,6 +172,10 @@ pub fn app_with_runtime(
             axum::routing::post(auth::finance::change),
         )
         .route(
+            "/api/finance/{org}/{yr}/{id}",
+            axum::routing::post(auth::finance::document),
+        )
+        .route(
             "/api/privacy-cases",
             axum::routing::post(auth::privacy::cases::change)
                 .layer(axum::extract::DefaultBodyLimit::max(32 * 1024)),
@@ -365,7 +369,7 @@ async fn summary(
     }
     let club = auth::club::read(&mut tx, &org, yr, &r, &members, &u).await?;
     let shifts = auth::shifts::overview(&mut tx, &org, yr, &r, &u).await?;
-    let finance = auth::finance::overview(&mut tx, &org, yr, &r, &u).await?;
+    let finance = auth::finance::overview(&mut tx, &org, yr, &r, &u, &vault).await?;
     let messages = auth::messages::overview(&mut tx, &org, yr, &r, &u, &vault).await?;
     let offline = auth::offline::overview(&mut tx, &org, yr, &r, &u).await?;
     let visitors = auth::visitors::overview(&mut tx, &org, yr, &r, &u, &vault).await?;
