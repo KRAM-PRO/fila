@@ -404,3 +404,54 @@ async fn poll(pool: &AnyPool, vault: &Vault, hash: &str, request: Poll) -> Resul
     c.commit().await?;
     Ok(result)
 }
+
+// Queued receipts and displays belong to the immutable sale. A correction
+// only refreshes automatic slips for the affected preparation station.
+pub(super) async fn correction(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    ticket: &str,
+    site: &str,
+    zone: &str,
+) -> Result<()> {
+    if !available() || !local(c).await? {
+        return Ok(());
+    }
+    revise(c, o, y, ticket, site, zone).await
+}
+
+async fn revise(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    ticket: &str,
+    site: &str,
+    zone: &str,
+) -> Result<()> {
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT d.id FROM print_device d JOIN org_policy p ON p.org=d.org AND p.paused=0
+        WHERE d.org=$1 AND d.yr=$2 AND d.site=$3 AND d.zone=$4 AND d.revoked=0 AND d.automatic=1
+        AND d.kind='kitchen' AND (','||p.disabled||',') NOT LIKE '%,kitchen,%'",
+    )
+    .bind(o)
+    .bind(y)
+    .bind(site)
+    .bind(zone)
+    .fetch_all(&mut *c)
+    .await?;
+    let stamp = now();
+    for device in ids {
+        // The agent renders the latest snapshot on claim. A taken job, even
+        // if not yet confirmed, is never assumed to be safe to overwrite.
+        let pending=sqlx::query("UPDATE print_job SET created=$6,changed=$6
+            WHERE org=$1 AND yr=$2 AND device=$3 AND document='sale' AND subject=$4 AND state=$5 AND actor=''")
+            .bind(o).bind(y).bind(&device).bind(ticket).bind("pending").bind(stamp).execute(&mut *c).await?.rows_affected();
+        if pending == 0 {
+            sqlx::query("INSERT INTO print_job(org,yr,device,id,document,subject,actor,created,state,changed)
+                VALUES($1,$2,$3,$4,'sale',$5,'',$6,'pending',$6)")
+                .bind(o).bind(y).bind(device).bind(ops::id()).bind(ticket).bind(stamp).execute(&mut *c).await?;
+        }
+    }
+    Ok(())
+}

@@ -1,7 +1,9 @@
 pub(crate) mod cash;
+pub mod kitchen;
 use super::billing::gateway::sales;
 use super::{ops::*, *};
 use crate::{Item, write::ensure};
+use kitchen::{Action, Job};
 use std::collections::BTreeMap as Map;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -120,14 +122,6 @@ pub(crate) struct Ticket {
     pub voided: i64,
     pub reason: String,
     pub guest: String,
-}
-#[derive(FromRow, Serialize)]
-struct Job {
-    ticket: String,
-    zone: String,
-    status: String,
-    changed: i64,
-    note: String,
 }
 #[derive(Serialize, Deserialize)]
 struct Line {
@@ -605,6 +599,21 @@ pub(crate) enum Change {
         zone: String,
         status: String,
         note: String,
+        #[serde(default)]
+        version: Option<i64>,
+    },
+    Amend {
+        id: String,
+        zone: String,
+        status: String,
+        sku: String,
+        note: String,
+        version: i64,
+    },
+    ConfirmChanges {
+        id: String,
+        zone: String,
+        version: i64,
     },
 }
 pub(crate) async fn change(
@@ -755,41 +764,61 @@ pub(crate) async fn change(
             zone,
             status,
             note,
+            version,
         } => {
-            require(r.kitchen || r.admin || r.bar)?;
-            if !r.admin {
-                let (site, meeting): (String, String) = sqlx::query_as(
-                    "SELECT site,meeting FROM sale_ticket WHERE org=$1 AND yr=$2 AND id=$3",
-                )
-                .bind(&o)
-                .bind(y)
-                .bind(&id)
-                .fetch_one(&mut *c)
-                .await?;
-                require(
-                    r.kitchen && r.at("cocina", &site, Some(&meeting))
-                        || r.bar && r.at("camarero", &site, Some(&meeting)),
-                )?
-            }
-            let (prev,history):(String,String)=sqlx::query_as("SELECT status,changes FROM kitchen WHERE org=$1 AND yr=$2 AND ticket=$3 AND zone=$4").bind(&o).bind(y).bind(&id).bind(&zone).fetch_one(&mut *c).await?;
-            ensure(
-                note.len() <= 280
-                    && matches!(
-                        (prev.as_str(), status.as_str()),
-                        ("queued", "working")
-                            | ("working", "ready")
-                            | ("ready", "served")
-                            | ("ready", "working")
-                            | ("queued", "queued")
-                            | ("working", "working")
-                    ),
-                "Cambio de comanda no válido.",
-            )?;
-            require(r.kitchen || r.admin || status == "served" || status == prev)?;
-            let mut list: Vec<Value> = decode(&history)?;
-            list.push(json!([now(), u.uid, prev, status, note]));
-            sqlx::query("UPDATE kitchen SET status=$5,changed=$6,changes=$7,note=$8 WHERE org=$1 AND yr=$2 AND ticket=$3 AND zone=$4").bind(&o).bind(y).bind(&id).bind(zone).bind(status).bind(now()).bind(encode(&list)?).bind(note).execute(&mut *c).await?;
-            format!("Comanda · {id}")
+            kitchen::apply(
+                &mut c,
+                &o,
+                y,
+                &r,
+                &u,
+                &id,
+                &zone,
+                Action::Step {
+                    status,
+                    note,
+                    version,
+                },
+            )
+            .await?
+        }
+        Change::Amend {
+            id,
+            zone,
+            sku,
+            note,
+            status,
+            version,
+        } => {
+            kitchen::apply(
+                &mut c,
+                &o,
+                y,
+                &r,
+                &u,
+                &id,
+                &zone,
+                Action::Amend {
+                    sku,
+                    note,
+                    status,
+                    version,
+                },
+            )
+            .await?
+        }
+        Change::ConfirmChanges { id, zone, version } => {
+            kitchen::apply(
+                &mut c,
+                &o,
+                y,
+                &r,
+                &u,
+                &id,
+                &zone,
+                Action::Confirm { version },
+            )
+            .await?
         }
         Change::Refund {
             id,
@@ -898,22 +927,49 @@ pub(crate) async fn overview(
     }
     let general = r.admin || r.cash || r.bar || r.kitchen;
     let mut tickets:Vec<Ticket>=sqlx::query_as("SELECT * FROM sale_ticket WHERE org=$1 AND yr=$2 AND ($3=1 OR (member=$4 AND member>0) OR guest IN (SELECT id FROM visitor WHERE org=$1 AND yr=$2 AND owner=$5)) ORDER BY number DESC").bind(o).bind(y).bind(i64::from(general)).bind(if r.wallet{r.member}else{0}).bind(if r.guest{&u.uid[..]}else{"-"}).fetch_all(&mut *c).await?;
+    let owned: std::collections::BTreeSet<String> = if r.guest && general {
+        sqlx::query_scalar("SELECT id FROM visitor WHERE org=$1 AND yr=$2 AND owner=$3")
+            .bind(o)
+            .bind(y)
+            .bind(&u.uid)
+            .fetch_all(&mut *c)
+            .await?
+            .into_iter()
+            .collect()
+    } else {
+        Default::default()
+    };
+    let own =
+        |t: &Ticket| r.wallet && r.member > 0 && t.member == r.member || owned.contains(&t.guest);
+    if general && !r.admin {
+        tickets.retain(|t| kitchen::allowed(r, t) || own(t));
+    }
+    let staff = tickets
+        .iter()
+        .map(|t| (t.id.as_str(), t))
+        .collect::<Map<_, _>>();
     let mut jobs: Vec<Job> =
         sqlx::query_as("SELECT * FROM kitchen WHERE org=$1 AND yr=$2 ORDER BY changed,zone")
             .bind(o)
             .bind(y)
             .fetch_all(&mut *c)
             .await?;
-    jobs.retain(|a| tickets.iter().any(|t| t.id == a.ticket));
-    if !r.admin && !r.cash {
-        for a in &mut tickets {
+    jobs.retain(|a| staff.contains_key(a.ticket.as_str()));
+    for j in &mut jobs {
+        j.visible(r, staff[j.ticket.as_str()])?;
+    }
+    for a in &mut tickets {
+        if !r.admin && !(r.cash && r.at("cajero", &a.site, Some(&a.meeting))) {
+            let only_prep =
+                r.kitchen && !(r.bar && r.at("camarero", &a.site, Some(&a.meeting))) && !own(a);
             a.member = 0;
             a.guest.clear();
             a.till.clear();
-            if r.kitchen && !r.bar {
+            if only_prep {
                 a.points = 0;
                 a.cents = 0;
                 a.method.clear();
+                a.reason.clear();
                 a.detail=encode(&decode::<Vec<Value>>(&a.detail)?.iter().map(|l|json!({"sku":l["sku"],"label":l["label"],"quantity":l["quantity"],"zone":l["zone"],"allergens":l["allergens"]})).collect::<Vec<_>>())?;
             }
         }
@@ -936,6 +992,8 @@ pub(crate) async fn overview(
     Ok(out)
 }
 pub async fn board(State(pool): State<AnyPool>, Path(o): Path<String>) -> Output {
-    let visible:Vec<(i64,String)>=sqlx::query_as("SELECT t.number,CASE WHEN COUNT(CASE WHEN k.status IN ('queued','working') THEN 1 END)>0 THEN 'working' ELSE 'ready' END FROM sale_ticket t JOIN club c ON t.org=c.org AND t.yr=c.active JOIN org_policy p ON p.org=c.org AND p.paused=0 JOIN kitchen k ON k.org=t.org AND k.yr=t.yr AND k.ticket=t.id WHERE t.org=$1 AND t.voided=0 AND k.status NOT IN ('served','cancelled') GROUP BY t.number ORDER BY t.number LIMIT 100").bind(o).fetch_all(&pool).await?;
+    let visible:Vec<(i64,String)>=sqlx::query_as("SELECT t.number,t.progress FROM kitchen_progress t JOIN club c ON t.org=c.org AND t.yr=c.active
+        JOIN org_policy p ON p.org=c.org AND p.paused=0 WHERE t.org=$1 AND t.progress IN ('working','ready')
+        ORDER BY t.number LIMIT 100").bind(o).fetch_all(&pool).await?;
     Ok(Json(json!({"orders":visible})))
 }

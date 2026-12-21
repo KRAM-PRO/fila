@@ -162,6 +162,14 @@ pub fn app_with_runtime(
             "/api/pos/{org}/{yr}",
             axum::routing::post(auth::pos::change),
         )
+        .route(
+            "/api/pos/{org}/{yr}/history",
+            axum::routing::post(auth::pos::kitchen::history),
+        )
+        .route(
+            "/api/pos/{org}/{yr}/pickup",
+            get(auth::pos::kitchen::pickup),
+        )
         .route("/api/board/{org}", get(auth::pos::board))
         .route(
             "/api/shifts/{org}/{yr}",

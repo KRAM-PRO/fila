@@ -101,3 +101,50 @@ async fn kitchen_limits_lines_to_zone_without_totals() {
     assert!(lines.contains("Arroz") && lines.contains("Apio"));
     assert!(!lines.contains("Agua") && !lines.contains("EUR"));
 }
+
+#[tokio::test]
+async fn only_the_updated_station_gets_a_replacement_and_pending_versions_coalesce() {
+    let (p, v, y) = setup("kitchen").await;
+    sqlx::query("UPDATE print_device SET automatic=1")
+        .execute(&p)
+        .await
+        .unwrap();
+    let detail = json!([{"sku":"rice","label":"Arroz","zone":"Plancha","allergens":"Apio","quantity":1,"cents":200,"points":0}]);
+    sqlx::query("INSERT INTO sale_ticket(org,yr,id,number,member,operator,site,till,meeting,instant,channel,place,detail,note,points,cents,method,payload) VALUES('lluna',$1,'ref',55,0,'u','main','','',$2,'bar','Mesa 4',$3,'',0,200,'Efectivo','')")
+        .bind(y).bind(now()).bind(detail.to_string()).execute(&p).await.unwrap();
+    sqlx::query("INSERT INTO kitchen(org,yr,ticket,zone,status,changed,changes,prep_items,edit_no) VALUES('lluna',$1,'ref','Plancha','working',$2,'[]',$3,2)")
+        .bind(y).bind(now()).bind(json!({"rice":"Muy hecho"}).to_string()).execute(&p).await.unwrap();
+    let mut c = p.acquire().await.unwrap();
+    revise(&mut c, "lluna", y, "ref", "main", "Frío")
+        .await
+        .unwrap();
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM print_job")
+            .fetch_one(&mut *c)
+            .await
+            .unwrap(),
+        0
+    );
+    for _ in 0..2 {
+        revise(&mut c, "lluna", y, "ref", "main", "Plancha")
+            .await
+            .unwrap();
+    }
+    drop(c);
+    let next = poll(&p, &v, "key", Poll::Next).await.unwrap();
+    let lines = next["job"]["data"]["lines"].to_string();
+    assert!(lines.contains("CAMBIO v2") && lines.contains("Muy hecho") && lines.contains("Apio"));
+    assert!(!lines.contains("EUR"));
+    assert!(poll(&p, &v, "key", Poll::Next).await.unwrap()["job"].is_null());
+    let mut c = p.acquire().await.unwrap();
+    revise(&mut c, "lluna", y, "ref", "main", "Plancha")
+        .await
+        .unwrap();
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM print_job")
+            .fetch_one(&mut *c)
+            .await
+            .unwrap(),
+        2
+    );
+}

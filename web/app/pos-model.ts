@@ -1,3 +1,10 @@
+export const statuses: Record<string, string> = {
+  queued: "Recibida",
+  working: "En preparación",
+  ready: "Lista",
+  served: "Entregada",
+  cancelled: "Anulada",
+};
 export type Conversion = { mixed: string; rate: number; round: string };
 export type Rule = Conversion & {
   points: boolean;
@@ -40,7 +47,23 @@ export type Ticket = {
   voided: number;
   reason: string;
 };
+export type Correction = {
+  seq: number;
+  sku: string;
+  at: number;
+  before: string;
+  note: string;
+};
+export type Preparation = {
+  version: number;
+  confirmed: number;
+  can_prepare: boolean;
+  edited: number;
+  items: Record<string, string>;
+  pending: Correction[];
+};
 export type Job = {
+  prep?: Preparation;
   ticket: string;
   zone: string;
   status: string;
@@ -140,3 +163,26 @@ export function linePrice(
     (q - whole - 1) * price + Math.floor(((pt - frac) * price + offset) / pt)
   );
 }
+
+// A customer's mobile status never grants access to the preparation screen.
+export function stationRows(tickets: Ticket[], jobs: Job[]) {
+  const index = new Map(tickets.map((t) => [t.id, t]));
+  return jobs
+    .flatMap((job) => {
+      const ticket = index.get(job.ticket);
+      if (!ticket || !job.prep) return [];
+      const done = job.status === "served" || job.status === "cancelled";
+      const pending = !done && job.prep.confirmed < job.prep.version;
+      return [{ ticket, job, prep: job.prep, done, pending }];
+    })
+    .sort(
+      (a, b) =>
+        Number(a.done) - Number(b.done) ||
+        Number(b.pending) - Number(a.pending) ||
+        (a.done
+          ? b.job.changed - a.job.changed
+          : a.ticket.number - b.ticket.number) ||
+        a.job.zone.localeCompare(b.job.zone),
+    );
+}
+export type StationRow = ReturnType<typeof stationRows>[number];

@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.43 Beta
+# Servicios de producción · Filà 0.15.44 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -394,6 +394,37 @@ Por defecto, cada apertura cuenta su fondo inicial y el efectivo de barra una ve
 Para devolver un recibo o anular una entrada sin uso que se cobró con el arqueo integrado, administración selecciona **Caja de la devolución** y confirma la entrega del efectivo. Filà registra la salida completa en la caja abierta que entrega el dinero. Si la caja de origen ya cerró, su cierre permanece intacto. Los tickets de barra en euros se devuelven antes de cerrar su propia caja.
 
 Al desactivar el arqueo integrado se mantienen los movimientos anteriores y sigue siendo necesaria una caja para devolverlos. Los cobros registrados fuera de caja se devuelven por separado. El desglose de caja sirve para contar el efectivo y la tesorería utiliza los documentos originales para contabilizar los ingresos.
+
+## Comandas y recogida
+
+En **Almacén y compras → Recetas y costes** asigna la zona de preparación y los alérgenos de cada producto. Desde **Caja y tickets → Configuración**, selecciona la ubicación y el evento. Activa las comandas para mandar las ventas de barra a cocina. Una venta directa sin comanda queda fuera de esta pantalla. Los pedidos de la carta móvil generan comanda. Si usas varias zonas, cada una recibe los productos que le corresponden con el mismo número de pedido.
+
+### Corregir una comanda en marcha
+
+1. Abre **Cocina**, elige barra y zona y busca el número o la mesa. Las tarjetas muestran el tiempo desde el pedido y el que lleva cada zona en su estado actual. Las correcciones pendientes se colocan al principio de la lista.
+2. Pulsa **Corregir** en la zona afectada. En **Aplicar a** elige la zona completa o un artículo. Por ejemplo, selecciona **Bocadillo** y escribe *Tostar el pan*. Para retirar una indicación previa, selecciona el mismo destino y vacía el campo. La nota de origen se conserva bajo **Pedido original**.
+3. Pulsa **Enviar corrección**. Si la zona estaba lista, vuelve a preparación. Una zona todavía sin empezar sigue como recibida. El resto de zonas conserva su estado. Las comandas entregadas o anuladas quedan cerradas.
+4. En cocina, pulsa **Por confirmar → Revisar cambios**. Comprueba los valores anteriores, las nuevas indicaciones y la lista vigente. Marca la casilla de revisión y pulsa **Confirmar en cocina**. La confirmación cubre los cambios de esa zona hasta la versión mostrada. Si alguien ha enviado otra modificación, actualiza la pantalla y revisa la nueva versión.
+5. Con las correcciones confirmadas, cocina puede iniciar o terminar la preparación. El personal de barra puede marcar **Entregada** una zona lista. Si hay que volver a preparar una zona lista sin cambiar las notas, cocina puede pulsar **Volver a preparar**.
+6. Pulsa **Ver historial** para consultar la hora y el tiempo desde la recepción de cada cambio. Las comandas entregadas y anuladas se consultan en **Finalizadas**. Administración puede identificar al responsable de cada paso cuando su cuenta sigue asociada a la cábila.
+
+**Quién puede intervenir.** El personal de barra y cocina puede corregir las indicaciones dentro de su ubicación y evento autorizados. Cocina o administración confirman los cambios. La recepción de una copia impresa no confirma que se haya leído. Prevé una persona con acceso a la pantalla de cocina cuando utilices esta función, incluso si trabajas con papel.
+
+**Qué se conserva.** La corrección afecta a la preparación. Se mantiene la venta original, incluidos productos, cantidades, precios, puntos, existencias y alérgenos registrados. Si hay que sustituir un producto o modificar la cantidad después del cobro, administración debe tramitar la devolución del ticket y registrar la venta correcta. En un cobro externo, gestiona primero el reintegro en la pasarela.
+
+### Avisos de recogida
+
+- **Cocina** actualiza las tarjetas cada doce segundos mientras está visible y no hay una operación abierta. Usa **Actualizar** para pedir los datos inmediatamente.
+- En **Pedir desde el móvil**, la cuenta que hizo el pedido ve el estado de cada zona activa. La vista agrega las zonas para anunciar **Tu pedido está listo**. Si se reabre una zona tras mostrar ese aviso, aparece **Volvemos a preparar tu pedido**. El pedido desaparece de la lista activa al completar la entrega o anular la venta.
+- El enlace privado de un pedido de barra con TPV muestra el estado general cuando el cobro ya tiene ticket con comanda. Mantén abierta la pestaña del pedido. Esta consulta está limitada a la vigencia del enlace privado. No se muestran las instrucciones internas.
+- La carta móvil y la página del pedido consultan el estado cada ocho segundos con la página visible. Son avisos en pantalla, sin SMS ni envíos a dispositivos cerrados.
+- La **Pantalla de recogida** se puede abrir en un monitor independiente. Muestra solo el número y el estado. Se actualiza cada cinco segundos y retira el número una vez entregadas todas las zonas. Si la consulta falla, oculta la última lista hasta recuperar la conexión.
+
+**Ejemplo.** El pedido 48 tiene una bebida en Frío y un bocadillo en Plancha. Si se pide tostar el pan después de que ambas zonas hayan terminado, Plancha vuelve a preparación. Frío sigue lista. El número 48 volverá a aparecer entre los listos cuando Plancha confirme la corrección y termine la preparación.
+
+### Copias corregidas en cocina
+
+Con una [impresora automática de cocina](#impresión-directa-con-el-agente-local), cada corrección actualiza la copia pendiente de la misma barra y zona. Si el agente ya ha recogido la copia anterior, Filà prepara una nueva. La cabecera indica **CAMBIO** y la versión. Utiliza siempre la versión más reciente de esa zona. La copia contiene todas las indicaciones vigentes aunque se haya retirado una nota. Las impresoras manuales requieren solicitar la copia desde la pantalla. Las correcciones no generan otra impresión del justificante de venta ni modifican el visor del cliente.
 
 ## Pedidos por TPV
 
@@ -1066,7 +1097,7 @@ Cada barra puede enviar tickets, comandas y totales a equipos conectados por USB
 | Uso | Contenido que recibe | Envío automático |
 |---|---|---|
 | Ticket de venta | Número, mesa, artículos, importes por línea, total y pie de la cábila | Opcional |
-| Comanda por zona | Productos asignados a esa zona, alérgenos, mesa, notas del pedido y de cocina | Opcional, al crear una comanda para la zona |
+| Comanda por zona | Productos asignados a esa zona, alérgenos, mesa, notas del pedido y de cocina | Opcional, al crear o corregir una comanda de la zona |
 | Visor | Dos líneas de hasta 20 caracteres. Un cobro mixto muestra puntos y euros por separado | Opcional |
 | QR privado de invitado o entrada | El QR de consumo o acceso. El monedero añade el enlace privado de saldo cuando cabe en 180 caracteres | Siempre manual |
 
@@ -1077,7 +1108,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.43
+programa=/opt/fila-0.15.44
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos
@@ -1107,7 +1138,7 @@ FILA_DEVICE_OUTPUT=tcp:192.168.1.40:9100 /usr/local/bin/fila-device --cola /etc/
 
 - En **Terminales y red → Equipos**, pulsa **Actualizar** para ver el último contacto y los trabajos recientes. **En línea** indica que el agente se ha comunicado en los últimos 45 segundos. El estado del papel y de la conexión entre el terminal y el periférico se comprueba en el propio equipo.
 - Abre un ticket en **Caja y tickets**, una comanda en **Cocina** o el QR en **Invitados y entradas**. Pulsa **Enviar a equipo**, revisa el destino y confirma. Para un monedero o una entrada necesitas permiso de caja y debes recoger el papel personalmente.
-- **En cola** permite cancelar el trabajo pendiente. Si pasan tres minutos sin recogerlo caduca. Al recoger una comanda se utiliza la nota vigente. Una corrección posterior debe comunicarse a cocina. Un pedido anulado, una comanda entregada, un monedero bloqueado o una entrada revocada dejan de estar disponibles para su recogida.
+- **En cola** permite cancelar el trabajo pendiente. Si pasan tres minutos sin recogerlo caduca. Al recoger una comanda se utiliza la nota vigente. Las [correcciones posteriores](#copias-corregidas-en-cocina) generan una sustitución en las impresoras automáticas de la zona. Un pedido anulado, una comanda entregada, un monedero bloqueado o una entrada revocada dejan de estar disponibles para su recogida.
 - **En el agente** indica que Filà ha reservado el trabajo para una única entrega. **Enviado al dispositivo** significa que el agente terminó la escritura de los datos. **Error de escritura** y **Sin confirmación** requieren revisar la salida, incluso si se interrumpió la conexión. La segunda etiqueta aparece tras un minuto sin respuesta. Antes de solicitar otra copia, comprueba el papel. Evita volver a cobrar la venta.
 - Para incidencias consulta `sudo journalctl -u fila-equipo@barra1.service -n 40 --no-pager`. Si has corregido la salida o has instalado una credencial nueva, usa `sudo systemctl restart fila-equipo@barra1.service`. Al retirar un equipo, detén su instancia con `sudo systemctl disable --now fila-equipo@barra1.service` y desvincúlalo en la web. Un trabajo ya recogido puede terminar.
 - Las colas pertenecen a la temporada activa. Al cambiar de temporada, vuelve a vincular cada salida. Las credenciales y los archivos `.env` del terminal se gestionan por separado del respaldo del servidor. Después de recuperar una copia, mantén los agentes detenidos hasta revisar credenciales y trabajos anteriores. Los registros de la cola se retiran en la purga periódica pasados siete días.

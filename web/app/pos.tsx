@@ -1,3 +1,4 @@
+import { Pickup } from "./pickup";
 import { LanguagePicker, useText } from "./language";
 import { useState, useEffect, FormEvent } from "react";
 import { TillSummary, CountCash } from "./till-summary";
@@ -11,12 +12,10 @@ import {
   ChefHat,
   ScanLine,
   Send,
-  Clock3,
   Receipt,
   WalletCards,
   Trash2,
   Store,
-  ArrowRight,
 } from "lucide-react";
 import { Items, Scanner, Save } from "./forms";
 import { Data, Item, id, money, when, memberLabel, number, api } from "./model";
@@ -34,21 +33,7 @@ import {
   names,
   upload,
 } from "./operations";
-import {
-  Ticket,
-  Job,
-  Line,
-  Conversion,
-  activeRule,
-  linePrice,
-} from "./pos-model";
-const statuses: Record<string, string> = {
-  queued: "Recibida",
-  working: "En preparación",
-  ready: "Lista",
-  served: "Entregada",
-  cancelled: "Anulada",
-};
+import { Ticket, Line, Conversion, activeRule, linePrice } from "./pos-model";
 const titles: Record<string, string> = {
   integration: "Configurar arqueo",
   open: "Abrir caja",
@@ -60,7 +45,6 @@ const titles: Record<string, string> = {
   override: "Conversión por artículo",
   guest: "Precio de invitado",
   photo: "Foto de la carta",
-  step: "Modificar comanda",
 };
 function total(p: number, c: number) {
   return (
@@ -278,13 +262,6 @@ export function Terminal({
     )
       clear();
   }
-  const recent = pos.tickets.filter(
-    (t) =>
-      t.channel === "mobile" &&
-      pos.jobs.some(
-        (j) => j.ticket === t.id && !["cancelled", "served"].includes(j.status),
-      ),
-  );
   return (
     <div className="stack ops pos">
       <div className="line bill-wrap">
@@ -327,22 +304,13 @@ export function Terminal({
           )}
         />
       )}
-      {mobile &&
-        recent.map((t) => (
-          <div className="note" key={t.id}>
-            <b>
-              {tr("Pedido #")}
-              {t.number}
-            </b>
-            {pos.jobs
-              .filter((j) => j.ticket === t.id)
-              .map((j) => (
-                <p key={j.zone}>
-                  {j.zone} · {tr(statuses[j.status])}
-                </p>
-              ))}
-          </div>
-        ))}
+      {mobile && !archived && (r.wallet || r.guest) && (
+        <Pickup
+          key={org + "-" + data.season.yr}
+          path={"/api/pos/" + org + "/" + data.season.yr + "/pickup"}
+          revision={data.revision}
+        />
+      )}
       {mobile && !!data.visitors?.visitors.length && (
         <label>
           {tr("Monedero")}
@@ -1328,196 +1296,7 @@ export function Counter(props: PanelProps & { refresh: () => void }) {
     </div>
   );
 }
-export function Kitchen(props: PanelProps & { refresh: () => void }) {
-  const tr = useText();
-
-  const { data, org, busy, archived, refresh } = props,
-    { pos } = data;
-  const { notice, send, mode, modal, open } = usePanel(props, "pos", titles);
-  const [filter, zone] = useState(""),
-    [chosen, choose] = useState<Job>(),
-    [clock, time] = useState(Date.now() / 1000),
-    [print, setPrint] = useState("");
-  useEffect(() => {
-    const timer = setInterval(() => {
-      time(Date.now() / 1000);
-      if (!mode && !busy && !archived && !document.hidden) refresh();
-    }, 12000);
-    return () => clearInterval(timer);
-  }, [mode, busy, archived, refresh]);
-  const actions: Record<string, string> = {
-    queued: "working",
-    working: "ready",
-    ready: "served",
-  };
-  const rows = pos.jobs.filter(
-    (j) => actions[j.status] && (!filter || j.zone === filter),
-  );
-  const zones = Array.from(new Set(pos.jobs.map((j) => j.zone)));
-  return (
-    <div className="ops stack">
-      <div className="line bill-wrap">
-        <Menu
-          label={tr("Zona de cocina")}
-          opts={names([
-            ["", "Todas las zonas"],
-            ...zones.map((k) => [k, k] as [string, string]),
-          ])}
-          value={filter}
-          set={zone}
-        />
-        <div className="club-actions">
-          <a
-            className="link"
-            href={"/recogida?cabila=" + org.org}
-            target="_blank"
-            rel="noreferrer"
-          >
-            {tr("Pantalla de recogida")}
-          </a>
-          <button type="button" className="secondary" onClick={refresh}>
-            {tr("Actualizar")}
-          </button>
-        </div>
-      </div>
-      {notice}
-      {!rows.length && (
-        <section className="card padding">
-          <p className="empty">{tr("No hay comandas pendientes.")}</p>
-        </section>
-      )}
-      <div className="kitchen-grid">
-        {rows.map((j) => {
-          const t = pos.tickets.find((t) => t.id === j.ticket)!;
-          const lines = (JSON.parse(t.detail) as Line[]).filter(
-            (l) => l.zone === j.zone,
-          );
-          const age = Math.max(0, Math.floor((clock - t.instant) / 60));
-          const code = j.ticket + j.zone;
-          return (
-            <section
-              key={code}
-              className={
-                "card padding stack kitchen-ticket " +
-                j.status +
-                (print === code ? " ticket-copy" : "")
-              }
-            >
-              <div className="line">
-                <strong>
-                  #{t.number} · {t.place || "Recogida"}
-                </strong>
-                <span className="row">
-                  <Clock3 size={15} />
-                  {age} min
-                </span>
-              </div>
-              <div className="line">
-                <span>{j.zone}</span>
-                <b>{tr(statuses[j.status])}</b>
-              </div>
-              {lines.map((l) => (
-                <div className="kitchen-line" key={l.sku}>
-                  <b>
-                    {l.quantity} × {l.label}
-                  </b>
-                  {l.allergens && (
-                    <p>
-                      {tr("Alérgenos ·")} {l.allergens}
-                    </p>
-                  )}
-                </div>
-              ))}
-              {t.note && <p className="note">{t.note}</p>}
-              {j.note && <p>{j.note}</p>}
-              {!archived && (
-                <div className="club-actions">
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => {
-                      choose(j);
-                      open("step");
-                    }}
-                  >
-                    {tr("Modificar")}
-                  </button>
-                  <DirectPrint
-                    key={code}
-                    panel={props}
-                    document="sale"
-                    reference={t.id}
-                    site={t.site}
-                    zone={j.zone}
-                    title={j.zone + " · #" + t.number}
-                  />
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => {
-                      setPrint(code);
-                      setTimeout(() => {
-                        window.print();
-                        setPrint("");
-                      }, 100);
-                    }}
-                  >
-                    <Printer size={16} />
-                    {tr("Imprimir")}
-                  </button>
-                </div>
-              )}
-              {!archived &&
-                (data.rights.admin ||
-                  data.rights.kitchen ||
-                  j.status === "ready") && (
-                  <button
-                    className="primary"
-                    disabled={busy}
-                    onClick={() =>
-                      send({
-                        action: "step",
-                        id: j.ticket,
-                        zone: j.zone,
-                        status: actions[j.status],
-                        note: j.note,
-                      })
-                    }
-                  >
-                    {tr(statuses[actions[j.status]])}
-                    <ArrowRight size={17} />
-                  </button>
-                )}
-            </section>
-          );
-        })}
-      </div>
-      {modal(
-        (e) => {
-          const { v } = fields(e);
-          if (chosen)
-            send({
-              action: "step",
-              id: chosen.ticket,
-              zone: chosen.zone,
-              status: chosen.status === "ready" ? "working" : chosen.status,
-              note: v("note"),
-            });
-        },
-        <>
-          {input(
-            tr("Notas de preparación"),
-            "note",
-            chosen?.note || "",
-            "text",
-            true,
-          )}
-          {chosen?.status === "ready" && <p>{tr("Volverá a preparación.")}</p>}
-        </>,
-      )}
-    </div>
-  );
-}
+export { Kitchen } from "./kitchen";
 export function Board() {
   const tr = useText();
 
@@ -1533,6 +1312,7 @@ export function Board() {
         put(r.orders);
         down(false);
       } catch {
+        put([]);
         down(true);
       }
     };

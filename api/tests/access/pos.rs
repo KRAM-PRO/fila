@@ -272,3 +272,105 @@ async fn integrated_till_separates_bar_members_and_guests() {
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn kitchen_corrections_are_zone_scoped_private_and_do_not_repeat_the_sale() {
+    let a = setup().await;
+    let y = seed::current();
+    let mut rule = read(&a, "admin").await["pos"]["config"]["rules"]["*/"].clone();
+    rule["mobile"] = json!(true);
+    change(
+        &a,
+        "admin",
+        json!({"action":"rules","rule":rule,"site":"*","meeting":""}),
+        200,
+    )
+    .await;
+    desk_action(&a,"inventory","admin",json!({"action":"spec","sku":"bocata","price":500,"pack":1,"minimum":1,"cost":200,"zone":"Plancha","allergens":"Gluten","controlled":true,"recipe":{}}),200).await;
+    let mut body = purchase(&a, true).await;
+    body["cart"]["bocata"] = json!(1);
+    body["options"]["applied"]["bocata"] = json!(4);
+    body["options"]["expected_points"] = json!(7);
+    call(&a, &url("lluna"), "soc", body.clone(), 200).await;
+    let original = read(&a, "admin").await;
+    let id = body["key"].clone();
+    let step = |zone: &str, next: &str, n: i64| json!({"action":"step","id":id,"zone":zone,"status":next,"note":"","version":n});
+    for zone in ["Frío", "Plancha"] {
+        change(&a, "chef", step(zone, "working", 0), 200).await;
+        change(&a, "chef", step(zone, "ready", 0), 200).await;
+    }
+    let board = "/api/board/lluna";
+    let progress = format!("/api/pos/lluna/{y}/pickup");
+    let history = format!("/api/pos/lluna/{y}/history");
+    let selector = json!({"id":id,"zone":"Plancha"});
+    assert_eq!(
+        call(&a, board, "", Value::Null, 200).await.0["orders"],
+        json!([[1, "ready"]])
+    );
+    let edit = |sku: &str, note: &str, version: i64, status: &str| json!({"action":"amend","id":id,"zone":"Plancha","status":status,"sku":sku,"note":note,"version":version});
+    let first = edit("bocata", "Pan tostado", 0, "ready");
+    for account in ["cash", "soc"] {
+        change(&a, account, first.clone(), 403).await;
+    }
+    change(&a, "bar", edit("agua", "Fría", 0, "ready"), 422).await;
+    change(&a, "bar", first.clone(), 200).await;
+    change(&a, "bar", first, 422).await;
+    assert_eq!(
+        call(&a, board, "", Value::Null, 200).await.0,
+        json!({"orders":[[1,"working"]]})
+    );
+    let pickup = call(&a, &progress, "soc", Value::Null, 200).await.0;
+    assert_eq!(pickup["orders"][0]["progress"], "working");
+    assert!(!pickup.to_string().contains("tostado"));
+    assert_eq!(
+        call(&a, &progress, "kid", Value::Null, 200).await.0["orders"],
+        json!([])
+    );
+    let buyer = read(&a, "soc").await;
+    assert!(!buyer["pos"]["jobs"].to_string().contains("tostado"));
+    assert!(buyer["pos"]["jobs"][0].get("prep").is_none());
+    let chef = read(&a, "chef").await;
+    let jobs = chef["pos"]["jobs"].as_array().unwrap();
+    let hot = jobs.iter().find(|j| j["zone"] == "Plancha").unwrap();
+    assert_eq!(hot["prep"]["items"]["bocata"], "Pan tostado");
+    assert_eq!(hot["status"], "working");
+    assert_eq!(
+        jobs.iter().find(|j| j["zone"] == "Frío").unwrap()["status"],
+        "ready"
+    );
+    change(&a, "chef", step("Plancha", "ready", 1), 422).await;
+    change(&a, "bar", edit("bocata", "", 1, "working"), 200).await;
+    let ack = |n: i64| json!({"action":"confirm_changes","id":id,"zone":"Plancha","version":n});
+    change(&a, "chef", ack(1), 422).await;
+    change(&a, "bar", ack(2), 403).await;
+    change(&a, "chef", ack(2), 200).await;
+    change(&a, "chef", ack(2), 422).await;
+    change(&a, "chef", step("Plancha", "ready", 1), 422).await;
+    change(&a, "chef", step("Plancha", "ready", 2), 200).await;
+    assert_eq!(
+        call(&a, &progress, "soc", Value::Null, 200).await.0["orders"][0]["progress"],
+        "ready"
+    );
+    change(&a, "bar", step("Plancha", "served", 2), 200).await;
+    change(&a, "bar", edit("bocata", "Otra", 2, "served"), 422).await;
+    change(&a, "bar", step("Frío", "served", 0), 200).await;
+    call(&a, &history, "soc", selector.clone(), 403).await;
+    let timeline = call(&a, &history, "admin", selector.clone(), 200).await.0;
+    assert_eq!(timeline["steps"][3]["sku"], "bocata");
+    assert_eq!(timeline["steps"][4]["before"], "Pan tostado");
+    assert_eq!(timeline["steps"][5]["kind"], "confirm");
+    assert!(timeline["steps"][5]["actor"].is_string());
+    let crew = call(&a, &history, "chef", selector, 200).await.0;
+    assert!(crew["steps"][5].get("actor").is_none());
+    let after = read(&a, "admin").await;
+    assert_eq!(after["pos"]["tickets"], original["pos"]["tickets"]);
+    assert_eq!(
+        after["inventory"]["locations"],
+        original["inventory"]["locations"]
+    );
+    assert_eq!(after["fees"][0]["balance"], original["fees"][0]["balance"]);
+    assert_eq!(
+        call(&a, board, "", Value::Null, 200).await.0["orders"],
+        json!([])
+    );
+}

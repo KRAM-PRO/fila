@@ -320,3 +320,184 @@ button.product-full:enabled:hover {
     font-size: 14pt;
   }
 }
+
+/* Station cards share the same instructions and revision with the printer. */
+.prep-filters,
+.prep-heading,
+.prep-notice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.prep-filters {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.prep-filters .search {
+  max-width: 100%;
+  flex: 1 1 220px;
+}
+.prep-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.prep-filters b {
+  font-variant-numeric: tabular-nums;
+}
+.prep .prep-notify,
+.prep-change {
+  background: #fff1d2;
+  color: #733508;
+  border: 1px solid #e8ba6e;
+}
+.prep .prep-notify[aria-pressed="true"] {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.prep .kitchen-ticket,
+.prep-detail,
+.prep-notice {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.kitchen-ticket.prep-alert {
+  border-color: #d78010;
+  box-shadow: 0 0 0 2px #db900948;
+}
+.prep .kitchen-number {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  font-weight: 840;
+  color: var(--link);
+}
+.prep .prep-heading {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.prep .prep-heading b {
+  font-size: clamp(24px, 5vw, 36px);
+}
+.prep .prep-heading small,
+.prep-instruction small,
+.prep-order small,
+.prep-version small {
+  display: block;
+}
+.prep-version,
+.prep-change,
+.prep-instruction,
+.prep-order {
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+.prep-version:not(.prep-change),
+.prep-order {
+  background: var(--faint);
+}
+.prep-instruction {
+  color: var(--link);
+  background: var(--soft);
+  font-weight: 760;
+  margin-top: 5px;
+}
+.prep-change small {
+  color: inherit;
+}
+.prep-age {
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.prep-tools {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.prep-tools .link {
+  min-height: 36px;
+}
+.prep-history {
+  list-style: none;
+  padding-inline-start: 13px;
+  margin: 0;
+}
+.prep-history li {
+  position: relative;
+  padding: 0 0 20px 19px;
+  border-inline-start: 2px solid var(--line);
+}
+.prep-history li:last-child {
+  border-color: transparent;
+  padding-bottom: 6px;
+}
+.prep-history li:before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -6px;
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--link);
+}
+.prep-print,
+.prep-pickup:empty {
+  display: none;
+}
+.prep-pickup {
+  display: grid;
+  gap: 10px;
+}
+.prep-notice {
+  padding: 15px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.prep-notice svg {
+  flex-shrink: 0;
+}
+.prep-notice strong {
+  display: block;
+  font-size: 1.12rem;
+}
+.prep-notice.ready {
+  background: #075949;
+  color: #fff;
+}
+.prep-notice.ready small {
+  color: #dcfcf1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .prep .kitchen-grid,
+  .prep .prep-version,
+  .prep .prep-history,
+  .prep-notice.ready {
+    animation: fila-fade-in 0.2s ease-out;
+  }
+}
+@media (max-width: 650px) {
+  .prep-filters .product-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .prep-filters .product-filters button {
+    justify-content: center;
+  }
+}
+@media print {
+  .ticket-copy .prep-print {
+    display: block;
+  }
+  .ticket-copy .prep-tools,
+  .ticket-copy .prep-time {
+    display: none;
+  }
+  .kitchen-ticket.ticket-copy * {
+    color: #000 !important;
+    background: white !important;
+  }
+}

@@ -503,8 +503,17 @@ async fn order(c: &mut AnyConnection, code: &str) -> Result<Order> {
         .await?)
 }
 
+async fn progress(c: &mut AnyConnection, code: &str) -> Result<Option<String>> {
+    Ok(sqlx::query_scalar("SELECT k.progress FROM sale_order p JOIN kitchen_progress k
+      ON k.org=p.org AND k.yr=p.yr AND k.number=p.ticket JOIN org_policy q ON q.org=p.org AND q.paused=0
+      WHERE p.order_code=$1 AND p.status='authorized' AND p.ticket>0").bind(code).fetch_optional(c).await?)
+}
+
 async fn response(c: &mut AnyConnection, v: &Vault, row: &Stored, key: &str) -> Result<Value> {
     let mut out = json!({"ok":true,"order":row.order_code,"status":row.status,"ticket":row.ticket,"expires":row.expires});
+    if row.status == "authorized" {
+        out["progress"] = json!(progress(c, &row.order_code).await?);
+    }
     if row.status == "open" {
         let d = row.draft()?;
         if !row.reader.is_empty() {
@@ -639,7 +648,12 @@ pub(crate) async fn handle(
             if status == "open" && physical == 0 && expires <= now() {
                 status = "expired".into()
             }
-            return Ok(Json(json!({"status":status,"order":order,"ticket":ticket})));
+            let mut out = json!({"status":status,"order":order,"ticket":ticket});
+            if status == "authorized" {
+                let mut c = pool.acquire().await?;
+                out["progress"] = json!(progress(&mut c, &order).await?);
+            }
+            return Ok(Json(out));
         }
         Action::Status { order, key } => (order, key, false),
         Action::Stripe { order, key } => (order, key, true),

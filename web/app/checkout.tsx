@@ -542,6 +542,7 @@ export const saleStatus: Record<string, string> = {
   unavailable: "Cobro desactivado",
 };
 export type SaleResponse = {
+  progress?: string;
   checkout?: Checkout;
   order: string;
   status: string;

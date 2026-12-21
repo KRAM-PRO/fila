@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.43/Fila-0.15.43-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.44/Fila-0.15.44-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.43 · BETA</strong>
+  <strong>Filà 0.15.44 · BETA</strong>
   <br>
-  <sub>69,2 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.43/Fila-0.15.43-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.43">Notas de versión</a></sub>
+  <sub>69,2 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.44/Fila-0.15.44-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.44">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -55,7 +55,9 @@ La administración fija los importes por adulto y menor, descuentos, plazos, pr�
 
 En la carta móvil, toca la foto para ampliar el producto y consultar los alérgenos registrados sin modificar el pedido.
 
-El camarero prepara el pedido y lee el QR. Filà comprueba el saldo, la edad y las existencias. Al cobrar, descuenta los ingredientes y envía la comanda a cocina. El cliente puede seguir su número de pedido en la pantalla de recogida.
+El camarero prepara el pedido y lee el QR. Filà comprueba el saldo, la edad y las existencias. Al cobrar, descuenta los ingredientes y envía la comanda a cocina. El cliente puede seguir su pedido desde el móvil o consultar su número en la pantalla de recogida.
+
+En **[Cocina](docs/produccion.md#comandas-y-recogida)** puedes buscar por número o mesa y corregir las indicaciones de un artículo. La zona afectada recibe el cambio en pantalla y en su impresora automática. El personal confirma la última versión antes de marcar la comanda como lista.
 
 <p align="center">
   <a href="docs/imagenes/barra.png"><img src="docs/imagenes/barra.png" width="69%" alt="Terminal de barra con carta de productos y cobro mixto"></a>

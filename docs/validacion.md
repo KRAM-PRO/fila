@@ -62,7 +62,7 @@ Los números corresponden a [los requisitos acordados](requisitos.md). Las prueb
 | 26 | Menús y títulos en castellano, valenciano e inglés, preferencia personal y etiquetas por cábila. Las Betas 0.15.21 y 0.15.22 amplían el catálogo de la interfaz, el acceso y la compra sin cuenta, con [idiomas por cábila](produccion.md#idiomas-y-textos). |
 | 27 | QR fijo o temporal, foto, PIN, impresión, bloqueo y reemisión. Se ensayó la firma de Apple y Google con material de prueba. Faltan emisores y dispositivos reales. |
 | 28 | Lectores como teclado, formatos de 58 y 80 mm y agente Rust para ESC/POS, cajón y visor. Se probaron bytes de salida. Faltan equipos concretos y datáfonos. |
-| 29 | Comandas por zona y número, notas, alérgenos, preparación, estados y pantalla de recogida. |
+| 29 | Comandas por zona y número, notas, alérgenos, preparación, estados y pantalla de recogida. La Beta 0.15.44 añade [correcciones confirmadas por zona, historial y seguimiento de recogida](produccion.md#comandas-y-recogida). |
 | 30 | Carta, pedidos de socio e invitado vinculado, QR de mesa, entrega, seguimiento y capacidad. El cobro de tarjeta es simulado. |
 | 31 | Entradas, invitación, anticipada, horarios, cuota, aforo, salida, reentrada y protección contra reutilización. La Beta 0.15.39 incorpora [reservas y cobros por TPV](produccion.md#entradas-por-tpv) después de este informe. |
 | 32 | Borrador interno por cábila con unidad de licencia, número de socios, importes, descuentos y comisiones. No genera cobros por Filà. |

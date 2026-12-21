@@ -57,19 +57,27 @@ pub(super) async fn authorize(
     }
 }
 
+#[derive(FromRow)]
+struct Station {
+    note: String,
+    prep_items: String,
+    edit_no: i64,
+}
 async fn kitchen(
     c: &mut AnyConnection,
     o: &str,
     y: i64,
     ticket: &str,
     zone: &str,
-) -> Result<Option<String>> {
-    Ok(sqlx::query_scalar("SELECT note FROM kitchen WHERE org=$1 AND yr=$2 AND ticket=$3 AND zone=$4 AND status IN ('queued','working','ready')")
+) -> Result<Option<Station>> {
+    Ok(sqlx::query_as("SELECT note,prep_items,edit_no FROM kitchen WHERE org=$1 AND yr=$2 AND ticket=$3 AND zone=$4 AND status IN ('queued','working','ready')")
         .bind(o).bind(y).bind(ticket).bind(zone).fetch_optional(c).await?)
 }
 
 #[derive(Deserialize)]
 struct Product {
+    #[serde(default)]
+    sku: String,
     label: String,
     quantity: i64,
     zone: String,
@@ -87,7 +95,7 @@ fn amount(points: i64, cents: i64) -> String {
         format!("{euros} + {points} pt")
     }
 }
-fn sale(job: &mut Job, d: &Device, t: &pos::Ticket, note: &str) -> Result<()> {
+fn sale(job: &mut Job, d: &Device, t: &pos::Ticket, station: Option<&Station>) -> Result<()> {
     if d.kind == "display" {
         job.lines = if t.cents > 0 && t.points > 0 {
             vec![amount(t.points, 0), amount(0, t.cents)]
@@ -102,9 +110,16 @@ fn sale(job: &mut Job, d: &Device, t: &pos::Ticket, note: &str) -> Result<()> {
         if kitchen { "Comanda" } else { "Ticket" },
         t.number
     ));
-    if kitchen {
+    let items: std::collections::BTreeMap<String, String> = if let Some(s) = station {
         job.lines.push(format!("Zona: {}", d.zone));
-    }
+        if s.edit_no > 0 {
+            job.lines
+                .push(format!("CAMBIO v{} - SUSTITUYE ANTERIOR", s.edit_no));
+        }
+        ops::decode(&s.prep_items)?
+    } else {
+        Default::default()
+    };
     if !t.place.is_empty() {
         job.lines.push(format!("Mesa: {}", t.place));
     }
@@ -116,16 +131,19 @@ fn sale(job: &mut Job, d: &Device, t: &pos::Ticket, note: &str) -> Result<()> {
         if !kitchen {
             job.lines.push(format!("  {}", amount(l.points, l.cents)));
         }
+        if let Some(instruction) = items.get(&l.sku) {
+            job.lines.push(format!("  -> {instruction}"));
+        }
         if kitchen && !l.allergens.is_empty() {
             job.lines.push(format!("Alergenos: {}", l.allergens));
         }
     }
-    if kitchen {
+    if let Some(s) = station {
         if !t.note.is_empty() {
-            job.lines.push(format!("Pedido: {}", t.note));
+            job.lines.push(format!("Pedido original: {}", t.note));
         }
-        if !note.is_empty() {
-            job.lines.push(format!("Cocina: {note}"));
+        if !s.note.is_empty() {
+            job.lines.push(format!("Cocina: {}", s.note));
         }
     } else {
         job.lines
@@ -173,11 +191,11 @@ pub(super) async fn build(
                 let Some(note) = kitchen(c, o, y, subject, &d.zone).await? else {
                     return Ok(None);
                 };
-                note
+                Some(note)
             } else {
-                String::new()
+                None
             };
-            sale(&mut job, d, &t, &note)?;
+            sale(&mut job, d, &t, note.as_ref())?;
         }
         "visitor" => {
             let row:Option<(String,i64,String)>=sqlx::query_as("SELECT secret,balance,fingerprint FROM visitor WHERE org=$1 AND yr=$2 AND id=$3 AND blocked=0")

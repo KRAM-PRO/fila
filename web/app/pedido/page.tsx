@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckoutDialog, saleStatus, type SaleResponse } from "../checkout";
 import { PublicLanguage, LanguagePicker, useText } from "../language";
 import { api } from "../model";
+import { Pickup } from "../pickup";
 
 export default function OrderPage() {
   return (
@@ -88,6 +89,20 @@ function Order() {
             ? " · " + tr("Ticket") + " #" + response.ticket
             : ""}
         </p>
+        {!entry &&
+          response?.status === "authorized" &&
+          response.progress &&
+          token.current &&
+          !dialog && (
+            <Pickup
+              key={response.order}
+              path="/api/pedido"
+              request={{
+                order: response.order,
+                key: token.current.split(".")[1],
+              }}
+            />
+          )}
         {response?.checkout && (
           <button
             className="primary"
