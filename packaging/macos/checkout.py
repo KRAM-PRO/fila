@@ -68,3 +68,24 @@ def test_checkout(fetch, path, bill, read):
     notify('0000')
     assert read()['revision'] == before['revision']
     print('TPV de prueba por HTTP local. Firma independiente, espera, autorización y repetición OK.')
+
+    # A reservation is local. Never invoke the external session creation step.
+    destination = str(uuid.uuid4())
+    config = dict(adapter='stripe-test', key='rk_test_EnsayoLocal0000',
+                  webhook='whsec_EnsayoLocal0000', endpoint=destination, origin=origin)
+    bill(action='terminal', config=config)
+    current = read()['billing']['terminal']
+    assert current['webhookUrl'] == origin + '/api/payments/stripe/' + destination
+    fetch('demo/' + path, dict(action='enrol', people=[['Ensayo Stripe', False]], due=8300, award=150))
+    charge = dict(action='payment', member=read()['fees'][-1]['household'],
+                  key=str(uuid.uuid4()), method='TPV', channel='stripe_card', cents=8300)
+    response = fetch('demo/' + path, charge)
+    assert response['pending'] and not response['grant']
+    order = response['checkout']
+    assert order['channel'] == 'stripe_card' and order['cents'] == 8300
+    assert fetch('demo/' + path, charge)['checkout'] == order
+    after = read()
+    assert after['fees'][-1]['balance'] == 0 and after['fees'][-1]['paid'] == 0
+    assert 'EnsayoLocal0000' not in json.dumps(after)
+    assert 'url' not in order and 'fields' not in order
+    print('Stripe de pruebas. Cambio de TPV, reserva de 83 € y reintento sin llamada externa OK.')

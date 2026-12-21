@@ -1,4 +1,4 @@
-# Distribución local de Filà 0.15.2
+# Distribución local de Filà 0.15.3
 
 El [manual de uso](guia-local.md) explica el primer inicio. Este documento describe cómo reconstruir y probar el piloto. Consulta el [estado de las funcionalidades](validacion.md) antes de elegir una integración.
 
@@ -21,7 +21,7 @@ npm --prefix web ci --no-fund --no-audit
 export FILA_NODE_DIR="/ruta/a/node-v24.24.0-darwin-arm64"
 export OPENSSL_DIR="/opt/homebrew/opt/openssl@3"
 packaging/macos/build.sh
-python3 packaging/macos/smoke.py target/distribucion/Fila-0.15.2-Mac-arm64.pkg
+python3 packaging/macos/smoke.py target/distribucion/Fila-0.15.3-Mac-arm64.pkg
 ```
 
 El script usa una carpeta de preparación temporal. Guarda la ruta en `target/distribucion/last-stage`. El resultado es un paquete de macOS que instala `/Applications/Fila.app`. No incluye una base, claves de usuario, certificados de Wallet ni archivos de configuración privada. El lanzador inicia dos procesos en bucle local, espera el estado de la API a través de la web y los detiene al cerrar. La caché de páginas se mantiene en memoria para que Next.js no altere los recursos de la aplicación al servirlos. La firma de la aplicación es ad hoc. El paquete no lleva firma Developer ID Installer ni está notarizado.

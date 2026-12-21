@@ -242,3 +242,6 @@ async fn terminal_respects_role_org_mode_and_explicit_choice() {
         .unwrap();
     api(&a, terminal(KEY), 403).await;
 }
+
+#[path = "stripe.rs"]
+mod stripe;

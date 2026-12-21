@@ -5,7 +5,7 @@ La licencia de Filà se aplica a los materiales propios. Las dependencias se des
 | Componente | Licencia declarada por el paquete |
 |---|---|
 | Axum, quick-xml 0.41.0, Tokio, totp-rs y Tower | MIT |
-| Argon2, base64, chacha20poly1305, image, rand, resvg, roxmltree, sepa 0.12.0, Serde, serde_json, sha2, SQLx, time, url y uuid | MIT o Apache-2.0 |
+| Argon2, base64, chacha20poly1305, image, rand, reqwest 0.13.5, resvg, roxmltree, sepa 0.12.0, Serde, serde_json, sha2, SQLx, time, url y uuid | MIT o Apache-2.0 |
 | webauthn-rs y sus módulos de autenticación | MPL-2.0 |
 | Next.js, React, React DOM, Papa Parse y read-excel-file | MIT |
 | openssl 0.10.83 y jsQR | Apache-2.0 |

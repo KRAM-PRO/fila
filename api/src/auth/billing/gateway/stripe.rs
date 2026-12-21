@@ -1,0 +1,400 @@
+//! Hosted card payments for the demo. No client-supplied destination or amount.
+use super::*;
+use openssl::{hash::MessageDigest, memcmp, pkey::PKey, sign::Signer};
+use std::time::Duration;
+
+pub(super) const ADAPTER: &str = "stripe-test";
+pub(super) const CHANNEL: &str = "stripe_card";
+const API: &str = "https://api.stripe.com/v1/checkout/sessions";
+const EXPIRED: &str =
+    "El enlace ha caducado. Consulta el estado del pedido antes de volver a pagar.";
+const UNAVAILABLE: &str = "No se pudo obtener el enlace de Stripe. Reintenta con el mismo pedido o consulta con tesorería.";
+
+fn identifier(value: &str, prefix: &str) -> bool {
+    value.strip_prefix(prefix).is_some_and(|s| {
+        !s.is_empty() && s.len() <= 200 && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+    })
+}
+
+pub(super) fn validate(c: &Config) -> Result<()> {
+    ensure(
+        (identifier(&c.key, "sk_test_") || identifier(&c.key, "rk_test_"))
+            && identifier(&c.webhook, "whsec_")
+            && c.webhook.len() >= 16
+            && Uuid::parse_str(&c.endpoint)
+                .is_ok_and(|v| v.get_version_num() == 4 && v.to_string() == c.endpoint)
+            && !c.bizum
+            && c.fuc.is_empty()
+            && c.terminal.is_empty(),
+        "Revisa las claves de prueba y la dirección de notificación de Stripe.",
+    )
+}
+
+fn request(c: &Config, order: &Order) -> Result<reqwest::RequestBuilder> {
+    let client = reqwest::Client::builder()
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(12))
+        .build()
+        .map_err(fail)?;
+    let home = format!("{}/", c.origin);
+    let params = [
+        ("mode", "payment"),
+        ("payment_method_types[0]", "card"),
+        ("client_reference_id", &order.order_code),
+        ("line_items[0][price_data][currency]", "eur"),
+        (
+            "line_items[0][price_data][unit_amount]",
+            &order.cents.to_string(),
+        ),
+        (
+            "line_items[0][price_data][product_data][name]",
+            "Cuota Filà",
+        ),
+        ("line_items[0][quantity]", "1"),
+        ("success_url", &home),
+        ("cancel_url", &home),
+    ];
+    Ok(client
+        .post(API)
+        .basic_auth(&c.key, Some(""))
+        .header("Idempotency-Key", &order.callback)
+        .form(&params))
+}
+
+fn trusted(link: &str, id: &str) -> bool {
+    identifier(id, "cs_test_")
+        && link.len() <= 8192
+        && link.starts_with("https://checkout.stripe.com/c/pay/")
+        && url::Url::parse(link)
+            .is_ok_and(|u| u.path() == format!("/c/pay/{id}") && u.as_str() == link)
+}
+
+#[derive(Deserialize)]
+struct Session {
+    object: String,
+    id: String,
+    mode: String,
+    livemode: bool,
+    currency: String,
+    amount_total: i64,
+    client_reference_id: String,
+    status: String,
+    payment_status: String,
+    expires_at: i64,
+    url: Option<String>,
+}
+impl Session {
+    fn matches(&self, o: &Order) -> bool {
+        self.object == "checkout.session"
+            && self.mode == "payment"
+            && !self.livemode
+            && self.currency == "eur"
+            && self.amount_total == o.cents
+            && self.client_reference_id == o.order_code
+            && identifier(&self.id, "cs_test_")
+    }
+    fn link(&self, o: &Order) -> Result<&str> {
+        let link = self.url.as_deref().unwrap_or_default();
+        ensure(
+            self.matches(o)
+                && self.status == "open"
+                && self.payment_status == "unpaid"
+                && self.expires_at > now()
+                && trusted(link, &self.id),
+            UNAVAILABLE,
+        )?;
+        Ok(link)
+    }
+}
+
+async fn permitted(
+    c: &mut AnyConnection,
+    actor: &User,
+    org: &str,
+    yr: i64,
+    code: &str,
+) -> Result<Order> {
+    let rights = team::scope(c, actor, org).await?;
+    require(rights.tpv && !local(c).await? && club::active(c, org).await? == yr)?;
+    let o:Order=sqlx::query_as(&format!("{ORDER} AND p.org=$1 AND p.yr=$2 AND p.order_code=$3 AND t.adapter='stripe-test' AND r.status='pending' AND p.status='open' AND t.enabled=1"))
+        .bind(org).bind(yr).bind(code).fetch_optional(&mut *c).await?.ok_or_else(denied)?;
+    require(o.owner == actor.uid && o.channel == CHANNEL)?;
+    if !rights.cash {
+        require(rights.wallet && rights.member == o.member)?;
+        let minor: i64 = sqlx::query_scalar("SELECT minor FROM demo_member WHERE org=$1 AND id=$2")
+            .bind(org)
+            .bind(o.member)
+            .fetch_one(&mut *c)
+            .await?;
+        require(minor == 0)?;
+    }
+    let methods: String =
+        sqlx::query_scalar("SELECT methods FROM demo_season WHERE org=$1 AND yr=$2")
+            .bind(org)
+            .bind(yr)
+            .fetch_one(&mut *c)
+            .await?;
+    require(methods.split(',').any(|v| v == "TPV"))?;
+    Ok(o)
+}
+
+async fn existing(c: &mut AnyConnection, vault: &Vault, code: &str) -> Result<Option<String>> {
+    let row: Option<(String, String, i64)> = sqlx::query_as(
+        "SELECT session_id,sealed_url,expires FROM stripe_session WHERE order_code=$1",
+    )
+    .bind(code)
+    .fetch_optional(c)
+    .await?;
+    let Some((id, sealed, expiry)) = row else {
+        return Ok(None);
+    };
+    ensure(expiry > now(), EXPIRED)?;
+    let link = String::from_utf8(vault.open(&sealed)?).map_err(fail)?;
+    ensure(trusted(&link, &id), UNAVAILABLE)?;
+    Ok(Some(link))
+}
+
+async fn store_session(
+    c: &mut AnyConnection,
+    vault: &Vault,
+    order: &Order,
+    s: &Session,
+) -> Result<String> {
+    let link = s.link(order)?;
+    sqlx::query("INSERT INTO stripe_session(order_code,session_id,sealed_url,expires) VALUES($1,$2,$3,$4) ON CONFLICT(order_code) DO NOTHING")
+        .bind(&order.order_code).bind(&s.id).bind(vault.seal(link.as_bytes())?).bind(s.expires_at).execute(&mut *c).await?;
+    let saved = existing(c, vault, &order.order_code)
+        .await?
+        .ok_or_else(|| invalid(UNAVAILABLE))?;
+    ensure(saved == link, UNAVAILABLE)?;
+    Ok(saved)
+}
+
+pub(crate) async fn launch(
+    State(pool): State<AnyPool>,
+    Extension(vault): Extension<Vault>,
+    Path((org, yr, code)): Path<(String, i64, String)>,
+    h: HeaderMap,
+) -> Output {
+    process(pool, vault, (org, yr, code), h, send).await
+}
+
+async fn send(req: reqwest::RequestBuilder) -> Result<Session> {
+    let response = req.send().await.map_err(|_| invalid(UNAVAILABLE))?;
+    ensure(response.status().is_success(), UNAVAILABLE)?;
+    response.json().await.map_err(|_| invalid(UNAVAILABLE))
+}
+
+async fn process<F: Future<Output = Result<Session>>>(
+    pool: AnyPool,
+    vault: Vault,
+    (org, yr, code): (String, i64, String),
+    h: HeaderMap,
+    transport: impl FnOnce(reqwest::RequestBuilder) -> F,
+) -> Output {
+    let actor = user(&pool, &h).await?;
+    let order = {
+        let mut c = pool.acquire().await?;
+        let o = permitted(&mut c, &actor, &org, yr, &code).await?;
+        if let Some(link) = existing(&mut c, &vault, &code).await? {
+            return Ok(Json(json!({"url":link})));
+        }
+        o
+    };
+    // Never attempt another POST after the provider's idempotency window.
+    ensure(now() - order.created < 23 * 3600, EXPIRED)?;
+    limit(&pool, &format!("stripe:{}:{}", actor.uid, org), 20).await?;
+    let config = Config::open(&vault, &order.settings)?;
+    require(config.adapter == ADAPTER)?;
+    config.validate()?;
+    // No DB connection or lock is held during the provider call.
+    let session = transport(request(&config, &order)?).await?;
+    let mut tx = pool.begin().await?;
+    sqlx::query("UPDATE org_policy SET data_rev=data_rev WHERE org=$1")
+        .bind(&org)
+        .execute(&mut *tx)
+        .await?;
+    let order = permitted(&mut tx, &actor, &org, yr, &code).await?;
+    let link = store_session(&mut tx, &vault, &order, &session).await?;
+    tx.commit().await?;
+    Ok(Json(json!({"url":link})))
+}
+
+fn verify(secret: &str, signature: &str, body: &[u8]) -> Result<()> {
+    let mut fields = signature
+        .split(',')
+        .filter_map(|s| s.trim().split_once('='));
+    let mut times = fields.clone().filter(|(k, _)| *k == "t");
+    let (_, t) = times.next().ok_or_else(denied)?;
+    let stamp = t.parse::<i64>().map_err(|_| denied())?;
+    require(times.next().is_none() && stamp.abs_diff(now()) <= 300)?;
+    let key = PKey::hmac(secret.as_bytes()).map_err(fail)?;
+    let mut mac = Signer::new(MessageDigest::sha256(), &key).map_err(fail)?;
+    mac.update(t.as_bytes()).map_err(fail)?;
+    mac.update(b".").map_err(fail)?;
+    mac.update(body).map_err(fail)?;
+    let bytes = mac.sign_to_vec().map_err(fail)?;
+    let expected: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    require(fields.any(|(k, v)| {
+        k == "v1" && v.len() == expected.len() && memcmp::eq(v.as_bytes(), expected.as_bytes())
+    }))
+}
+
+pub(crate) async fn notify(
+    State(pool): State<AnyPool>,
+    Extension(vault): Extension<Vault>,
+    Path(id): Path<String>,
+    h: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<&'static str> {
+    require(Uuid::parse_str(&id).is_ok())?;
+    let signature = h
+        .get("stripe-signature")
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(denied)?;
+    let raw: String = sqlx::query_scalar(
+        "SELECT settings FROM payment_terminal WHERE id=$1 AND adapter='stripe-test'",
+    )
+    .bind(&id)
+    .fetch_optional(&pool)
+    .await?
+    .ok_or_else(denied)?;
+    let config = Config::open(&vault, &raw)?;
+    verify(&config.webhook, signature, &body)?;
+    let event: Value = serde_json::from_slice(&body).map_err(|_| denied())?;
+    let eid = event["id"].as_str().ok_or_else(denied)?;
+    require(identifier(eid, "evt_") && event["livemode"] == false && event["object"] == "event")?;
+    let kind = event["type"].as_str().ok_or_else(denied)?;
+    if !matches!(
+        kind,
+        "checkout.session.completed"
+            | "checkout.session.async_payment_succeeded"
+            | "checkout.session.async_payment_failed"
+            | "checkout.session.expired"
+    ) {
+        return Ok("OK");
+    }
+    let s: Session =
+        serde_json::from_value(event["data"]["object"].clone()).map_err(|_| denied())?;
+    let order:Order=sqlx::query_as(&format!("{ORDER} AND p.terminal=$1 AND p.order_code=$2 AND p.channel='stripe_card' AND EXISTS (SELECT 1 FROM stripe_session s WHERE s.order_code=p.order_code AND s.session_id=$3)"))
+        .bind(&id).bind(&s.client_reference_id).bind(&s.id).fetch_optional(&pool).await?.ok_or_else(denied)?;
+    require(s.matches(&order))?;
+    let decision = match (kind, s.status.as_str(), s.payment_status.as_str()) {
+        (
+            "checkout.session.completed" | "checkout.session.async_payment_succeeded",
+            "complete",
+            "paid",
+        ) => Decision::Authorized,
+        ("checkout.session.completed", "complete", "unpaid") => Decision::Processing,
+        ("checkout.session.async_payment_failed", "complete", "unpaid")
+        | ("checkout.session.expired", "expired", "unpaid") => Decision::Declined,
+        _ => return Err(denied()),
+    };
+    settle(&pool, &order, decision, Some(eid)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+    #[tokio::test]
+    async fn checkout_request_and_encrypted_resume_without_a_network_connection() {
+        let pool = crate::init("sqlite::memory:").await.unwrap();
+        sqlx::query("INSERT INTO account(uid,email,name,password_hash,created) VALUES('buyer','test@example.invalid','Demo','',0)").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO access_session(digest,sid,uid,device,created,seen) VALUES ($1,'sid','buyer','test',$2,$2)").bind(digest("cookie")).bind(now()).execute(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO membership(org,uid,roles,member_id) VALUES('lluna','buyer','socio',1)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let yr = crate::seed::current();
+        let vault = Vault::temporary();
+        let c=serde_json::from_value(json!({"adapter":ADAPTER,"origin":"https://demo.example.invalid","key":"rk_test_fictitious000","webhook":"whsec_fictitious000","endpoint":Uuid::new_v4().to_string()})).unwrap();
+        Ledger {
+            c: &mut pool.acquire().await.unwrap(),
+            org: "lluna",
+            yr,
+        }
+        .configure_terminal(&vault, Some(c))
+        .await
+        .unwrap();
+        let mut h = HeaderMap::new();
+        h.insert("cookie", "fila_session=cookie".parse().unwrap());
+        let action = crate::write::Action::Payment {
+            key: Uuid::new_v4().to_string(),
+            method: "TPV".into(),
+            member: 1,
+            cents: 10000,
+            channel: Some(CHANNEL.into()),
+        };
+        let Json(data) = crate::write::change(
+            State(pool.clone()),
+            Path(("lluna".into(), yr)),
+            h.clone(),
+            Extension(vault.clone()),
+            Json(action),
+        )
+        .await
+        .unwrap();
+        let code = data["checkout"]["order"].as_str().unwrap();
+        let path = ("lluna".to_string(), yr, code.to_string());
+        let callback: String = sqlx::query_scalar("SELECT callback FROM payment_order")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let public = "https://checkout.stripe.com/c/pay/cs_test_sample#test";
+        let mock = |req: reqwest::RequestBuilder| async move {
+            let r = req.build().unwrap();
+            assert_eq!(r.url().as_str(), API);
+            assert_eq!(r.headers()["Idempotency-Key"], callback);
+            assert!(
+                r.headers()["Authorization"]
+                    .to_str()
+                    .unwrap()
+                    .starts_with("Basic ")
+            );
+            let fields: BTreeMap<_, _> =
+                url::form_urlencoded::parse(r.body().unwrap().as_bytes().unwrap()).collect();
+            assert_eq!(fields["client_reference_id"], code);
+            assert_eq!(fields["line_items[0][price_data][unit_amount]"], "10000");
+            assert_eq!(fields["line_items[0][price_data][currency]"], "eur");
+            assert_eq!(fields["success_url"], "https://demo.example.invalid/");
+            assert_eq!(fields.len(), 9);
+            Ok(serde_json::from_value(json!({"object":"checkout.session","id":"cs_test_sample","url":public,"client_reference_id":code,"amount_total":10000,"currency":"eur","mode":"payment","livemode":false,"status":"open","payment_status":"unpaid","expires_at":now()+3600})).unwrap())
+        };
+        let Json(first) = process(pool.clone(), vault.clone(), path.clone(), h.clone(), mock)
+            .await
+            .unwrap();
+        assert_eq!(first["url"], public);
+        let raw: String = sqlx::query_scalar("SELECT sealed_url FROM stripe_session")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert!(!raw.contains("checkout.stripe"));
+        let never = |_| async { panic!("Repeated provider request") };
+        let Json(second) = process(pool.clone(), vault.clone(), path.clone(), h.clone(), never)
+            .await
+            .unwrap();
+        assert_eq!(first, second);
+        sqlx::query("UPDATE stripe_session SET expires=0")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(process(pool, vault, path, h, never).await.is_err());
+    }
+    #[test]
+    fn only_a_hosted_test_session_bound_to_its_id() {
+        let id = "cs_test_ok";
+        for bad in [
+            "https://checkout.stripe.com.ejemplo.es/c/pay/cs_test_ok",
+            "http://checkout.stripe.com/c/pay/cs_test_ok",
+            "https://checkout.stripe.com/c/pay/cs_live_ok",
+            "https://checkout.stripe.com/c/pay/cs_test_otro",
+            "https://checkout.stripe.com/c/pay/cs_test_ok/../cs_test_ok",
+        ] {
+            assert!(!trusted(bad, id));
+        }
+    }
+}

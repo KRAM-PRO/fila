@@ -609,7 +609,11 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   {(data.rights.tpv || b.terminal) && (
                     <button className="link" onClick={() => dialog("terminal")}>
                       <WalletCards size={17} />{" "}
-                      {b.terminal ? "Redsys · Pruebas" : "TPV de cuotas"}
+                      {b.terminal
+                        ? b.terminal.adapter === "stripe-test"
+                          ? "Stripe · Pruebas"
+                          : "Redsys · Pruebas"
+                        : "TPV de cuotas"}
                     </button>
                   )}
                   <button className="link" onClick={() => dialog("rules")}>
@@ -1000,11 +1004,11 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                 <>
                   {b.terminal && (
                     <p className="note">
-                      Redsys de pruebas está activo. El ajuste inmediato
+                      El TPV de pruebas está activo. El ajuste inmediato
                       confirma el recibo al recibir una autorización válida. El
                       ajuste manual requiere además la aprobación de tesorería.
-                      El simulador queda reservado para cuando desactives
-                      Redsys.
+                      El simulador queda reservado para cuando desactives el
+                      terminal.
                     </p>
                   )}
                   <Settings v={b.rules} />
@@ -1014,7 +1018,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                 <p className="note">
                   Comprueba este pedido en el terminal antes de continuar. Esta
                   acción modifica el saldo local de Filà. No ordena una
-                  anulación ni una devolución a Redsys.
+                  anulación ni una devolución al proveedor.
                 </p>
               )}
               {form === "rate" && (

@@ -1,11 +1,11 @@
-# Filà 0.15.2 · Informe de validación local
+# Filà 0.15.3 · Informe de validación local
 
 **Resultado** · Existe un instalador de prueba para macOS 14 o posterior en Apple Silicon. Los diez módulos de las fases 6 a 15 pueden probarse en local. Este informe separa las pruebas ejecutadas de las dependencias externas y los requisitos que siguen parcialmente cubiertos. Usa datos ficticios. El piloto comienza vacío y no habilita cobros reales.
 
 ## Qué se comprobó
 
 - El paquete se extrajo y se comparó con la aplicación original. Los archivos coincidieron y `codesign --verify --deep --strict` validó la firma ad hoc de la aplicación. El empaquetador mostró avisos de escritura al generar el archivo. Se ejecutaron los dos modos desde el contenido extraído, sin instalar en Aplicaciones. Tras servir las páginas y los iconos y detener los dos procesos, se volvió a verificar la firma con éxito. Falta validar la instalación interactiva y la política de confianza en un Mac distinto. El paquete no lleva firma Developer ID ni notarización.
-- Se ejecutaron 76 pruebas de Rust con SQLite. Se repitió la batería con la ruta de pruebas para PostgreSQL 17.12 en esquemas independientes. Las pruebas específicas de archivos SQLite, arranque local y codificación de equipos mantienen su ámbito. Los resultados corresponden a los mismos casos, sin sumar las repeticiones. Pasaron 12 pruebas web, TypeScript, la compilación optimizada y Clippy sin advertencias.
+- Se ejecutaron 81 pruebas de Rust con SQLite. Se repitió la batería con la ruta de pruebas para PostgreSQL 17.12 en esquemas independientes. Las pruebas específicas de archivos SQLite, arranque local y codificación de equipos mantienen su ámbito. Los resultados corresponden a los mismos casos, sin sumar las repeticiones. Pasaron 13 pruebas web, TypeScript, la compilación optimizada y Clippy sin advertencias.
 - La actualización de la demo conservó 3 cábilas, 9 temporadas, 500 socios, 1.161 cuotas y 1.126 movimientos. Se compararon las filas de las tablas de negocio anteriores en ambas direcciones. Las comprobaciones de integridad y claves foráneas de SQLite pasaron. No se creó ninguna cuenta en esa base. Una copia en memoria con una conciliación anterior conservó el vínculo, el signo y la cuenta al migrar a 0020.
 - En perfiles desechables se comprobaron el primer acceso con segundo factor, la separación de claves, el piloto vacío y la demo. Se creó una copia cifrada, se verificó y se restauró como archivo independiente. Se comprobó el cierre de los dos servicios. En la web se revisaron las pantallas de administración y terminales, y se probó la creación y consulta de una respuesta privada.
 - El proxy HTTPS se probó sobre la interfaz de bucle local con un certificado temporal. Se rechazaron el anfitrión y origen incorrectos, el alta inicial desde la red y el acceso al relé. Queda la prueba entre varios equipos físicos.
@@ -16,6 +16,7 @@
 |---|---|
 | Cuota de 300 € | Tras 50 € de efectivo, 100 € de domiciliación pendiente y 150 € de tarjeta simulada, el saldo de cuota fue cero. Al confirmar el recibo se liberaron 150 puntos una vez. |
 | TPV de cuotas | En el paquete se creó un pedido de Bizum de 79 € sin enviar el formulario al proveedor. Se verificó la firma de salida por separado. Un aviso de autenticación en curso dejó el saldo a cero. La autorización local firmada liberó 150 puntos una sola vez. Se probaron también avisos simultáneos y rotación de claves con Rust. |
+| Stripe Checkout | Se comprobó el formulario generado para el proveedor con un transporte de prueba y la recuperación del enlace cifrado. En la API se verificaron los avisos firmados localmente de pago pendiente, confirmado, caducado o fallido y los reintentos en paralelo. En el paquete se reservó la cuota sin pedir una sesión al proveedor. |
 | Banco | La segunda importación de Norma 43 no duplicó abonos. Se ensayaron devoluciones, reintentos y conciliación. Se contrastaron siete XML de prueba con el esquema pain.008.001.08. Se conciliaron 40 y 60 € con un único abono de 100 €. Se comprobó el rechazo de ambigüedades, la caducidad por cambio de datos y la deduplicación entre extractos y avisos. |
 | Invitado | El QR de consulta y el código de cobro se vincularon al mismo saldo. Una venta de un punto redujo el monedero de 20 a 19. La impresión física queda pendiente. |
 | Edad y stock | Se bloqueó el alcohol para un menor de la familia. En la segunda barra se comprobó el descuento atómico de los ingredientes y la repetición sin duplicar la venta. |
@@ -39,7 +40,7 @@ Los números corresponden a [los requisitos acordados](requisitos.md). Las prueb
 | 07 | Supervisión por titular, restricciones de categoría y producto, alcohol bloqueado para menores y autorizaciones de la familia. La edad depende de la ficha declarada. |
 | 08 | Fechas, pago único, plazos fijos, aportaciones y combinación de métodos. La administración puede asignar el plan elegido. |
 | 09 | Vencimientos, gracia, recargos, prórroga individual y aviso de pendiente. Los plazos usan UTC. |
-| 10 | Adaptador de [Redsys y Bizum para cuotas](tpv.md) con pedidos y comprobación de firmas en la demo. Se ensayó la notificación de forma local. Pendientes las pruebas con un comercio externo, el circuito de devoluciones del proveedor, los pagos fuera de cuotas y la integración de Stripe. |
+| 10 | Adaptador de [Redsys, Bizum y Stripe Checkout para cuotas](tpv.md) con pedidos y comprobación de firmas en la demo. Se ensayó la notificación de forma local. Pendientes las pruebas con un comercio externo, el circuito de devoluciones del proveedor, y los pagos fuera de cuotas. |
 | 11 | Registro manual, IBAN, mandatos con justificante de firma externa, reintentos, remesa SEPA Core de prueba con agrupación configurable, Norma 43 multicuenta y revisión de ficheros [ISO 20022](bancos.md) compatibles en euros. Sin presentación bancaria ni proveedor automático. |
 | 12 | Rechazos y devoluciones por fichero o manuales con bloqueo, reversión o deuda e historial compensatorio. |
 | 13 | Recargas por equivalencia o paquetes, bonificaciones y límites. La venta por tarjeta se simula. |

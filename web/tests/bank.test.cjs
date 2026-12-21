@@ -93,3 +93,27 @@ test("Los estados del TPV diferencian autorización y acreditación", () => {
     "Denegado",
   );
 });
+
+test("Stripe solo abre enlaces de Checkout para una sesión de prueba", () => {
+  const {
+    stripeLink,
+    paymentStatus,
+  } = require("../.next/checks/billing-model.js");
+  assert.ok(
+    stripeLink("https://checkout.stripe.com/c/pay/cs_test_ejemplo#prueba"),
+  );
+  for (const bad of [
+    null,
+    {},
+    "https://checkout.stripe.com/c/pay/cs_live_error",
+    "https://checkout.stripe.com.ejemplo.es/c/pay/cs_test_123",
+    "https://checkout.stripe.com@ejemplo.es/c/pay/cs_test_123",
+    "http://checkout.stripe.com/c/pay/cs_test_123",
+    "https://checkout.stripe.com/c/pay/cs_test_123/../cs_test_456",
+  ])
+    assert.equal(stripeLink(bad), false);
+  assert.match(
+    paymentStatus({ channel: "stripe_card", status: "declined" }),
+    /caducado/,
+  );
+});

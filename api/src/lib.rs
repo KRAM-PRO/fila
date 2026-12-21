@@ -115,6 +115,10 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
             axum::routing::post(auth::club::change),
         )
         .route(
+            "/api/billing/{org}/{yr}/stripe/{code}",
+            axum::routing::post(auth::billing::gateway::stripe::launch),
+        )
+        .route(
             "/api/billing/{org}/{yr}",
             axum::routing::post(auth::billing::change),
         )
@@ -185,6 +189,11 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
         .layer(axum::middleware::from_fn(auth::guard))
         // The only non-browser route. It authenticates the signed provider
         // message, never cookies. Keep it outside the browser CSRF guard.
+        .route(
+            "/api/payments/stripe/{terminal}",
+            axum::routing::post(auth::billing::gateway::stripe::notify)
+                .layer(axum::extract::DefaultBodyLimit::max(128 * 1024)),
+        )
         .route(
             "/api/payments/redsys/{callback}",
             axum::routing::post(auth::billing::gateway::notify)

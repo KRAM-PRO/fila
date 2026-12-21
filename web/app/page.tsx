@@ -1237,6 +1237,7 @@ function Workspace() {
       {checkout && (
         <CheckoutDialog
           checkout={checkout}
+          path={"/api/billing/" + org + "/" + yr + "/stripe/" + checkout.order}
           close={() => {
             setCheckout(undefined);
             setRefresh((r) => r + 1);

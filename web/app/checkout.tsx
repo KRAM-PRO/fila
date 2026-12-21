@@ -1,7 +1,7 @@
 import { useState, FormEvent } from "react";
 import { CreditCard, ExternalLink, RefreshCw } from "lucide-react";
 import { Modal } from "./common";
-import { money, when } from "./model";
+import { api, id, money, when } from "./model";
 import {
   BillingData,
   Checkout,
@@ -9,6 +9,7 @@ import {
   channelName,
   paymentStatus,
   sandbox,
+  stripeLink,
 } from "./billing-model";
 
 export function Terminal({
@@ -22,6 +23,13 @@ export function Terminal({
 }) {
   const [edit, show] = useState(false);
   const t = b.terminal;
+  const [adapter, setAdapter] = useState(t?.adapter ?? "redsys-test");
+  const [endpoint] = useState(id);
+  const [origin, setOrigin] = useState(t?.origin ?? "");
+  const stripe = adapter === "stripe-test";
+  const webhook =
+    origin.trim().replace(/\/$/, "") + "/api/payments/stripe/" + endpoint;
+  const activeStripe = t?.adapter === "stripe-test";
   const [disable, toggle] = useState(false);
   const save = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -32,6 +40,8 @@ export function Terminal({
       config: disable
         ? null
         : {
+            adapter,
+            ...(stripe ? { endpoint, webhook: get("webhook") } : {}),
             fuc: get("fuc"),
             terminal: get("terminal"),
             origin: get("origin").replace(/\/$/, ""),
@@ -43,19 +53,37 @@ export function Terminal({
   return (
     <form className="bill-form" autoComplete="off" onSubmit={save}>
       <div className="note">
-        <strong>{t ? "Redsys · entorno de pruebas" : "Simulador local"}</strong>
+        <strong>
+          {t
+            ? activeStripe
+              ? "Stripe · entorno de pruebas"
+              : "Redsys · entorno de pruebas"
+            : "Simulador local"}
+        </strong>
         <p>
           {t
-            ? "Comercio " +
-              t.fuc +
-              " · Terminal " +
-              t.terminal +
-              (t.bizum ? " · Tarjeta y Bizum" : " · Tarjeta")
+            ? activeStripe
+              ? "Tarjeta mediante Stripe Checkout"
+              : "Comercio " +
+                t.fuc +
+                " · Terminal " +
+                t.terminal +
+                (t.bizum ? " · Tarjeta y Bizum" : " · Tarjeta")
             : "El TPV de cuotas funciona sin contactar con un proveedor."}
         </p>
       </div>
       {t && !edit && !disable ? (
         <>
+          {activeStripe && (
+            <label>
+              URL de notificaciones
+              <input
+                readOnly
+                value={t.webhookUrl || ""}
+                onFocus={(e) => e.target.select()}
+              />
+            </label>
+          )}
           <p>
             El servicio de pruebas notificará el resultado a{" "}
             <strong>{t.origin}</strong>. Los cambios de clave solo afectan a
@@ -85,46 +113,27 @@ export function Terminal({
         </>
       ) : (
         <>
+          <label>
+            Proveedor de pruebas
+            <select
+              value={adapter}
+              onChange={(e) =>
+                setAdapter(
+                  e.target.value === "stripe-test"
+                    ? "stripe-test"
+                    : "redsys-test",
+                )
+              }
+            >
+              <option value="redsys-test">Redsys · Tarjeta y Bizum</option>
+              <option value="stripe-test">Stripe Checkout · Tarjeta</option>
+            </select>
+          </label>
           <p className="hint">
             Usa exclusivamente datos de un comercio de pruebas. Para recibir
-            notificaciones necesitas un servidor HTTPS accesible desde Redsys.
-            No se realizará un cargo real.
+            notificaciones necesitas un servidor HTTPS accesible desde{" "}
+            {stripe ? "Stripe" : "Redsys"}. No se realizará un cargo real.
           </p>
-          <div className="fields">
-            <label>
-              Comercio (FUC)
-              <input
-                name="fuc"
-                inputMode="numeric"
-                pattern="[0-9]{9}"
-                required
-                defaultValue={t?.fuc}
-                maxLength={9}
-              />
-            </label>
-            <label>
-              Terminal
-              <input
-                name="terminal"
-                inputMode="numeric"
-                pattern="[0-9]{1,3}"
-                required
-                defaultValue={t?.terminal || "001"}
-                maxLength={3}
-              />
-            </label>
-          </div>
-          <label>
-            Clave de firma de pruebas
-            <input
-              name="key"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={16}
-              maxLength={128}
-            />
-          </label>
           <label>
             Origen HTTPS de notificaciones
             <input
@@ -132,19 +141,104 @@ export function Terminal({
               name="origin"
               placeholder="https://pagos.ejemplo.es"
               required
-              defaultValue={t?.origin}
+              value={origin}
+              onChange={(e) => setOrigin(e.target.value)}
             />
           </label>
-          <label className="check">
-            <input name="bizum" type="checkbox" defaultChecked={t?.bizum} />
-            Ofrecer Bizum en este terminal
-          </label>
+          {stripe ? (
+            <div className="stack" key="stripe">
+              <label>
+                URL para registrar en Stripe
+                <input
+                  readOnly
+                  value={origin.trim() ? webhook : ""}
+                  placeholder="Introduce el origen HTTPS"
+                  onFocus={(e) => e.target.select()}
+                />
+              </label>
+              <p className="hint">
+                Registra esta dirección en el entorno de pruebas para los
+                eventos de Checkout de sesión completada, caducada y de pago
+                asíncrono aprobado o fallido. Copia aquí el secreto de firma.
+              </p>
+              <label>
+                Secreto de firma del webhook
+                <input
+                  name="webhook"
+                  type="password"
+                  placeholder="whsec_…"
+                  required
+                  minLength={16}
+                  maxLength={206}
+                  autoComplete="new-password"
+                />
+              </label>
+              <label>
+                Clave de API de pruebas
+                <input
+                  name="key"
+                  type="password"
+                  placeholder="rk_test_… o sk_test_…"
+                  required
+                  minLength={16}
+                  maxLength={128}
+                  autoComplete="new-password"
+                />
+              </label>
+            </div>
+          ) : (
+            <div className="stack" key="redsys">
+              <div className="fields">
+                <label>
+                  Comercio (FUC)
+                  <input
+                    name="fuc"
+                    inputMode="numeric"
+                    pattern="[0-9]{9}"
+                    required
+                    defaultValue={t?.fuc}
+                    maxLength={9}
+                  />
+                </label>
+                <label>
+                  Terminal
+                  <input
+                    name="terminal"
+                    inputMode="numeric"
+                    pattern="[0-9]{1,3}"
+                    required
+                    defaultValue={t?.terminal || "001"}
+                    maxLength={3}
+                  />
+                </label>
+              </div>
+              <label>
+                Clave de firma de pruebas
+                <input
+                  name="key"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={16}
+                  maxLength={128}
+                />
+              </label>
+              <label className="check">
+                <input name="bizum" type="checkbox" defaultChecked={t?.bizum} />
+                Ofrecer Bizum en este terminal
+              </label>
+            </div>
+          )}
           <p className="hint">
-            La clave se guarda cifrada en el servidor. Esta configuración solo
-            afecta al pago de cuotas por TPV.
+            Las claves se guardan cifradas en el servidor. Esta configuración
+            solo afecta al pago de cuotas por TPV.
           </p>
           <button className="primary" disabled={busy}>
-            {t ? "Actualizar TPV de pruebas" : "Activar Redsys de pruebas"}
+            {t
+              ? "Actualizar TPV de pruebas"
+              : stripe
+                ? "Activar Stripe de pruebas"
+                : "Activar Redsys de pruebas"}
           </button>
         </>
       )}
@@ -152,14 +246,74 @@ export function Terminal({
   );
 }
 
+function StripeSession({ path }: { path: string }) {
+  const [link, setLink] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function create() {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{ url: string }>(path, {});
+      if (!stripeLink(result.url))
+        throw Error("No se pudo verificar el enlace de Stripe.");
+      setLink(result.url);
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : "No se pudo preparar la sesión de Stripe.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (link)
+    return (
+      <a
+        className="primary"
+        href={link}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <ExternalLink size={16} /> Abrir Stripe de pruebas
+      </a>
+    );
+  return (
+    <>
+      <p className="hint">
+        Al crear la sesión se enviarán a Stripe el importe, la referencia del
+        pedido y la dirección de retorno. Si ya hay un enlace, se recuperará el
+        mismo.
+      </p>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <button
+        className="primary"
+        type="button"
+        disabled={busy}
+        onClick={create}
+      >
+        {busy ? "Consultando Stripe…" : "Obtener enlace de prueba"}
+      </button>
+    </>
+  );
+}
+
 export function CheckoutDialog({
   checkout,
+  path,
   close,
 }: {
   checkout: Checkout;
+  path: string;
   close: () => void;
 }) {
   const { fields } = checkout;
+  const stripe = checkout.channel === "stripe_card";
   // Only a fixed provider endpoint may receive the three signed fields.
   return (
     <Modal title="Pago de cuota" close={close}>
@@ -168,15 +322,19 @@ export function CheckoutDialog({
           <strong>
             {channelName[checkout.channel]} · {money(checkout.cents)}
           </strong>
-          <p>Redsys de pruebas · Pedido {checkout.order}</p>
+          <p>
+            {stripe ? "Entorno" : "Redsys"} de pruebas · Pedido {checkout.order}
+          </p>
         </div>
         <p>
           El importe queda reservado hasta que llegue la respuesta del TPV.
           Vuelve aquí para consultar el resultado. Utiliza únicamente datos de
           prueba.
         </p>
-        {checkout.action === sandbox &&
-        fields?.Ds_SignatureVersion === "HMAC_SHA512_V2" ? (
+        {stripe ? (
+          <StripeSession key={path} path={path} />
+        ) : checkout.action === sandbox &&
+          fields?.Ds_SignatureVersion === "HMAC_SHA512_V2" ? (
           <form
             className="bill-form"
             action={sandbox}

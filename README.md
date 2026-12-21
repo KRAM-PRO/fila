@@ -14,7 +14,7 @@ Los puntos se desbloquean cuando se confirma el pago completo. Por ejemplo, una 
 
 ### Cobros y banco
 
-- Tarjeta y Bizum para cuotas en el entorno de pruebas de Redsys. Cada cábila configura su terminal. El pedido se puede retomar y el recibo espera una autorización firmada antes de liberar puntos.
+- Pago de cuotas con tarjeta en Stripe Checkout o con tarjeta y Bizum en Redsys, en entornos de pruebas. Cada cábila configura su terminal. El pedido se puede retomar y el recibo espera una autorización firmada antes de liberar puntos.
 - Tipos de cuota con importes por adulto y menor, descuentos y puntos. Pago único, plazos fijos o aportaciones libres.
 - Calendario de cobro con días de gracia, recargos y prórrogas individuales.
 - Recibos con seguimiento de los importes por cobrar, pendientes de confirmación y confirmados. Las devoluciones conservan el historial y permiten reintentar el cobro.
@@ -109,7 +109,7 @@ El instalador para Mac con Apple Silicon reúne el servidor, la web y la base de
 - Copias locales cifradas y restauración en un archivo independiente.
 - Borradores de plan por temporada, socio o evento. La facturación de Filà permanece desactivada.
 
-**Alcance de las pruebas.** La demo usa un simulador local por defecto. En cuotas se puede activar el TPV de pruebas de Redsys. El envío de remesas, los pagos de barra y las recargas siguen siendo simulaciones. El piloto mantiene el TPV desactivado. Los cobros reales, la validación de pases con los emisores y la sincronización entre servidores están pendientes.
+**Alcance de las pruebas.** La demo usa un simulador local por defecto. En cuotas se puede activar el TPV de pruebas de Redsys o Stripe. El envío de remesas, los pagos de barra y las recargas siguen siendo simulaciones. El piloto mantiene el TPV desactivado. Los cobros reales, la validación de pases con los emisores y la sincronización entre servidores están pendientes.
 
 ## Licencia
 

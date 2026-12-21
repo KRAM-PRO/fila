@@ -50,13 +50,13 @@ export type Rate = {
   opens: string;
   closes: string;
 };
-export type Channel = "redsys_card" | "redsys_bizum";
+export type Channel = "redsys_card" | "redsys_bizum" | "stripe_card";
 export type Checkout = {
   order: string;
   channel: Channel;
   cents: number;
-  action: string;
-  fields: {
+  action?: string;
+  fields?: {
     Ds_SignatureVersion: string;
     Ds_MerchantParameters: string;
     Ds_Signature: string;
@@ -76,7 +76,8 @@ export type Order = {
 export function paymentStatus(o: Order) {
   if (o.status === "review") return "Revisar con el proveedor";
   if (o.receipt_status === "returned") return "Devolución registrada en Filà";
-  if (o.status === "declined") return "Denegado";
+  if (o.status === "declined")
+    return o.channel === "stripe_card" ? "Fallido o caducado" : "Denegado";
   if (o.receipt_status === "cancelled" || o.status === "cancelled")
     return "Anulado";
   if (o.status === "authorized")
@@ -85,14 +86,32 @@ export function paymentStatus(o: Order) {
       : "Autorizado · falta confirmación manual";
   return "Pendiente de respuesta";
 }
+export function stripeLink(link: unknown): link is string {
+  if (
+    typeof link !== "string" ||
+    link.length > 8192 ||
+    !link.startsWith("https://checkout.stripe.com/c/pay/")
+  )
+    return false;
+  try {
+    const u = new URL(link);
+    return (
+      u.href === link && /^\/c\/pay\/cs_test_[a-zA-Z0-9_]+$/.test(u.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
 export const sandbox = "https://sis-t.redsys.es:25443/sis/realizarPago";
 export const channelName: Record<Channel, string> = {
+  stripe_card: "Tarjeta · Stripe",
   redsys_card: "Tarjeta",
   redsys_bizum: "Bizum",
 };
 export type BillingData = {
   terminal?: {
-    adapter: "redsys-test";
+    adapter: "redsys-test" | "stripe-test";
+    webhookUrl?: string;
     bizum: boolean;
     terminal?: string;
     fuc?: string;
