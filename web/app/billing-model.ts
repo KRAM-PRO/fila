@@ -262,6 +262,7 @@ export type BillingData = {
   bankCodes?: Record<string, string>;
   allocations: [string, string, number][];
   incidents: [string, string, string, number][];
+  documents?: import("./mandates").Documents | null;
   mandates: [number, string, string, string, number][];
   batches: [string, string, string, number, number, number][];
   lines: Line[];

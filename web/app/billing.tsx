@@ -1,3 +1,4 @@
+import { Mandates } from "./mandates";
 import { navigate } from "./motion";
 import { CashDestination } from "./cash-destination";
 import { useText, translateLabels } from "./language";
@@ -45,6 +46,7 @@ import type {
 } from "./billing-model";
 type Props = {
   data: Data;
+  documents: (v: object) => Promise<BillResult>;
   submit: (v: object) => Promise<BillResult>;
   busy: boolean;
   archived: boolean;
@@ -288,7 +290,14 @@ function Settings({ v, production }: { v: Rules; production?: boolean }) {
     </>
   );
 }
-export function Billing({ data, submit, busy, archived, pay }: Props) {
+export function Billing({
+  data,
+  submit,
+  documents,
+  busy,
+  archived,
+  pay,
+}: Props) {
   const tr = useText();
   const statuses = translateLabels(tr, baseStatuses);
 
@@ -329,6 +338,17 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
       r.provider !== "stripe_live_sepa" &&
       r.status === "pending" &&
       mandates.some((m) => m[0] === r.household && !m[4]),
+  );
+  const accountFor = new Map(
+    (b.documents?.entries || [])
+      .filter((d) => d.status === "active")
+      .map((d) => [d.household, d.account]),
+  );
+  const batchAccount = target || accounts[0]?.[0];
+  const forAccount = actionable.filter(
+    (v) =>
+      !accountFor.has(v.household) ||
+      accountFor.get(v.household) === batchAccount,
   );
   const households = data.members.filter(
     (m) => m.id === m.household && m.enabled,
@@ -930,6 +950,9 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                 )}
               </p>
             )}
+            {!archived && (
+              <Mandates admin data={data} busy={busy} submit={documents} />
+            )}
             <div className="line bill-wrap">
               <h2>{tr("Mandatos")}</h2>
               {!archived &&
@@ -1457,7 +1480,12 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                 <>
                   <label>
                     {tr("Cuenta")}
-                    <select name="account" required>
+                    <select
+                      name="account"
+                      required
+                      value={batchAccount}
+                      onChange={(e) => setTarget(e.target.value)}
+                    >
                       {accounts.map(([id, label, end]) => (
                         <option value={id} key={id}>
                           {label} · {end}
@@ -1468,7 +1496,12 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   </label>
                   <Field name="date" label={tr("Fecha de cobro")} type="date" />
                   <div className="club-scroll">
-                    {actionable.map((v) => (
+                    {!forAccount.length && (
+                      <p className="hint">
+                        {tr("No hay recibos con mandato para esta cuenta.")}
+                      </p>
+                    )}
+                    {forAccount.map((v) => (
                       <label key={v.reference} className="line check">
                         <input
                           name="receipt"
@@ -1662,7 +1695,10 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   {reason}
                 </>
               )}
-              <button className="primary" disabled={busy}>
+              <button
+                className="primary"
+                disabled={busy || (form === "batch" && !forAccount.length)}
+              >
                 {busy
                   ? tr("Guardando…")
                   : form === "batch"

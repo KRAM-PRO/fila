@@ -348,6 +348,7 @@ pub async fn change(
             )?;
             supervision::validate_link(&mut tx, &org, member, &roles, &grants).await?;
             if before != member.unwrap_or(0) {
+                billing::mandates::retire(&mut tx, &org, &uid).await?;
                 supervision::retire(&mut tx, &org, &uid, 0).await?;
             }
             sqlx::query(
@@ -375,6 +376,7 @@ pub async fn change(
             )
         }
         Manage::Remove { uid } => {
+            billing::mandates::retire(&mut tx, &org, &uid).await?;
             supervision::retire(&mut tx, &org, &uid, 0).await?;
             sqlx::query("UPDATE duty SET stopped=CASE WHEN started>0 THEN $3 ELSE 0 END,cancelled=CASE WHEN started=0 THEN $3 ELSE 0 END WHERE org=$1 AND assignee=$2 AND stopped=0 AND cancelled=0 AND (ends>$3 OR started>0)").bind(&org).bind(&uid).bind(now()).execute(&mut *tx).await?;
             sqlx::query("UPDATE duty SET candidate='' WHERE org=$1 AND candidate=$2")

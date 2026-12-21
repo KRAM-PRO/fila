@@ -36,7 +36,7 @@ fn mod97(value: &str) -> bool {
     }
     rest == 1
 }
-fn account(input: &str, local: bool) -> Result<String> {
+pub(super) fn account(input: &str, local: bool) -> Result<String> {
     let i = input.replace(' ', "").to_ascii_uppercase();
     ensure(
         i.is_ascii()
@@ -62,11 +62,22 @@ fn xml(v: &str) -> String {
 fn money(cents: i64) -> String {
     format!("{}.{:02}", cents / 100, cents % 100)
 }
-fn valid_holder(s: &str) -> Result<()> {
+pub(super) fn valid_holder(s: &str) -> Result<()> {
     ensure(
         (2..=70).contains(&s.trim().chars().count()) && !s.chars().any(char::is_control),
         "El titular debe tener entre 2 y 70 caracteres.",
     )
+}
+pub(super) fn mandate_reference(input: &str) -> Result<String> {
+    let reference = input.trim().to_ascii_uppercase();
+    ensure(
+        (1..=35).contains(&reference.len())
+            && reference
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-.".contains(&b)),
+        "Revisa la referencia de mandato recurrente.",
+    )?;
+    Ok(reference)
 }
 impl Ledger<'_> {
     pub async fn add_account(&mut self, vault: &Vault, mut creditor: Creditor) -> Result<()> {
@@ -110,14 +121,9 @@ impl Ledger<'_> {
         self.fee(m.household).await?;
         valid_holder(&m.holder)?;
         m.iban = account(&m.iban, false)?;
-        m.reference = m.reference.trim().to_ascii_uppercase();
+        m.reference = mandate_reference(&m.reference)?;
         ensure(
-            (1..=35).contains(&m.reference.len())
-                && m.reference
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"-.".contains(&b))
-                && date(&m.signed)? <= today()
-                && (3..=150).contains(&m.evidence.trim().len()),
+            date(&m.signed)? <= today() && (3..=150).contains(&m.evidence.trim().len()),
             "Revisa la referencia, la firma y el justificante externo del mandato.",
         )?;
         let secret = vault.seal(&serde_json::to_vec(&m).map_err(fail)?)?;
@@ -185,13 +191,16 @@ impl Ledger<'_> {
                 "El recibo no admite una nueva remesa.",
             )?;
             let raw: String = sqlx::query_scalar(
-                "SELECT secret FROM mandate WHERE org=$1 AND household=$2 AND revoked=0",
+                "SELECT m.secret FROM mandate m LEFT JOIN mandate_request q ON q.org=m.org AND q.reference=m.reference
+                 WHERE m.org=$1 AND m.household=$2 AND m.revoked=0
+                 AND (q.reference IS NULL OR (q.status='active' AND q.account=$3 AND q.household=m.household))",
             )
             .bind(self.org)
             .bind(r.household)
+            .bind(account)
             .fetch_optional(&mut *self.c)
             .await?
-            .ok_or(invalid("Falta un mandato activo para la familia."))?;
+            .ok_or(invalid("Falta un mandato activo para la familia en esta cuenta de cobro."))?;
             let m: Mandate = serde_json::from_slice(&vault.open(&raw)?).map_err(fail)?;
             snapshots.push((reference, m.reference.clone(), digest(&m.iban)));
             total += r.cents;

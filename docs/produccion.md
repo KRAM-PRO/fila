@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.37 Beta
+# Servicios de producción · Filà 0.15.38 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -41,7 +41,7 @@ Los avisos de seguridad y las confirmaciones de pago protegidos utilizan el text
 
 ### Navegación y lectura del carnet
 
-En navegadores compatibles, las secciones y las pestañas de **Cobros y banco** cambian con un fundido. El nombre del socio acompaña el paso del listado o el historial al carnet. Al abrir un recibo, el importe pasa de la fila al detalle y se amplía. Al abrir una ventana se desenfoca el fondo. Filà respeta las preferencias del dispositivo para reducir movimiento y transparencia.
+En navegadores compatibles, las secciones y las pestañas de **Cobros y banco** cambian con un fundido. El nombre del socio acompaña el paso del listado o el historial al carnet. Al abrir un recibo, el importe pasa de la fila al detalle y se amplía. La referencia de un mandato acompaña la apertura del documento en Mi cuenta y en Domiciliaciones. Al abrir una ventana se desenfoca el fondo. Filà respeta las preferencias del dispositivo para reducir movimiento y transparencia.
 
 En el catálogo y la carta móvil, pulsa la foto con la lupa. La miniatura se amplía y muestra el precio, la disponibilidad y los alérgenos registrados. Vuelve a tocar la imagen o pulsa Escape para cerrar. Abrir la foto mantiene el pedido sin cambios. En la carta, toca el resto de la ficha para añadir una unidad. En la barra, toda la ficha sigue siendo un botón de venta.
 
@@ -118,6 +118,20 @@ La administración y el titular pueden consultar **Cómo se calculó la cuota** 
 **Guardar plan** conserva la cuota y los puntos. El pago es una acción independiente. Al pagar por TPV, revisa el importe y continúa en la pasarela del comercio. La cábila también puede atender al titular desde **Cobros y banco → Tipos de cuota → Vencimientos**. El historial identifica a quien realizó el cambio.
 
 La elección queda disponible durante la temporada activa hasta el final del plazo, incluida una prórroga y los días de gracia configurados, siempre que todavía no haya recibos. El primer recibo fija el calendario, incluso si queda pendiente, se anula o se devuelve. La elección del plan no cambia los métodos de pago admitidos ni la regla de confirmación de los puntos.
+
+## Mandatos SEPA en PDF
+
+La cábila puede pedir al titular el documento firmado desde **Cobros y banco → Domiciliaciones → Firma de mandatos**. Para un original ya custodiado fuera de la aplicación, sigue disponible **Registrar mandato** con la referencia del justificante.
+
+1. **Prepara el modelo**. Registra la cuenta de cobro, habilita la domiciliación y vincula la cuenta personal del titular adulto a su ficha de socio. Pide a la entidad su modelo de adeudo SEPA Core recurrente. Incluye la referencia única y los datos del acreedor en el documento antes de adjuntarlo.
+2. **Solicita la firma**. Elige el titular, la cuenta de cobro y la misma referencia del modelo. Usa hasta 35 letras mayúsculas sin acentos, cifras, guiones o puntos. Adjunta el PDF de hasta 512 KiB. La solicitud aparece en la cuenta del titular al actualizar la página.
+3. **Entrega como titular**. Registra una llave de acceso en **Mi cuenta** desde el dominio HTTPS de Filà. Abre **Mis domiciliaciones**, descarga el modelo, contrasta los datos y fírmalo con el procedimiento acordado con tu entidad. Indica el nombre del titular de la cuenta bancaria, su IBAN y la fecha de firma. Adjunta el PDF firmado de hasta 512 KiB y confirma la entrega con la llave.
+4. **Revisa como administrador**. Abre la solicitud pendiente de revisión y descarga ambos archivos. Comprueba los datos, la firma y la autorización siguiendo la [guía bancaria](bancos.md#revisar-un-mandato-recurrente). Introduce de nuevo el IBAN que figura en el documento firmado. Activa el mandato solo después de comprobarlo. Se sustituye el anterior de la misma familia. Si hay una remesa en preparación, resuélvela antes de cambiar el mandato.
+5. **Conserva el original**. En **Documentos archivados** se puede recuperar el modelo y el documento entregado, con su huella SHA-256. El titular vinculado y administración acceden a ellos desde su sesión personal. Protege las copias descargadas y sigue el plazo de conservación acordado con la entidad.
+
+Una solicitud pendiente deja vigente el mandato anterior. **Cerrar solicitud sin activar** descarta los archivos de la solicitud en la base de datos operativa y reserva la referencia. Usa otra referencia para una nueva solicitud. Las solicitudes abiertas también se cierran al cambiar la temporada, desvincular la ficha o retirar la cuenta de la cábila. Para dejar de utilizar un mandato ya activo, usa **Mandatos → Revocar** y revisa por separado los recibos ya presentados.
+
+La [verificación con llave de acceso](https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion) confirma la entrega en la sesión personal. La firma del PDF y la aceptación del banco se gestionan por separado. Filà no valida firmas electrónicas del PDF ni envía una remesa por activar el mandato.
 
 ## Recepción bancaria por cuenta
 
@@ -943,7 +957,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.37
+programa=/opt/fila-0.15.38
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos

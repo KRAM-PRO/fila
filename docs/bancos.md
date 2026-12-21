@@ -19,6 +19,17 @@ En **Domiciliaciones → Añadir cuenta** introduce el alias, titular, IBAN e id
 
 Registra los mandatos firmados y conserva los originales. Solicita a tu caja la emisión de adeudos SEPA Core recurrentes, la versión XML que acepta, el plazo de presentación, los formatos de devolución y la disponibilidad de Norma 43. En **Recibos → Reglas** elige la confirmación bancaria para esperar al abono antes de aplicar el cobro.
 
+#### Revisar un mandato recurrente
+
+Para recibir el documento en Filà, sigue el [procedimiento de entrega y revisión](produccion.md#mandatos-sepa-en-pdf). La [guía de mandatos de SEPA España](https://www.sepaesp.es/sepa/es/faqs/elmandato/) detalla la información de la orden de domiciliación. Revisa estos puntos en el PDF firmado antes de activarlo.
+
+- La orden corresponde a **SEPA Core recurrente**. El acreedor y su identificador coinciden con la cuenta de cobro y la referencia es la misma que en Filà.
+- El titular de la cuenta de cargo está identificado con su nombre y domicilio. Verifica el IBAN, el BIC cuando proceda, la fecha y la firma de la persona autorizada.
+- Confirma con la entidad qué método de firma admite y qué original necesitas custodiar. Consulta las [aclaraciones del Consejo Europeo de Pagos sobre mandatos electrónicos](https://www.europeanpaymentscouncil.eu/sites/default/files/kb/file/2025-10/EPC132-17%20v5.0%20Clarification%20Paper%20SDD%20Core%20and%20SDD%20B2B%20scheme%20rulebooks.pdf#page=16) para la prueba de la autorización.
+- Examina las descargas en un entorno seguro. Filà limita el tamaño y revisa el comienzo y el final del fichero. El contenido y la firma requieren revisión externa.
+
+Una solicitud pendiente queda fuera de las remesas. El mandato activado mediante entrega en PDF solo sirve para la cuenta de cobro elegida. Los mandatos registrados con justificante externo conservan su funcionamiento anterior. El cobro individual por Stripe sigue su propio procedimiento.
+
 ### 2. Presentar una remesa de recibos
 
 1. En Filà pulsa **Preparar remesa**, elige la cuenta y la fecha y marca los recibos pendientes. Descarga y protege el XML `pain.008.001.08` generado. Contiene datos bancarios.

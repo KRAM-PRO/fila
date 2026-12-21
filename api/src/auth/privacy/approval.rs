@@ -1,25 +1,11 @@
 //! Confirm one named declaration in an existing personal session. This uses
 //! WebAuthn for user verification, not as a portable document signature.
 use super::*;
-use webauthn_rs::prelude::{Passkey, PasskeyAuthentication};
 
 const INVALID: &str = "La autorización ha cambiado o ha caducado. Vuelve a revisar la declaración.";
-const FAILED: &str = "No se pudo confirmar con la llave. Vuelve a revisar la declaración.";
 const TTL: i64 = 180;
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Proof {
-    ticket: String,
-    credential: Value,
-}
-
-#[derive(Serialize, Deserialize)]
-struct Pending {
-    binding: String,
-    state: PasskeyAuthentication,
-    keys: Vec<(String, String)>,
-}
+pub(crate) use keys::confirmation::Proof;
 
 // The user reviews exactly this snapshot. Neither the text nor the child's
 // name is accepted from a client at confirmation time.
@@ -87,32 +73,10 @@ impl Context<'_> {
     }
 
     pub(super) async fn prepare(&self, c: &mut AnyConnection, vault: &Vault) -> Result<Value> {
-        let entries: Vec<(String, String)> =
-            sqlx::query_as("SELECT id,value FROM passkey WHERE uid=$1 ORDER BY id")
-                .bind(&self.user.uid)
-                .fetch_all(&mut *c)
-                .await?;
-        ensure(
-            !entries.is_empty(),
-            "Añade una llave de acceso en Mi cuenta para firmar esta declaración.",
-        )?;
-        let keys = entries
-            .iter()
-            .map(|(_, s)| serde_json::from_str::<Passkey>(s).map_err(fail))
-            .collect::<Result<Vec<_>>>()?;
-        let (options, state) = keys::relying_party()?
-            .start_passkey_authentication(&keys)
-            .map_err(fail)?;
         let ticket = token();
-        let pending = Pending {
-            binding: self.binding(c, &ticket).await?,
-            keys: entries
-                .into_iter()
-                .map(|(id, stored)| (id, digest(&stored)))
-                .collect(),
-            state,
-        };
-        let sealed = vault.seal(&serde_json::to_vec(&pending).map_err(fail)?)?;
+        let binding = self.binding(c, &ticket).await?;
+        let (options, sealed) =
+            keys::confirmation::start(c, vault, &self.user.uid, binding).await?;
         let expires = now() + TTL;
         sqlx::query(
             "INSERT INTO privacy_approval(org,uid,sid,field_id,ticket_hash,sealed,expires)
@@ -154,39 +118,8 @@ impl Context<'_> {
         .fetch_optional(&mut *c)
         .await?
         .ok_or(invalid(INVALID))?;
-        let pending: Pending = serde_json::from_slice(&vault.open(&sealed)?).map_err(fail)?;
-        ensure(
-            pending.binding == self.binding(c, &proof.ticket).await?,
-            INVALID,
-        )?;
-        let result = keys::relying_party()?
-            .finish_passkey_authentication(
-                &serde_json::from_value(proof.credential).map_err(|_| invalid(FAILED))?,
-                &pending.state,
-            )
-            .map_err(|_| invalid(FAILED))?;
-        ensure(result.user_verified(), FAILED)?;
-        let id = B64.encode(result.cred_id());
-        let stored: String = sqlx::query_scalar("SELECT value FROM passkey WHERE uid=$1 AND id=$2")
-            .bind(&self.user.uid)
-            .bind(&id)
-            .fetch_optional(&mut *c)
-            .await?
-            .ok_or(invalid(INVALID))?;
-        // A removed, replaced or concurrently updated key invalidates this prompt.
-        ensure(
-            pending.keys.contains(&(id.clone(), digest(&stored))),
-            INVALID,
-        )?;
-        let mut pass: Passkey = serde_json::from_str(&stored).map_err(fail)?;
-        pass.update_credential(&result);
-        let write = sqlx::query("UPDATE passkey SET value=$1 WHERE uid=$2 AND id=$3 AND value=$4")
-            .bind(serde_json::to_string(&pass).map_err(fail)?)
-            .bind(&self.user.uid)
-            .bind(&id)
-            .bind(&stored)
-            .execute(c)
-            .await?;
-        ensure(write.rows_affected() == 1, INVALID)
+        let binding = self.binding(c, &proof.ticket).await?;
+        keys::confirmation::finish(c, vault, &self.user.uid, binding, &sealed, proof.credential)
+            .await
     }
 }

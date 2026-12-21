@@ -6,6 +6,7 @@ const shared = {
   backup: "fila-fingerprint",
   product: "fila-product",
   child: "fila-child",
+  mandate: "fila-mandate",
 };
 let running: ViewTransition | undefined;
 let sequence = 0;

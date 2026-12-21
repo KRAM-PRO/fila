@@ -338,3 +338,14 @@ El catálogo compartido `web/lib/catalog.json` contiene una entrada por texto or
 La selección de idioma en las páginas públicas se guarda en `fila.public.language` en el navegador. El valor se limita a `es`, `va` o `en`. Cada pertenencia conserva su propia preferencia, con prioridad sobre el idioma de la cábila. La migración 0038 incorpora las traducciones por entidad y permite elegir un idioma de referencia. La edición utiliza la versión de la política para evitar sobrescribir cambios simultáneos.
 
 La migración 0019 permite elegir idioma del menú por pertenencia con `POST /api/menu/{org}` y conservar la configuración de un plan en `org_policy.plan_draft`. El servidor valida los importes en céntimos y los porcentajes en puntos básicos. Solo la administración central puede consultar y guardar estos borradores. Se mantienen separados de los cobros de los socios y no se generan facturas ni cargos.
+
+## Entrega de mandatos SEPA
+
+La migración 0050 separa la solicitud documental de la autorización operativa. La API de mandatos exige una sesión personal de la cábila y la temporada activa. El titular adulto se resuelve por la cuenta de usuario y la ficha familiar habilitada. La carpeta de administración muestra metadatos. Los PDF y los datos bancarios completos se cifran con la clave de la instalación y los archivos se sirven bajo petición autenticada.
+
+- **Solicitud**. La referencia queda reservada y el índice parcial impide dos solicitudes abiertas para la misma familia. Una solicitud abierta impide sustituir el mandato por la vía manual.
+- **Entrega**. La confirmación WebAuthn comparte el verificador de declaraciones. El servidor vincula el reto de 180 segundos con sesión, usuario, familia, temporada, cuenta, referencia, huellas del modelo y del PDF, datos de cargo y fecha. Una entrega aceptada consume el reto y deja el documento pendiente de revisión.
+- **Activación**. Administración confirma la huella del archivo recibido y vuelve a introducir el IBAN. La actualización del mandato y la revisión se guardan en la misma transacción. El generador de remesas comprueba la cuenta y el estado. Los mandatos con justificante externo anterior conservan su tratamiento.
+- **Cierre**. Las solicitudes pendientes se cierran al cambiar de temporada o al retirar la vinculación original. Se vacían los documentos, datos bancarios y huellas de esa solicitud. Los archivos aprobados siguen disponibles al revocar el mandato. La gestión de originales y copias de seguridad corresponde a la cábila.
+
+La confirmación de usuario no interpreta el PDF ni verifica su firma. El registro de acceso recoge el tipo de operación y la ficha familiar, sin IBAN ni contenido del fichero.

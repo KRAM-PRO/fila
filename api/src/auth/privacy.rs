@@ -49,6 +49,10 @@ pub async fn purge(pool: &AnyPool) -> std::result::Result<(), sqlx::Error> {
         .bind(now())
         .execute(pool)
         .await?;
+    sqlx::query("DELETE FROM mandate_challenge WHERE expires<=$1")
+        .bind(now())
+        .execute(pool)
+        .await?;
     sqlx::query("DELETE FROM privacy_approval WHERE expires<=$1")
         .bind(now())
         .execute(pool)

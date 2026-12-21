@@ -390,3 +390,101 @@
   margin: 0 0 6px;
   font-size: 15px;
 }
+
+.mandate-panel {
+  margin-bottom: 18px;
+  min-width: 0;
+}
+.billing .mandate-panel {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.mandate-panel small,
+.mandate-detail small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.mandate-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 17px;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  color: var(--deep);
+}
+.mandate-row strong,
+.mandate-ref {
+  display: inline-block;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.mandate-row span,
+.mandate-detail {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.mandate-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mandate-ref {
+  font-size: 21px;
+  letter-spacing: -0.02em;
+}
+.mandate-status {
+  border-radius: 24px;
+  background: var(--soft);
+  color: var(--link);
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.mandate-status.submitted {
+  background: #fff1cf;
+  color: #684300;
+}
+.mandate-status.revoked {
+  background: var(--faint);
+  color: var(--muted);
+}
+.mandate-proof {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+.mandate-proof code {
+  font-size: 12px;
+}
+.mandate-detail input[type="file"],
+.mandate-detail select {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 560px) {
+  .mandate-row {
+    grid-template-columns: minmax(0, 1fr) 17px;
+    gap: 8px;
+  }
+  .mandate-row .mandate-status {
+    grid-row: 2;
+    justify-self: start;
+  }
+  .mandate-row svg {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+}
+.mandate-detail fieldset {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}

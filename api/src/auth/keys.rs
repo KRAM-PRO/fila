@@ -1,4 +1,5 @@
 use super::*;
+pub(super) mod confirmation;
 use webauthn_rs::prelude::{Passkey, Url, WebauthnBuilder};
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]

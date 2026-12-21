@@ -101,6 +101,7 @@ import type { BillResult } from "./billing-model";
 import { PointTools } from "./points";
 import { InventoryPanel } from "./inventory";
 import { Terminal, Counter, Kitchen } from "./pos";
+import { Mandates } from "./mandates";
 import { MinorPolicy, FamilyAccess } from "./supervision";
 const screens = [
   ["Resumen", LayoutDashboard],
@@ -518,6 +519,13 @@ function Workspace() {
           change,
         },
       );
+      if (
+        module === "mandates" &&
+        "action" in change &&
+        (change.action === "download" ||
+          (change.action === "deliver" && !("proof" in change)))
+      )
+        return result;
       if (
         module === "messages" &&
         "action" in change &&
@@ -1268,6 +1276,13 @@ function Workspace() {
                     )}
                   </p>
                 )}
+                {!archived && (
+                  <Mandates
+                    data={data}
+                    busy={busy}
+                    submit={(v) => operate("mandates", v)}
+                  />
+                )}
                 {!archived && <FamilyAccess {...clubProps} />}
                 <Profile who={who} org={current} />
               </>
@@ -1286,6 +1301,7 @@ function Workspace() {
                 data={data}
                 busy={busy}
                 submit={(change) => operate("billing", change)}
+                documents={(change) => operate("mandates", change)}
                 archived={archived}
                 pay={pay}
               />

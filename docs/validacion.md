@@ -44,7 +44,7 @@ Los números corresponden a [los requisitos acordados](requisitos.md). Las prueb
 | 08 | Fechas, pago único, plazos fijos, aportaciones y combinación de métodos. La administración puede asignar el plan elegido. |
 | 09 | Vencimientos, gracia, recargos, prórroga individual y aviso de pendiente. Los plazos usan UTC. |
 | 10 | Adaptador de [Redsys, Bizum y Stripe Checkout para cuotas](tpv.md) con pedidos y comprobación de firmas en la demo. Se ensayó la notificación de forma local. Pendientes las pruebas con un comercio externo, el circuito de devoluciones del proveedor, y los pagos fuera de cuotas. |
-| 11 | Registro manual, IBAN, mandatos con justificante de firma externa, reintentos, remesa SEPA Core de prueba con agrupación configurable, Norma 43 multicuenta y revisión de ficheros [ISO 20022](bancos.md) compatibles en euros. Sin presentación bancaria ni proveedor automático. |
+| 11 | Registro manual, IBAN, mandatos con justificante de firma externa, reintentos, remesa SEPA Core de prueba con agrupación configurable, Norma 43 multicuenta y revisión de ficheros [ISO 20022](bancos.md) compatibles en euros. Sin presentación bancaria ni proveedor automático durante esta validación. La Beta 0.15.38 añade [entrega y revisión de PDF](produccion.md#mandatos-sepa-en-pdf) después de este informe. |
 | 12 | Rechazos y devoluciones por fichero o manuales con bloqueo, reversión o deuda e historial compensatorio. |
 | 13 | Recargas por equivalencia o paquetes, bonificaciones y límites. La venta por tarjeta se simula. |
 | 14 | Caducidad de saldos, consumo por vencimiento y avisos. La nueva temporada arranca con saldo cero. |

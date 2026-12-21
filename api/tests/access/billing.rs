@@ -341,3 +341,85 @@ async fn holder_can_choose_offered_schedule_until_first_receipt() {
     )
     .await;
 }
+
+async fn mandate_change(a: &Router, who: &str, change: Value, status: u16) -> Value {
+    let d = read(a).await;
+    call(
+        a,
+        &format!("/api/mandates/lluna/{}", seed::current()),
+        who,
+        json!({"revision":d["revision"],"change":change}),
+        status,
+    )
+    .await
+    .0
+}
+
+#[tokio::test]
+async fn document_request_is_private_and_never_activates_a_mandate() {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    let (a, p) = fixture().await;
+    let account = bank(&a).await;
+    let pdf = STANDARD.encode(b"%PDF-1.6\nmodelo de ejemplo\n%%EOF\n");
+    let request =
+        json!({"action":"request","household":1,"account":account,"reference":"sepa-01","pdf":pdf});
+    mandate_change(&a, "cash", request.clone(), 403).await;
+    mandate_change(&a, "admin", request.clone(), 200).await;
+    mandate_change(&a, "admin", request.clone(), 422).await;
+    let original: String =
+        sqlx::query_scalar("SELECT original FROM mandate_request WHERE reference='SEPA-01'")
+            .fetch_one(&p)
+            .await
+            .unwrap();
+    assert!(!original.contains(&pdf) && !original.contains("modelo de ejemplo"));
+    let view = call(&a, &url("lluna"), "soc", Value::Null, 200).await.0;
+    let entry = &view["billing"]["documents"]["entries"][0];
+    assert_eq!(entry["status"], "requested");
+    assert_eq!(entry["mine"], 1);
+    assert_eq!(entry["account"], "");
+    assert!(!view.to_string().contains(&pdf));
+    let get = json!({"action":"download","reference":"SEPA-01","signed":false});
+    for uid in ["cash", "kid"] {
+        mandate_change(&a, uid, get.clone(), 403).await;
+    }
+    assert_eq!(
+        mandate_change(&a, "soc", get.clone(), 200).await["pdf"],
+        pdf
+    );
+    let mut body = json!({"action":"deliver","reference":"SEPA-01","pdf":pdf,"holder":"Titular de ejemplo",
+        "iban":"ES7921000813610123456789","accepted":true,"signed":"2025-01-01"});
+    mandate_change(&a, "soc", body.clone(), 422).await;
+    body["pdf"] = json!(STANDARD.encode(b"%PDF-1.6\notra copia de ejemplo\n%%EOF"));
+    mandate_change(&a, "kid", body.clone(), 403).await;
+    mandate_change(&a, "soc", body.clone(), 422).await; // No registered passkey.
+    body["proof"] = json!({"ticket":"X".repeat(43),"credential":{}});
+    mandate_change(&a, "soc", body, 422).await;
+    mandate_change(
+        &a,
+        "admin",
+        json!({"action":"activate","reference":"SEPA-01",
+        "reviewed":true,"fingerprint":"","iban":"ES7921000813610123456789"}),
+        422,
+    )
+    .await;
+    let r = pay(&a, 1, "Domiciliación", 10000, 200).await;
+    api(&a,json!({"action":"batch","account":account,"date":format!("{}-03-01",seed::current()+1),"receipts":[r["reference"]]}),422).await;
+    assert!(
+        read(&a).await["billing"]["mandates"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    let close = json!({"action":"close","reference":"SEPA-01"});
+    mandate_change(&a, "kid", close.clone(), 403).await;
+    mandate_change(&a, "soc", close, 200).await;
+    mandate_change(&a, "admin", get, 403).await;
+    mandate_change(&a, "admin", request, 422).await;
+    let after: (String, String, String) = sqlx::query_as(
+        "SELECT original,document,details FROM mandate_request WHERE reference='SEPA-01'",
+    )
+    .fetch_one(&p)
+    .await
+    .unwrap();
+    assert_eq!(after, Default::default());
+}

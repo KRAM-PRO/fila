@@ -7,6 +7,7 @@ pub(crate) mod gateway;
 pub mod inbox;
 mod iso;
 mod ledger;
+pub(crate) mod mandates;
 mod norma43;
 mod plans;
 mod pricing;
@@ -52,8 +53,9 @@ impl Ledger<'_> {
         uid: &str,
     ) -> Result<Value> {
         let admin = rights.admin;
+        let documents = mandates::overview(self, rights, uid).await?;
         if fees.is_empty() && !admin {
-            return Ok(json!({"quotes":[]}));
+            return Ok(json!({"quotes":[],"documents":documents}));
         }
         let terms: Vec<Terms> = sqlx::query_as(
             "SELECT * FROM fee_terms WHERE org=$1 AND yr=$2 AND ($3=0 OR household=$3)",
@@ -85,7 +87,7 @@ impl Ledger<'_> {
             quotes.push(item);
         }
         let rules = self.policy().await?;
-        let mut response = json!({"quotes":quotes,"rules":rules});
+        let mut response = json!({"quotes":quotes,"rules":rules,"documents":documents});
         self.checkouts(&mut response, rights, vault, uid).await?;
         if response["production"] == true {
             self.topup_history(&mut response, admin, uid).await?;
@@ -521,6 +523,7 @@ pub async fn change(
             require(r.debit)?;
             let h = mandate.household;
             check_batch(l.c, &org, h).await?;
+            mandates::available(&mut l, h, &mandate.reference.trim().to_ascii_uppercase()).await?;
             l.mandate(&vault, mandate).await?;
             format!("Mandato registrado · #{h}")
         }

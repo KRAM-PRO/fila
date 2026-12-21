@@ -127,6 +127,10 @@ pub fn app_with_runtime(
             axum::routing::post(auth::billing::gateway::stripe::launch),
         )
         .route(
+            "/api/mandates/{org}/{yr}",
+            axum::routing::post(auth::billing::mandates::change),
+        )
+        .route(
             "/api/billing/{org}/{yr}",
             axum::routing::post(auth::billing::change),
         )
