@@ -110,7 +110,7 @@ Filà permitirá a varias cábilas, comparsas y asociaciones gestionar socios y 
 
 ## Primera demostración
 
-Se han incluido **3 cábilas, 3 temporadas y 500 socios ficticios en total**. Ya hay familias, cobros parciales, stock, ventas, eventos con reservas y estadísticas. Las pruebas incluyen devoluciones y extractos bancarios simulados. Hay soporte para recetas y proveedores. El operador puede crear turnos e invitados con saldo. El piloto local empieza vacío. El [informe de validación](validacion.md) detalla lo probado y las integraciones pendientes.
+Se han incluido **3 cábilas, 3 temporadas y 500 socios ficticios en total**. Ya hay familias, cobros parciales, stock, ventas, eventos con reservas y estadísticas. Las pruebas incluyen devoluciones y extractos bancarios simulados. Hay soporte para recetas y proveedores. El operador puede crear turnos e invitados con saldo. Quien administra una cábila de ejemplo puede [probar sus roles](guia-local.md#probar-roles-en-una-cábila-ficticia) sin modificar las asignaciones del equipo. El piloto local empieza vacío. El [informe de validación](validacion.md) detalla lo probado y las integraciones pendientes.
 
 ### Valores iniciales propuestos para las pruebas
 

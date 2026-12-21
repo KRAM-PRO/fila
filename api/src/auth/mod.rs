@@ -36,6 +36,7 @@ pub mod platform;
 pub mod pos;
 pub mod privacy;
 pub mod shifts;
+mod showcase;
 pub mod team;
 pub mod visitors;
 pub mod wallet;
@@ -116,6 +117,10 @@ pub fn routes() -> Router<AnyPool> {
         .route("/api/platform/support/{org}", post(platform::support))
         .route("/api/sync/{org}", post(platform::acknowledge))
         .route("/api/auth/status", get(accounts::status))
+        .route(
+            "/api/showcase/{org}",
+            get(showcase::list).post(showcase::switch),
+        )
         .route("/api/auth/start", post(accounts::start))
         .route("/api/auth/register", post(accounts::register))
         .route("/api/auth/login", post(accounts::login))
@@ -333,10 +338,19 @@ pub struct User {
     pub sid: String,
     pub terminal: String,
     pub locked: i64,
+    pub preview_org: String,
+    pub preview_role: String,
+    pub preview_member: i64,
 }
 async fn session(db: &AnyPool, h: &HeaderMap, allow_locked: bool) -> Result<User> {
     let t = now();
-    let user=sqlx::query_as::<_,User>("SELECT a.uid,a.name,a.email,coalesce(a.root,0) as root,s.sid,s.terminal,s.locked FROM access_session s JOIN account a ON a.uid=s.uid WHERE s.digest=$1 AND s.seen>$2 AND s.created>$3").bind(cookie(h)).bind(t-1800).bind(t-43200).fetch_optional(db).await?.ok_or_else(out)?;
+    let user=sqlx::query_as::<_,User>("SELECT a.uid,a.name,a.email,CASE WHEN v.sid IS NULL THEN coalesce(a.root,0) ELSE 0 END AS root,
+        s.sid,s.terminal,s.locked,COALESCE(v.org,'') AS preview_org,COALESCE(v.role,'') AS preview_role,COALESCE(v.member,0) AS preview_member
+        FROM access_session s JOIN account a ON a.uid=s.uid LEFT JOIN demo_view v ON v.sid=s.sid AND s.terminal='' AND EXISTS(
+          SELECT 1 FROM membership m JOIN org_policy p ON p.org=m.org JOIN club b ON b.org=m.org
+          JOIN workspace_mode w ON w.singleton=1 AND w.mode='demo'
+          WHERE m.uid=s.uid AND m.org=v.org AND b.active=v.yr AND p.sample=1 AND p.paused=0 AND (','||m.roles||',') LIKE '%,admin,%')
+        WHERE s.digest=$1 AND s.seen>$2 AND s.created>$3").bind(cookie(h)).bind(t-1800).bind(t-43200).fetch_optional(db).await?.ok_or_else(out)?;
     if user.locked != 0 && !allow_locked {
         return Err(out());
     }

@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.19/Fila-0.15.19-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.20/Fila-0.15.20-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.19 · BETA</strong>
+  <strong>Filà 0.15.20 · BETA</strong>
   <br>
-  <sub>63,7 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.19/Fila-0.15.19-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.19">Notas de versión</a></sub>
+  <sub>63,7 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.20/Fila-0.15.20-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.20">Notas de versión</a></sub>
 </p>
 
 <p align="center">

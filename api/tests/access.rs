@@ -411,6 +411,15 @@ async fn local_workspace_starts_empty_and_prevents_sample_or_simulated_card() {
     call(&a, "/api/organizations", "pilot", new.clone(), 403).await;
     new["sample"] = json!(false);
     call(&a, "/api/organizations", "pilot", new, 200).await;
+    call(&a, "/api/showcase/piloto", "pilot", Value::Null, 403).await;
+    call(
+        &a,
+        "/api/showcase/piloto",
+        "pilot",
+        json!({"year":seed::current(),"role":"camarero"}),
+        403,
+    )
+    .await;
     let d = call(&a, &url("piloto"), "pilot", Value::Null, 200).await.0;
     assert_eq!(d["rights"]["tpv"], false);
     assert!(d["members"].as_array().unwrap().is_empty());
@@ -437,3 +446,69 @@ async fn workspace_type_cannot_be_swapped() {
 }
 #[path = "access/privacy.rs"]
 mod privacy;
+
+#[tokio::test]
+async fn demo_views_require_existing_administration_and_leave_memberships_unchanged() {
+    let pool = init("sqlite::memory:").await.unwrap();
+    common::fixture(&pool, "owner", "admin", None).await;
+    common::fixture(&pool, "bar", "camarero", None).await;
+    common::fixture(&pool, "linked", "socio", Some(1)).await;
+    sqlx::query("INSERT INTO membership(org,uid,roles) VALUES('alba','owner','admin')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let a = app(pool.clone());
+    let endpoint = "/api/showcase/lluna";
+    let view =
+        |role: &str, member: i64| json!({"year":seed::current(),"role":role,"member":member});
+    call(&a, endpoint, "bar", Value::Null, 403).await;
+    call(&a, endpoint, "bar", view("admin", 0), 403).await;
+    call(&a, endpoint, "owner", view("root", 0), 422).await;
+    call(&a, endpoint, "owner", view("socio", 1), 422).await;
+    let choices = call(&a, endpoint, "owner", Value::Null, 200).await.0;
+    let member = choices["members"][0][0].as_i64().unwrap();
+    assert_ne!(member, 1);
+    for role in [
+        "socio", "camarero", "cajero", "acceso", "cocina", "invitado",
+    ] {
+        call(
+            &a,
+            endpoint,
+            "owner",
+            view(role, if role == "socio" { member } else { 0 }),
+            200,
+        )
+        .await;
+        let index = call(&a, "/api/demo", "owner", Value::Null, 200).await.0;
+        assert_eq!(index["orgs"].as_array().unwrap().len(), 1);
+        let org = &index["orgs"][0];
+        assert_eq!(org["rights"]["roles"], json!([role]));
+        assert_eq!(org["rights"]["admin"], false);
+        assert_eq!(org["rights"]["settings"], false);
+        assert_eq!(org["rights"]["catalog"], false);
+        call(&a, "/api/team/lluna", "owner", Value::Null, 403).await;
+        call(&a, "/api/auth/account", "owner", Value::Null, 403).await;
+        call(&a, &url("alba"), "owner", Value::Null, 403).await;
+    }
+    call(&a, endpoint, "owner", view("admin", 0), 200).await;
+    call(&a, "/api/team/lluna", "owner", Value::Null, 200).await;
+    let unchanged: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM membership WHERE roles='admin' AND uid='owner' AND member_id IS NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(unchanged, 2);
+    sqlx::query("UPDATE org_policy SET sample=0 WHERE org='lluna'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    call(&a, endpoint, "owner", view("socio", member), 403).await;
+    call(&a, "/api/showcase/alba", "owner", view("cajero", 0), 200).await;
+    call(&a, "/api/auth/logout", "owner", json!({}), 200).await;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM demo_view")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}

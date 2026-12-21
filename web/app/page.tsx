@@ -1,4 +1,5 @@
 "use client";
+import { Showcase } from "./showcase";
 import { ShiftsPanel } from "./shifts";
 import { FinancePanel } from "./finance";
 import { MessagesPanel, InboxWatcher } from "./messages";
@@ -302,6 +303,7 @@ function Workspace() {
   const draft = yr > current.active;
   const who = idx.user,
     r = data.rights;
+  const preview = !!current.showcase && current.showcase.role !== "admin";
   const pages = [
     r.admin,
     r.admin || r.cash,
@@ -311,7 +313,7 @@ function Workspace() {
     r.wallet && members.some((m) => !!m.pass),
     r.bar,
     r.admin,
-    !who.terminal,
+    !who.terminal && !preview,
     who.root,
     r.gate,
     !!data.club.events,
@@ -355,7 +357,9 @@ function Workspace() {
                         ? 3
                         : pages[11]
                           ? 11
-                          : 8;
+                          : preview
+                            ? 20
+                            : 8;
   const screen = pages[selected] ? selected : defaultScreen;
   const member =
     members.find((m) => m.id === person && (screen !== 5 || m.pass)) ||
@@ -640,7 +644,7 @@ function Workspace() {
         <nav className="bottom">
           {group(4)}
           {group(8)}
-          {(r.cash || r.bar) && (
+          {!preview && (r.cash || r.bar) && (
             <button onClick={lock}>
               <LockKeyhole size={17} />
               Cambiar turno
@@ -730,6 +734,9 @@ function Workspace() {
           </button>
         </header>
         <div className="content" key={org + yr}>
+          {!idx.local && current.showcase && (
+            <Showcase org={current} busy={busy} />
+          )}
           <div className="title line">
             <h1>
               {screenTitle(

@@ -41,6 +41,18 @@ Necesitas Rust estable con Cargo y Node.js con npm. La compilación de WebAuthn 
 
 Los permisos adicionales de catálogo, configuración o alta en caja se asignan por cábila. Para un terminal compartido, asigna el rol explícito de cajero o camarero a la cuenta operativa y configura su PIN en **Mi cuenta**. Pulsa **Cambiar turno** en el terminal. Al entrar con correo y PIN solo se habilitan las funciones de caja o barra de esa cábila. Para salir del modo terminal, cierra la sesión. El calendario permite limitar estos permisos al horario asignado.
 
+## Probar roles en una cábila ficticia
+
+El selector está disponible en la demostración arrancada desde el código de esta versión. Solo lo ve quien ya administra una cábila de ejemplo. La base de producción, las cábilas sin datos de ejemplo y los terminales compartidos quedan fuera del selector.
+
+1. Entra en una cábila de ejemplo y pulsa **Cambiar rol** encima del título de la pantalla.
+2. Elige socio, camarero, cajero, cocina, acceso o invitado. Si eliges socio, selecciona un titular adulto activo. La lista muestra el número, el nombre, las cuotas pendientes y el tamaño de la familia. Se excluyen hogares vinculados a otras cuentas.
+3. Pulsa **Entrar como…**. La sesión queda limitada a esa cábila y al rol seleccionado, sin los permisos adicionales ni los turnos de la cuenta administradora. Los módulos desactivados de la cábila siguen desactivados. La barra superior identifica el rol en uso.
+4. Si quieres explorar una venta, imprime el carnet con QR fijo de una ficha de ejemplo con puntos y cambia a **Camarero**. Abre la caja si corresponde, marca los productos y cobra con ese código. Vuelve a **Socio**, elige la misma ficha y consulta los movimientos.
+5. Pulsa **Volver a administración** para recuperar las funciones habituales. El cambio afecta a las pestañas que comparten la sesión. Al cerrar sesión se borra la vista elegida.
+
+Las operaciones modifican la base ficticia. La identidad de las comunicaciones y el registro de actividad siguen siendo los de la cuenta que ha iniciado sesión. Los cambios de vista quedan registrados. Para ensayar el acceso de dos personas a la vez, asignar turnos o prestar el equipo a otra persona, utiliza cuentas independientes y sus permisos habituales.
+
 ## Mi cuenta y privacidad
 
 - El **Idioma del menú** se guarda por cuenta y cábila. Puedes elegir castellano, valenciano, inglés o el valor de la organización. La administración de plataforma puede editar los títulos. El cuerpo de las pantallas sigue en castellano.

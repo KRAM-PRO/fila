@@ -37,6 +37,7 @@ export type BrandKit = {
   report: string;
 };
 export type Org = {
+  showcase?: { role: string; member: number };
   send_invite: boolean;
   kit: BrandKit;
   rights: Rights;

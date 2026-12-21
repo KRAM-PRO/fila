@@ -49,6 +49,7 @@ impl Rights {
 }
 pub async fn scope(db: &mut AnyConnection, u: &User, org: &str) -> Result<Rights> {
     require(u.terminal.is_empty() || u.terminal == org)?;
+    require(u.preview_org.is_empty() || u.preview_org == org)?;
     let pair: Option<(String, i64, String, String, String, String)> = sqlx::query_as(
         "SELECT m.roles,coalesce(m.member_id,0),m.grants,p.disabled,COALESCE(NULLIF(m.menu_locale,''),p.locale),p.labels
          FROM membership m JOIN org_policy p ON p.org=m.org
@@ -58,10 +59,33 @@ pub async fn scope(db: &mut AnyConnection, u: &User, org: &str) -> Result<Rights
     .bind(&u.uid)
     .fetch_optional(&mut *db)
     .await?;
-    let (roles, mut member, grants, disabled, locale, labels) = pair.ok_or_else(denied)?;
+    let (mut roles, mut member, mut grants, disabled, locale, labels) = pair.ok_or_else(denied)?;
     let enabled = |key: &str| !disabled.split(',').any(|k| k == key);
+    let coverage = if u.preview_role.is_empty() {
+        shifts::coverage(db, org, &u.uid).await?
+    } else {
+        require(
+            showcase::allowed(db, u, org).await? && ROLES[1..].contains(&u.preview_role.as_str()),
+        )?;
+        roles = u.preview_role.clone();
+        grants.clear();
+        member = 0;
+        if roles == "socio" {
+            let free:i64=sqlx::query_scalar("SELECT COUNT(*) FROM roster r JOIN club b ON b.org=r.org AND b.active=r.yr
+                WHERE r.org=$1 AND r.id=$2 AND r.id=r.household AND r.enabled=1 AND r.minor=0
+                AND NOT EXISTS(SELECT 1 FROM roster d JOIN membership m ON m.org=d.org AND m.member_id=d.id
+                WHERE d.org=r.org AND d.yr=r.yr AND d.household=r.household AND m.uid<>$3)")
+                .bind(org).bind(u.preview_member).bind(&u.uid).fetch_one(&mut *db).await?;
+            if free == 1 {
+                member = u.preview_member;
+            }
+        }
+        shifts::Coverage {
+            only: Vec::new(),
+            active: Vec::new(),
+        }
+    };
     let mut list = roles.split(',').map(str::to_owned).collect::<Vec<_>>();
-    let coverage = shifts::coverage(db, org, &u.uid).await?;
     let admin = list.iter().any(|v| v == "admin") && u.terminal.is_empty();
     let mut fixed = list.clone();
     if admin {
@@ -119,6 +143,9 @@ pub async fn index(State(db): State<AnyPool>, h: HeaderMap) -> Output {
     let rows=sqlx::query_as::<_,Org>(&format!("{ORG_SELECT} JOIN membership m ON m.org=o.org WHERE m.uid=$1 AND ($2='' OR m.org=$2) ORDER BY CASE o.org WHEN 'lluna' THEN 0 ELSE 1 END,o.label")).bind(&u.uid).bind(&u.terminal).fetch_all(&mut *conn).await?;
     let mut orgs = vec![];
     for o in rows {
+        if !u.preview_org.is_empty() && u.preview_org != o.org {
+            continue;
+        }
         let rights = scope(&mut conn, &u, &o.org).await?;
         let years: Vec<i64> =
             sqlx::query_scalar("SELECT yr FROM demo_season WHERE org=$1 AND (yr<=(SELECT active FROM club WHERE org=$1) OR $2=1) ORDER BY yr DESC")
@@ -126,6 +153,11 @@ pub async fn index(State(db): State<AnyPool>, h: HeaderMap) -> Output {
                 .fetch_all(&mut *conn)
                 .await?;
         let mut row = json!(o);
+        if (rights.admin || !u.preview_role.is_empty())
+            && showcase::allowed(&mut conn, &u, &o.org).await?
+        {
+            row["showcase"] = json!({"role":if u.preview_role.is_empty(){"admin"}else{&u.preview_role},"member":u.preview_member});
+        }
         row["send_invite"] =
             json!(rights.admin && mail::invites(&o.org) && local(&mut conn).await?);
         row["kit"] = json!(crate::brand::kit::read(&mut conn, &o.org).await?);
@@ -359,7 +391,7 @@ pub struct Invitation {
 }
 pub async fn accept(State(db): State<AnyPool>, h: HeaderMap, Json(i): Json<Invitation>) -> Output {
     let u = user(&db, &h).await?;
-    require(u.root == 0 && u.terminal.is_empty())?;
+    require(u.root == 0 && u.terminal.is_empty() && u.preview_role.is_empty())?;
     let mut tx = db.begin().await?;
     redeem(&mut tx, &u.uid, &u.email, &i.invitation).await?;
     tx.commit().await?;

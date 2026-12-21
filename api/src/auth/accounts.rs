@@ -113,7 +113,14 @@ pub(super) async fn status(State(db): State<AnyPool>, h: HeaderMap) -> Output {
         .fetch_all(&db)
         .await?;
         Some(digest(
-            &serde_json::to_string(&(&u.sid, grants)).map_err(fail)?,
+            &serde_json::to_string(&(
+                &u.sid,
+                &u.preview_org,
+                &u.preview_role,
+                u.preview_member,
+                grants,
+            ))
+            .map_err(fail)?,
         ))
     } else {
         None
@@ -146,7 +153,7 @@ pub(super) async fn start(
         ("setup", email.clone())
     } else {
         let u = user(&db, &h).await?;
-        require(u.email == email && u.terminal.is_empty())?;
+        require(u.email == email && u.terminal.is_empty() && u.preview_role.is_empty())?;
         ("enable", u.uid)
     };
     limit(&db, &format!("setup:{owner}"), 8).await?;
@@ -284,7 +291,7 @@ pub(super) async fn logout(State(db): State<AnyPool>, h: HeaderMap) -> Result<Re
 }
 pub(super) async fn account(State(db): State<AnyPool>, h: HeaderMap) -> Output {
     let u = user(&db, &h).await?;
-    require(u.terminal.is_empty())?;
+    require(u.terminal.is_empty() && u.preview_role.is_empty())?;
     let (mfa,pin,mail_active):(i64,i64,i64)=sqlx::query_as("SELECT CAST(length(factor) AS BIGINT),CAST(length(pin_hash) AS BIGINT),mail_access FROM account WHERE uid=$1").bind(&u.uid).fetch_one(&db).await?;
     let production = local(&mut *db.acquire().await?).await?;
     let mail_ready = production && mail::enabled();
@@ -356,7 +363,9 @@ pub(super) async fn change(
     Json(v): Json<Change>,
 ) -> Output {
     let u = user(&db, &h).await?;
-    require(u.terminal.is_empty() || matches!(v, Change::Lock { .. }))?;
+    require(
+        u.preview_role.is_empty() && (u.terminal.is_empty() || matches!(v, Change::Lock { .. })),
+    )?;
     let mut codes = vec![];
     let msg = match v {
         Change::Recovery { current, code } => {

@@ -50,7 +50,7 @@ pub(super) async fn passkey(
     match input {
         Key::Enrol { password } => {
             let u = user(&db, &h).await?;
-            require(u.terminal.is_empty())?;
+            require(u.terminal.is_empty() && u.preview_role.is_empty())?;
             accounts::confirm(&db, &u, password).await?;
             let excluded = load(&db, &u.uid)
                 .await?
@@ -76,7 +76,7 @@ pub(super) async fn passkey(
         }
         Key::Save { ticket, credential } => {
             let u = user(&db, &h).await?;
-            require(u.terminal.is_empty())?;
+            require(u.terminal.is_empty() && u.preview_role.is_empty())?;
             let (sid, state) = consume(&db, "create-key", &ticket).await?;
             require(sid == u.sid)?;
             let pass = auth
