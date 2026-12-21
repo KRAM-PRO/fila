@@ -20,3 +20,6 @@ web/next-env.d.ts
 *.p12
 *.pfx
 fila-recuperacion*.txt
+
+*.fila
+*.partial

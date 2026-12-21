@@ -1,0 +1,277 @@
+use super::*;
+use sqlx::AnyPool;
+const PANEL: &str = "/api/platform";
+const SUPPORT: &str = "/api/platform/support/lluna";
+async fn fixtures() -> AnyPool {
+    populate("sqlite::memory:").await
+}
+async fn populate(database: &str) -> AnyPool {
+    let db = init(database).await.unwrap();
+    common::fixture(&db, "central", "admin", None).await;
+    sqlx::query("UPDATE account SET root=1,factor='fixture' WHERE uid='central'")
+        .execute(&db)
+        .await
+        .unwrap();
+    common::fixture(&db, "worker", "camarero,cajero", None).await;
+    db
+}
+async fn command(a: &Router, b: Value, status: u16) -> Value {
+    call(a, PANEL, "central", b, status).await.0
+}
+#[tokio::test]
+async fn platform_control_is_scoped_and_honours_suspension() {
+    let db = fixtures().await;
+    let a = app(db.clone());
+    let path = url("lluna");
+    call(&a, PANEL, "", Value::Null, 401).await;
+    call(&a, PANEL, "worker", Value::Null, 403).await;
+    let d = command(&a, Value::Null, 200).await;
+    assert_eq!(d["members"], 500);
+    assert!(!d.to_string().contains("@example.invalid"));
+    assert_eq!(d["orgs"].as_array().unwrap().len(), 3);
+    let status = |version, paused| json!({"action":"state","org":"lluna","version":version,"paused":paused,"reason":"Cambio de temporada"});
+    call(&a, PANEL, "worker", status(1, true), 403).await;
+    command(&a, status(1, true), 200).await;
+    for actor in ["worker", "central"] {
+        call(&a, &path, actor, Value::Null, 403).await;
+        call(&a, "/api/team/lluna", actor, Value::Null, 403).await;
+    }
+    let index = call(&a, "/api/demo", "central", Value::Null, 200).await.0;
+    assert_eq!(index["orgs"], json!([]));
+    command(&a, status(1, false), 409).await;
+    command(&a, status(2, false), 200).await;
+    let options = |disabled: Value| json!({"action":"configure","org":"lluna","version":3,"locale":"va","disabled":disabled,"labels":{"wallet":"El meu carnet"}});
+    command(&a, options(json!(["unknown"])), 422).await;
+    command(&a, options(json!(["bar", "tpv", "gate", "wallet"])), 200).await;
+    let data = call(&a, &path, "central", Value::Null, 200).await.0;
+    assert_eq!(data["rights"]["locale"], "va");
+    assert_eq!(data["rights"]["labels"]["wallet"], "El meu carnet");
+    assert!(!data["season"]["methods"].as_str().unwrap().contains("TPV"));
+    assert_eq!(data["members"][0]["pass"], "");
+    for actor in ["worker", "central"] {
+        call(&a,&path,actor,json!({"action":"sale","pass":"code","cart":{"agua":1},"key":Uuid::new_v4().to_string()}),403).await;
+        call(&a,&path,actor,json!({"action":"payment","member":1,"cents":100,"method":"TPV","key":Uuid::new_v4().to_string()}),403).await;
+    }
+    call(
+        &a,
+        "/api/check/lluna",
+        "central",
+        json!({"pass":"code"}),
+        403,
+    )
+    .await;
+}
+#[tokio::test]
+async fn handing_over_revokes_direct_access_and_requires_approval() {
+    let db = fixtures().await;
+    let a = app(db.clone());
+    call(
+        &a,
+        "/api/team/lluna",
+        "central",
+        json!({"action":"update","uid":"worker","assignment":{"roles":["admin"]}}),
+        200,
+    )
+    .await;
+    call(&a, &url("lluna"), "central", Value::Null, 403).await;
+    call(&a, "/api/team/lluna", "central", Value::Null, 403).await;
+    call(
+        &a,
+        SUPPORT,
+        "central",
+        json!({"action":"request","reason":"Comprobar el catálogo"}),
+        200,
+    )
+    .await;
+    let info = call(&a, "/api/team/lluna", "worker", Value::Null, 200)
+        .await
+        .0;
+    let ticket = &info["support"]["ticket"];
+    let approve = json!({"action":"approve","ticket":ticket});
+    let view = json!({"action":"inspect","ticket":ticket});
+    call(&a, SUPPORT, "central", approve.clone(), 403).await;
+    call(&a, SUPPORT, "central", view.clone(), 403).await;
+    call(&a, SUPPORT, "worker", approve, 200).await;
+    let result = call(&a, SUPPORT, "central", view.clone(), 200).await.0;
+    assert_eq!(result["accounts"], 1);
+    assert!(result.get("members").is_none());
+    call(&a, &url("lluna"), "central", Value::Null, 403).await;
+    call(
+        &a,
+        SUPPORT,
+        "worker",
+        json!({"action":"close","ticket":ticket}),
+        200,
+    )
+    .await;
+    call(&a, SUPPORT, "central", view, 403).await;
+    assert!(
+        command(&a, Value::Null, 200).await["events"]
+            .to_string()
+            .contains("Consulta de diagnóstico")
+    );
+}
+#[tokio::test]
+async fn isolated_demo_and_targeted_messages() {
+    let a = app(fixtures().await);
+    call(&a,"/api/organizations","central",json!({"org":"test","label":"Aula","starts":"2026-01-01","ends":"2027-01-01","sample":true}),200).await;
+    let msg =
+        json!({"action":"publish","title":"Aviso","body":"Prueba de barra","days":1,"org":"test"});
+    command(&a, msg, 200).await;
+    let demo = call(&a, &url("test"), "central", Value::Null, 200).await.0;
+    assert_eq!(demo["members"].as_array().unwrap().len(), 45);
+    let id = &demo["notices"][0]["id"];
+    assert!(id.is_string());
+    let other = call(&a, &url("lluna"), "worker", Value::Null, 200).await.0;
+    assert_eq!(other["notices"], json!([]));
+    command(&a, json!({"action":"withdraw","id":id}), 200).await;
+    assert_eq!(
+        call(&a, &url("test"), "central", Value::Null, 200).await.0["notices"],
+        json!([])
+    );
+}
+#[tokio::test]
+async fn snapshots_are_encrypted_and_recovered_separately() {
+    use argon2::{Argon2, PasswordHasher, password_hash::SaltString};
+
+    let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+    std::fs::create_dir(&dir).unwrap();
+    let db = populate(&format!("sqlite://{}/test.sqlite?mode=rwc", dir.display())).await;
+    let pw = Uuid::new_v4().to_string();
+    let hash = Argon2::default()
+        .hash_password(pw.as_bytes(), &SaltString::generate(&mut rand::rngs::OsRng))
+        .unwrap()
+        .to_string();
+    sqlx::query("UPDATE account SET password_hash=$1 WHERE root=1")
+        .bind(hash)
+        .execute(&db)
+        .await
+        .unwrap();
+    let a = fila_api::app_with_storage(db.clone(), fila_api::auth::Vault::temporary(), dir.clone());
+    let path = "/api/platform/backup";
+    call(&a, path, "worker", json!({"action":"create"}), 403).await;
+    let result = call(&a, path, "central", json!({"action":"create"}), 200)
+        .await
+        .0;
+    let id = &result["id"];
+    let panel = command(&a, Value::Null, 200).await;
+    assert_eq!(panel["backups"][0]["id"], *id);
+    let file = dir
+        .join("copias")
+        .join(panel["instance"].as_str().unwrap())
+        .join(format!("{}.fila", id.as_str().unwrap()));
+    let content = std::fs::read_to_string(&file).unwrap();
+    assert!(!content.contains("SQLite format"));
+    let verify = json!({"action":"verify","id":id});
+    call(&a, path, "central", verify.clone(), 200).await;
+    call(
+        &a,
+        path,
+        "central",
+        json!({"action":"restore","password":"incorrecta","id":id}),
+        422,
+    )
+    .await;
+    let r = call(
+        &a,
+        path,
+        "central",
+        json!({"action":"restore","password":pw,"id":id}),
+        200,
+    )
+    .await
+    .0;
+    let recovered = sqlx::SqlitePool::connect_with(
+        sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(dir.join(r["file"].as_str().unwrap()))
+            .read_only(true),
+    )
+    .await
+    .unwrap();
+    let counts: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM access_session),(SELECT COUNT(*) FROM demo_member)",
+    )
+    .fetch_one(&recovered)
+    .await
+    .unwrap();
+    assert_eq!(counts, (0, 500));
+    recovered.close().await;
+    std::fs::write(&file, format!("A{content}")).unwrap();
+    call(&a, path, "central", verify, 422).await;
+    call(&a, PANEL, "central", Value::Null, 200).await;
+    db.close().await;
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
+async fn session_receipts_are_scoped_monotonic_and_removed_on_logout() {
+    let a = app(fixtures().await);
+    let path = "/api/sync/lluna";
+    let receipt = |n| json!({"revision":n});
+    call(&a, "/api/sync/alba", "worker", receipt(1), 403).await;
+    call(&a, path, "worker", receipt(1000), 422).await;
+    call(&a, path, "worker", receipt(1), 200).await;
+    let summary = command(&a, Value::Null, 200).await;
+    assert_eq!(summary["sync"][0][1], 1);
+    assert_eq!(summary["sync"][0][2], 0);
+    call(&a,&url("lluna"),"worker",json!({"action":"payment","key":Uuid::new_v4().to_string(),"member":1,"method":"Efectivo","cents":100}),200).await;
+    assert_eq!(command(&a, Value::Null, 200).await["sync"][0][2], 1);
+    call(&a, path, "worker", receipt(2), 200).await;
+    call(&a, path, "worker", receipt(1), 200).await;
+    assert_eq!(command(&a, Value::Null, 200).await["sync"][0][2], 0);
+    call(&a, "/api/auth/logout", "worker", json!({}), 200).await;
+    assert_eq!(command(&a, Value::Null, 200).await["sync"], json!([]));
+}
+#[tokio::test]
+async fn changing_providers_preserves_tenant_preferences_and_last_method() {
+    let a = app(fixtures().await);
+    let ops = |v, d: Value| json!({"action":"configure","org":"lluna","version":v,"locale":"es","disabled":d,"labels":{}});
+    let settings = |methods: Value| json!({"action":"settings","accent":"#126653","emblem":"luna","starts":"2026-03-01","ends":"2027-03-01","methods":methods});
+    let p = &url("lluna");
+    call(&a, p, "central", settings(json!(["TPV"])), 200).await;
+    command(&a, ops(1, json!(["tpv"])), 422).await;
+    call(&a, p, "central", settings(json!(["TPV", "Efectivo"])), 200).await;
+    command(&a, ops(1, json!(["tpv"])), 200).await;
+    call(&a, p, "central", settings(json!(["TPV"])), 422).await;
+    call(&a, p, "central", settings(json!(["Efectivo"])), 200).await;
+    command(&a, ops(2, json!([])), 200).await;
+    let d = call(&a, p, "central", Value::Null, 200).await.0;
+    assert_eq!(d["season"]["methods"], "Efectivo,TPV");
+}
+
+#[tokio::test]
+async fn restored_account_can_replace_recovery_codes_with_a_fresh_factor() {
+    let db = init("sqlite::memory:").await.unwrap();
+    let a = app(db.clone());
+    let email = "recovery@example.invalid";
+    let password = Uuid::new_v4().to_string();
+    let setup = call(&a, "/api/auth/start", "", json!({"email":email}), 200)
+        .await
+        .0;
+    let otp = TOTP::from_url(setup["uri"].as_str().unwrap()).unwrap();
+    let (old,sid)=call(&a,"/api/auth/register","",json!({"email":email,"name":"Cuenta de prueba","password":password,"ticket":setup["ticket"],"code":otp.generate_current().unwrap()}),200).await;
+    sqlx::query("DELETE FROM recovery_code")
+        .execute(&db)
+        .await
+        .unwrap();
+    let renew = |code: &str| json!({"action":"recovery","current":password,"code":code});
+    call(&a, "/api/auth/account", &sid, renew("incorrecto"), 422).await;
+    // Simulate the passage of one TOTP period without sleeping.
+    sqlx::query("UPDATE account SET last_code=last_code-1")
+        .execute(&db)
+        .await
+        .unwrap();
+    let result = call(
+        &a,
+        "/api/auth/account",
+        &sid,
+        renew(&otp.generate_current().unwrap()),
+        200,
+    )
+    .await
+    .0;
+    assert_eq!(result["codes"].as_array().unwrap().len(), 6);
+    let login = |c: &Value| json!({"email":email,"password":password,"code":c});
+    call(&a, "/api/auth/login", "", login(&old["codes"][0]), 422).await;
+    call(&a, "/api/auth/login", "", login(&result["codes"][0]), 200).await;
+}

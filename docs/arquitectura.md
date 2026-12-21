@@ -1,6 +1,6 @@
 # Arquitectura de Filà
 
-## Versión local de la fase 3
+## Versión local de la fase 4
 
 El navegador utiliza un único origen local. Next.js sirve la interfaz y reenvía las peticiones de `/api` al proceso Axum. El backend controla precios en puntos, estado de la cuota, permisos de venta por edad y disponibilidad. SQLx ejecuta migraciones versionadas. La demo utiliza SQLite con claves foráneas activas y una conexión para serializar escrituras. La ruta de PostgreSQL emplea el mismo esquema, marcadores de parámetros numerados y tipos comunes.
 
@@ -11,6 +11,7 @@ El navegador utiliza un único origen local. Next.js sirve la interfaz y reenví
 | `api/src/lib.rs` | Inicio del almacén, rutas de lectura y tratamiento de errores |
 | `api/src/brand.rs` | Validar archivos, normalizar iconos a PNG y crear el manifiesto de cada cábila |
 | `api/src/auth` | Identidad, sesiones, llaves, organizaciones, invitaciones, roles y permisos |
+| `api/src/auth/platform` | Políticas por cábila, soporte temporal, avisos, estado, auditoría y recuperación SQLite |
 | `api/src/write.rs` | Operaciones de cobro, venta, alta, catálogo y configuración |
 | `web/app` | Interfaz, validación de formularios, selección de contexto, generación de QR y lectura local de cámara |
 | `api/tests` | Pruebas sobre bases de datos temporales |
@@ -26,6 +27,10 @@ El navegador utiliza un único origen local. Next.js sirve la interfaz y reenví
 | `GET/POST /api/team/{org}` | Consultar el equipo, invitar y administrar permisos |
 | `POST /api/invitations` | Aceptar una invitación con una cuenta existente |
 | `POST /api/check/{org}` | Comprobar un carnet de la temporada actual sin devolver saldo |
+| `GET/POST /api/platform` | Panel global, módulos, idiomas, estado de las cábilas y comunicados |
+| `POST /api/platform/support/{org}` | Solicitar, aprobar, consultar o cerrar el diagnóstico de una cábila delegada |
+| `POST /api/platform/backup` | Crear, verificar o restaurar una copia local en otro archivo |
+| `POST /api/sync/{org}` | Confirmar la versión recibida por la sesión de la cábila actual |
 | `GET /api/health` | Estado del proceso y modo de demostración |
 | `GET /api/demo` | Cuenta, cábilas asignadas, permisos y temporadas por organización |
 | `GET /api/demo/{org}/{yr}` | Datos de la temporada filtrados por rol y familia |
@@ -46,7 +51,7 @@ Las migraciones 0003 y 0004 añaden cuentas y permisos sin regenerar las tablas 
 
 | Rol | Acceso actual en la demo |
 |---|---|
-| Superadministrador | Alta inicial con segundo factor obligatorio. Crea cábilas y administra las de la demo. |
+| Superadministrador | Alta inicial con segundo factor obligatorio. Crea, suspende y reactiva cábilas. Gestiona las que todavía no tienen administrador propio. |
 | Administrador | Resumen, equipo, configuración, cuotas, catálogo, carnets y operaciones. |
 | Socio | Cuota y movimientos familiares. QR propio y de menores a cargo del titular. El adulto puede simular un pago por TPV desde su ficha. |
 | Cajero | Consultar las cuotas y registrar cobros. Este rol por sí solo no da acceso a los QR. |
@@ -61,11 +66,29 @@ Las contraseñas y PIN se guardan mediante Argon2id y los secretos TOTP se cifra
 
 El estado inicial, la salud de la API, los iconos y manifiestos son consultables sin sesión. Solo debe atender en la interfaz local de un equipo de confianza. La primera persona con acceso local puede completar el alta inicial. La demo no verifica correos externamente. El acceso con llaves está limitado al origen `http://localhost:3275` y requiere un navegador y autenticador compatibles.
 
+## Superadministración
+
+Las migraciones 0005 y 0006 separan los ajustes de plataforma de los datos de las temporadas. Cada alta crea una política de organización. La administración central dispone de acceso local durante el alta. La primera asignación de un administrador propio retira esa pertenencia central e invalida las invitaciones pendientes emitidas por la cuenta central. En instalaciones que venían de la fase 3 también se aplica al arrancar. La administración central sigue funcionando aunque se suspendan o deleguen todas las cábilas.
+
+El servidor comprueba la pertenencia y la suspensión antes de servir los datos locales. Cada política tiene una versión que impide que una edición antigua sobrescriba cambios posteriores. Al suspender una organización se invalidan sus invitaciones, soporte y turnos de terminal. El estado de la sesión incorpora la versión de sus políticas. El servidor aplica las restricciones desde la siguiente solicitud aunque la pestaña aún muestre datos anteriores.
+
+Los módulos regulan el acceso a caja, barra, carnets, cocina, invitados y control de acceso. TPV y domiciliación son integraciones simuladas. El servidor limita los métodos de cada temporada a los habilitados en la plataforma, protege la última opción disponible y conserva las preferencias locales. La cábila puede seguir contabilizando sus ingresos sin pagar una suscripción a Filà.
+
+La cuenta central puede pedir un diagnóstico durante 24 horas. Otro usuario con administración en la entidad debe aprobarlo. Autoriza 30 minutos de lectura de parámetros y recuentos concretos. Se comprueba el identificador de solicitud en cada operación, se impide la autoaprobación y se invalida el acceso al retirar los permisos del aprobador. La auditoría registra el actor, la entidad, la fecha y la acción. La sesión de soporte no permite suplantar usuarios ni leer fichas, QR o movimientos.
+
+El panel de estado agrupa los errores HTTP desde el último inicio y presenta los totales de la instalación sin listar personas. El cliente confirma la revisión de la temporada actual después de cargar los datos. El contador de revisiones avanza junto a los cambios de negocio. La aplicación distingue sesiones al día de sesiones pendientes, excluye las caducadas y elimina la confirmación al cerrar sesión. Una pestaña con datos antiguos no puede reducir una revisión ya confirmada. La replicación entre servidores y el trabajo desconectado corresponden a otra fase.
+
+### Copias y preparación del instalable
+
+El ejecutable admite una ruta de datos independiente mediante `FILA_DATA_DIR`. El instalable final podrá actualizar los componentes sin reemplazar los datos. El empaquetado y la actualización automática quedan para la fase de distribución. Consulta [la guía local](guia-local.md) para probar la aplicación desde el código fuente.
+
+En SQLite, [VACUUM INTO](https://www.sqlite.org/lang_vacuum.html) genera una instantánea en el directorio privado de la instalación. La API comprueba la integridad y las claves foráneas, cifra el contenido con la clave local y lo guarda en un archivo `.fila`. El límite de 128 MiB corresponde al tamaño de la base antes del cifrado. El cliente solo puede elegir identificadores de copia. El servidor comprueba que la instantánea pertenezca a esta instalación. Se requiere la contraseña para restaurar a un archivo nuevo y se eliminan sesiones, códigos de recuperación, soporte e invitaciones de esa copia. El nuevo archivo tiene su propio identificador de instalación. El administrador del equipo debe proteger el directorio de datos, la clave y los archivos recuperados. La copia contiene datos de todas las cábilas y es independiente del permiso de diagnóstico. Esta función no está habilitada para PostgreSQL.
+
 ## Evolución acordada
 
 | Área | Siguiente separación prevista |
 |---|---|
-| Acceso | Proveedores de identidad externos, entrega de enlaces de acceso, permisos temporales y soporte autorizado por cada entidad. |
+| Acceso | Proveedores de identidad externos, entrega de enlaces de acceso, permisos temporales asociados a turnos y nuevos flujos de recuperación. |
 | Cuotas | Versionar las reglas por temporada, planes de vencimientos, titulares y personas cubiertas. Mantener el importe contratado aunque cambien las tarifas. |
 | Tesorería | Adaptadores por proveedor. Conciliar identificadores externos y extractos Norma 43 con pagos y recibos. Registrar devoluciones y correcciones como movimientos compensatorios. |
 | Monederos | Distinguir puntos por origen, vencimiento y titular. Aplicar primero el lote elegible que venza antes. Registrar transferencias con sus dos anotaciones. |

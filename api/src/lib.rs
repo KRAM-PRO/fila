@@ -56,6 +56,18 @@ pub async fn init(url: &str) -> Result<AnyPool, Box<dyn std::error::Error>> {
         .await?;
     sqlx::migrate!("./migrations").run(&pool).await?;
     seed::init(&pool).await?;
+    sqlx::query(
+        "INSERT INTO org_policy(org,sample)
+         SELECT org,CASE WHEN org IN ('lluna','alba','torres') THEN 1 ELSE 0 END
+         FROM demo_org WHERE org NOT IN (SELECT org FROM org_policy) ON CONFLICT DO NOTHING",
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query("INSERT INTO installation(singleton,instance) VALUES(1,$1) ON CONFLICT DO NOTHING")
+        .bind(uuid::Uuid::new_v4().to_string())
+        .execute(&pool)
+        .await?;
+    auth::platform::handover_existing(&pool).await?;
     Ok(pool)
 }
 
@@ -63,6 +75,9 @@ pub fn app(pool: AnyPool) -> Router {
     app_with_vault(pool, auth::Vault::temporary())
 }
 pub fn app_with_vault(pool: AnyPool, vault: auth::Vault) -> Router {
+    app_with_storage(pool, vault, std::path::PathBuf::new())
+}
+pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::PathBuf) -> Router {
     Router::new()
         .route(
             "/api/health",
@@ -79,6 +94,7 @@ pub fn app_with_vault(pool: AnyPool, vault: auth::Vault) -> Router {
         .layer(axum::extract::DefaultBodyLimit::max(brand::MAX_UPLOAD))
         .merge(auth::routes())
         .layer(axum::middleware::from_fn(auth::guard))
+        .layer(axum::Extension(auth::platform::Runtime::new(data)))
         .layer(axum::Extension(vault))
         .with_state(pool)
 }
@@ -133,7 +149,7 @@ struct Season {
     methods: String,
 }
 
-const ORG_SELECT: &str = "SELECT o.org, o.label, o.accent, o.emblem, COALESCE(i.revision,'') AS revision FROM demo_org o LEFT JOIN demo_icon i ON i.org=o.org";
+const ORG_SELECT: &str = "SELECT o.org, o.label, o.accent, o.emblem, COALESCE(i.revision,'') AS revision FROM demo_org o JOIN org_policy pol ON pol.org=o.org AND pol.paused=0 LEFT JOIN demo_icon i ON i.org=o.org";
 async fn summary(
     State(pool): State<AnyPool>,
     h: axum::http::HeaderMap,
@@ -147,11 +163,18 @@ async fn summary(
             .await?;
     }
     let r = auth::team::scope(&mut tx, &u, &org).await?;
-    let season = sqlx::query_as::<_, Season>("SELECT * FROM demo_season WHERE org=$1 AND yr=$2")
-        .bind(&org)
-        .bind(yr)
-        .fetch_one(&mut *tx)
-        .await?;
+    let mut season =
+        sqlx::query_as::<_, Season>("SELECT * FROM demo_season WHERE org=$1 AND yr=$2")
+            .bind(&org)
+            .bind(yr)
+            .fetch_one(&mut *tx)
+            .await?;
+    season.methods = season
+        .methods
+        .split(',')
+        .filter(|m| r.allows_payment(m))
+        .collect::<Vec<_>>()
+        .join(",");
     let general = r.admin || r.cash;
     let mut members = vec![];
     let mut fees = vec![];
@@ -160,7 +183,7 @@ async fn summary(
     if general || r.wallet {
         let own = if general { 0 } else { r.member };
         members=sqlx::query_as::<_,Member>("SELECT m.* FROM demo_member m JOIN demo_fee f ON f.org=m.org AND f.household=m.household WHERE m.org=$1 AND f.yr=$2 AND ($3=0 OR m.household=(SELECT household FROM demo_member WHERE org=$1 AND id=$3)) ORDER BY m.id").bind(&org).bind(yr).bind(own).fetch_all(&mut *tx).await?;
-        if !r.admin {
+        if !r.admin || !r.wallet {
             for m in &mut members {
                 if !r.wallet || m.id != r.member && !(r.member == m.household && m.minor != 0) {
                     m.pass.clear();
@@ -184,8 +207,17 @@ async fn summary(
             }
         }
     }
+    let revision: i64 = sqlx::query_scalar("SELECT data_rev FROM org_policy WHERE org=$1")
+        .bind(&org)
+        .fetch_one(&mut *tx)
+        .await?;
+    let support_pending = r.admin
+        && auth::platform::request(&mut tx, &org)
+            .await?
+            .is_some_and(|s| s.approved == 0);
+    let notices = auth::platform::notices(&mut tx, &org).await?;
     tx.commit().await?;
     Ok(Json(
-        json!({"season":season,"members":members,"fees":fees,"items":items,"entries":entries,"rights":r}),
+        json!({"revision":revision,"supportPending":support_pending,"notices":notices,"season":season,"members":members,"fees":fees,"items":items,"entries":entries,"rights":r}),
     ))
 }

@@ -27,7 +27,7 @@ case "${1:-all}" in
     done
     curl -sf --max-time 1 http://127.0.0.1:4275/api/health >/dev/null
     npm --prefix web run build
-    echo "Abre http://127.0.0.1:3275 en Orca"
+    echo "Abre http://127.0.0.1:3275 en tu navegador"
     npm --prefix web run start
     ;;
   *) echo "Usa ./scripts/demo.sh [api|web|check|all]" >&2; exit 1 ;;

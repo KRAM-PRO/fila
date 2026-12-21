@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 mod accounts;
 mod keys;
+pub mod platform;
 pub mod team;
 pub type Result<T> = std::result::Result<T, Problem>;
 pub fn now() -> i64 {
@@ -84,6 +85,13 @@ pub fn require(ok: bool) -> Result<()> {
 }
 pub fn routes() -> Router<AnyPool> {
     Router::new()
+        .route(
+            "/api/platform",
+            get(platform::dashboard).post(platform::change),
+        )
+        .route("/api/platform/backup", post(platform::backup::operate))
+        .route("/api/platform/support/{org}", post(platform::support))
+        .route("/api/sync/{org}", post(platform::acknowledge))
         .route("/api/auth/status", get(accounts::status))
         .route("/api/auth/start", post(accounts::start))
         .route("/api/auth/register", post(accounts::register))
@@ -102,6 +110,7 @@ pub fn routes() -> Router<AnyPool> {
         .layer(axum::extract::DefaultBodyLimit::max(32 * 1024))
 }
 pub async fn guard(req: Request, next: Next) -> Response {
+    let runtime = req.extensions().get::<platform::Runtime>().cloned();
     let h = req.headers();
     if req.method() != "GET" && req.method() != "HEAD" {
         let source = h.get("origin").and_then(|v| v.to_str().ok());
@@ -116,6 +125,9 @@ pub async fn guard(req: Request, next: Next) -> Response {
         }
     }
     let mut r = next.run(req).await;
+    if let Some(runtime) = runtime {
+        runtime.record(r.status())
+    }
     r.headers_mut().insert(
         "x-fila-origin",
         header::HeaderValue::from_static("KSI-FILA-C62D-47E3"),

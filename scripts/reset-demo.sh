@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")/.."
-if [ -n "${FILA_DEMO_DATABASE_URL:-}" ]; then
+if [ -n "${FILA_DEMO_DATABASE_URL:-}" ] || [ -n "${FILA_DATA_DIR:-}" ]; then
     echo "La regeneración solo admite la base de demostración SQLite predeterminada." >&2
     exit 1
 fi

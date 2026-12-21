@@ -1,0 +1,369 @@
+.platform .content {
+  max-width: 1300px;
+}
+.p-mode,
+.p-unit,
+.p-foot,
+.p-state,
+.p-backup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.p-mode {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--faint);
+  color: var(--ink-accent);
+}
+.p-mode small {
+  margin-bottom: 3px;
+  font-size: 11px;
+}
+.p-metrics {
+  display: grid;
+  grid-template-columns: 1.42fr 1fr 1fr;
+  gap: 18px;
+}
+.p-metric,
+.hero.p-hero {
+  padding: 23px;
+  min-height: 155px;
+}
+.p-metric .row,
+.p-hero .row {
+  font-weight: 710;
+  font-size: 13px;
+  gap: 8px;
+}
+.p-metric .row svg {
+  color: var(--link);
+}
+.p-hero .hero-copy {
+  width: 100%;
+}
+.p-hero .scene {
+  max-width: 95%;
+  mask-image: linear-gradient(to right, transparent 11%, black 78%);
+}
+.p-hero strong,
+.p-metric strong {
+  display: block;
+  font-size: clamp(32px, 3vw, 44px);
+  line-height: 1.1;
+  letter-spacing: -0.05em;
+  margin: 16px 0 10px;
+  font-weight: 790;
+  font-variant-numeric: tabular-nums;
+}
+.p-hero strong {
+  font-size: clamp(40px, 3.8vw, 52px);
+  margin-top: 11px;
+}
+.p-hero strong span {
+  font-size: 16px;
+  letter-spacing: 0;
+  font-weight: 570;
+  opacity: 0.85;
+}
+.p-hero small {
+  color: #dcf6ec;
+}
+.p-metric progress {
+  display: block;
+  height: 5px;
+  margin: 0 0 7px;
+  width: 100%;
+  accent-color: var(--accent);
+}
+.p-metric:nth-child(2) small {
+  margin-top: 20px;
+}
+.p-filter {
+  padding: 18px 22px;
+  gap: 14px;
+}
+.p-filter select,
+.platform dialog select {
+  appearance: auto;
+}
+.p-filter select {
+  max-width: 168px;
+  color: var(--muted);
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 660;
+}
+.p-head {
+  background: var(--faint);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.p-row {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.35fr) minmax(110px, 0.65fr) minmax(65px, 0.5fr)
+    175px;
+  gap: 12px;
+  align-items: center;
+  padding: 18px 24px;
+  border-top: 1px solid var(--line);
+}
+.p-row.p-head {
+  padding-block: 12px;
+}
+.p-head span:last-child {
+  text-align: right;
+}
+.p-unit {
+  min-width: 0;
+  gap: 12px;
+}
+.p-unit div,
+.platform .stack,
+.p-log div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.p-unit small,
+.p-log div small,
+.p-backup small {
+  margin-top: 4px;
+}
+.p-initial {
+  width: 39px;
+  height: 39px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 800;
+  background: color-mix(in srgb, var(--accent) 12%, white);
+  color: var(--legible);
+}
+.p-state {
+  justify-self: start;
+  gap: 6px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 730;
+  background: #e6f5eb;
+  color: #126346;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+.p-state i {
+  background: currentColor;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.p-state.paused {
+  background: #fff1df;
+  color: #864915;
+}
+.p-count {
+  font-weight: 640;
+  font-size: 13px;
+  color: var(--muted);
+}
+.p-controls {
+  justify-content: flex-end;
+  gap: 3px;
+}
+.p-controls .link {
+  margin-right: 8px;
+  min-height: 36px;
+}
+.p-foot {
+  font-size: 12px;
+  color: var(--muted);
+  gap: 7px;
+  padding: 0 5px;
+}
+.p-toggle {
+  border: 1px solid var(--line);
+  padding: 11px 9px;
+  border-radius: 11px;
+}
+.p-toggle:has(input:checked) {
+  background: var(--soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+.p-log,
+.p-backup {
+  justify-content: space-between;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  gap: 16px;
+}
+.p-log > small {
+  flex-shrink: 0;
+}
+.p-danger {
+  background: #a53c31;
+  color: white;
+}
+.p-body,
+.broadcast p {
+  white-space: pre-line;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.broadcast {
+  border-radius: 12px;
+  padding: 16px 18px;
+  background: var(--soft);
+  color: var(--ink-accent);
+  margin-bottom: 18px;
+  overflow-wrap: anywhere;
+}
+.broadcast p {
+  margin-top: 6px;
+}
+.p-path {
+  display: block;
+  background: var(--faint);
+  border-radius: 10px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.p-empty {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  text-align: center;
+  padding: 54px 25px;
+  gap: 16px;
+}
+.p-empty > svg {
+  color: var(--link);
+}
+.p-empty p {
+  max-width: 420px;
+}
+.platform textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--surface, white);
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  padding: 11px;
+  resize: vertical;
+}
+.platform dialog h2 {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+@media (max-width: 1170px) {
+  .p-row {
+    padding-inline: 17px;
+  }
+  .p-metrics {
+    gap: 13px;
+  }
+  .p-metric,
+  .hero.p-hero {
+    padding: 18px;
+  }
+  .p-hero .scene {
+    max-width: 92%;
+  }
+}
+@media (max-width: 780px) {
+  .platform .title h1 {
+    font-size: 24px;
+  }
+  .platform .title .primary {
+    padding: 0 12px;
+    font-size: 12px;
+    min-height: 41px;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .p-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .p-hero {
+    grid-column: span 2;
+  }
+  .hero.p-hero,
+  .p-metric {
+    min-height: 135px;
+    padding: 16px;
+  }
+  .p-metric .row {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .p-metric strong {
+    margin: 12px 0 8px;
+  }
+  .p-metric small {
+    font-size: 11px;
+  }
+  .p-head {
+    display: none;
+  }
+  .p-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 13px;
+    padding: 14px 16px;
+  }
+  .p-controls {
+    grid-column: span 2;
+    justify-content: flex-end;
+    gap: 7px;
+  }
+  .p-count {
+    display: none;
+  }
+  .p-controls .link {
+    margin-right: auto;
+  }
+  .p-state {
+    font-size: 11px;
+    padding: 5px 8px;
+    justify-self: end;
+  }
+  .p-filter {
+    padding: 12px;
+    gap: 8px;
+  }
+  .p-filter select {
+    width: 39%;
+    padding: 7px;
+  }
+  .p-unit {
+    gap: 9px;
+  }
+  .p-filter input {
+    font-size: 13px;
+  }
+  .p-log,
+  .p-backup {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .p-backup .row {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .platform header {
+    gap: 8px;
+  }
+  .platform .crumb {
+    font-size: 12px;
+  }
+  .p-foot {
+    align-items: flex-start;
+  }
+  .p-toggle {
+    padding: 10px 6px;
+    font-size: 12px;
+  }
+}

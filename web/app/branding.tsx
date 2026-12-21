@@ -432,22 +432,28 @@ export function Config({
               <div className="divider" />
               <h2>Métodos de pago simulados</h2>
               <div className="checks">
-                {["Efectivo", "TPV", "Domiciliación"].map((s) => (
-                  <label key={s} className="check">
-                    <input
-                      type="checkbox"
-                      checked={methods.includes(s)}
-                      onChange={(e) =>
-                        setMethods(
-                          e.target.checked
-                            ? [...methods, s]
-                            : methods.filter((m) => m !== s),
-                        )
-                      }
-                    />
-                    {s}
-                  </label>
-                ))}
+                {["Efectivo", "TPV", "Domiciliación"]
+                  .filter(
+                    (m) =>
+                      m === "Efectivo" ||
+                      (m === "TPV" ? org.rights.tpv : org.rights.debit),
+                  )
+                  .map((s) => (
+                    <label key={s} className="check">
+                      <input
+                        type="checkbox"
+                        checked={methods.includes(s)}
+                        onChange={(e) =>
+                          setMethods(
+                            e.target.checked
+                              ? [...methods, s]
+                              : methods.filter((m) => m !== s),
+                          )
+                        }
+                      />
+                      {s}
+                    </label>
+                  ))}
               </div>
             </fieldset>
           )}

@@ -16,6 +16,10 @@ export type Rights = {
   gate: boolean;
   kitchen: boolean;
   guest: boolean;
+  debit: boolean;
+  tpv: boolean;
+  locale: string;
+  labels: Record<string, string>;
   roles: string[];
   member: number;
 };
@@ -28,7 +32,7 @@ export type Org = {
   emblem: string;
   revision: string;
 };
-export type Index = { orgs: Org[]; current: number; user: Who };
+export type Index = { paused: number; orgs: Org[]; current: number; user: Who };
 export type Member = {
   id: number;
   household: number;
@@ -66,6 +70,9 @@ export type Season = {
   methods: string;
 };
 export type Data = {
+  revision: number;
+  supportPending: boolean;
+  notices: { id: string; title: string; body: string; expires: number }[];
   rights: Rights;
   season: Season;
   members: Member[];

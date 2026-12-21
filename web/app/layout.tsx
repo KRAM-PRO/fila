@@ -2,6 +2,7 @@ import "@fontsource-variable/manrope";
 import "./style.css";
 import "./design.css";
 import "./access.css";
+import "./platform.css";
 import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Filà · Gestión de cábilas",

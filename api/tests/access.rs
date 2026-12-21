@@ -360,3 +360,6 @@ async fn revoked_and_expired_invitations_cannot_create_accounts() {
     assert_eq!(orgs["orgs"][0]["rights"]["enrol"], true);
     assert_eq!(orgs["orgs"][0]["rights"]["catalog"], false);
 }
+
+#[path = "access/platform.rs"]
+mod platform;

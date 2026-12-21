@@ -20,7 +20,6 @@ import {
   Shield,
   ScanLine,
   ShieldAlert,
-  Plus,
 } from "lucide-react";
 import { api, Org, Member, Who, memberLabel, when } from "./model";
 import { Modal } from "./common";
@@ -47,6 +46,7 @@ type Status = {
   active: boolean;
   locked: boolean;
   revision: string | null;
+  platformSession?: string;
 };
 type Setup = { ticket: string; secret: string; uri: string };
 type LoginResult = { factor?: boolean; codes?: string[] };
@@ -276,7 +276,14 @@ export function Gate({ children }: { children: ReactNode }) {
       if (!document.hidden) {
         const r = await api<Status>("/api/auth/status").catch(() => null);
         if (r && !r.active) set(r);
-        else if (r && r.revision !== s?.revision) location.reload();
+        else if (r && r.revision !== s?.revision) {
+          const central =
+            r.platformSession &&
+            r.platformSession === s?.platformSession &&
+            !new URLSearchParams(location.search).has("cabila");
+          if (central) set(r);
+          else location.reload();
+        }
       }
     };
     const tick = setInterval(verify, 45000);
@@ -290,7 +297,7 @@ export function Gate({ children }: { children: ReactNode }) {
       window.removeEventListener("pointerdown", reset);
       window.removeEventListener("keydown", reset);
     };
-  }, [s?.active, s?.revision]);
+  }, [s?.active, s?.revision, s?.platformSession]);
   if (!s)
     return (
       <main className="loading">
@@ -449,7 +456,7 @@ function Login({ status, invite }: { status: Status; invite: string }) {
   if (codes)
     return (
       <div className="login-card">
-        <Codes codes={codes} done={() => location.reload()} />
+        <Codes codes={codes} done={() => location.assign("/")} />
       </div>
     );
   return (
@@ -477,7 +484,7 @@ function Login({ status, invite }: { status: Status; invite: string }) {
         {!setup && !factor && (
           <p className="hint">
             {first
-              ? "Esta primera cuenta gestionará todas las cábilas. Necesitarás una aplicación de autenticación en el móvil."
+              ? "Esta primera cuenta gestionará la plataforma. Necesitarás una aplicación de autenticación en el móvil."
               : register
                 ? "Usa el correo asociado a tu invitación."
                 : pin
@@ -667,6 +674,7 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
   const options: Record<string, string> = {
     password: "Cambiar contraseña",
     enable: "Activar segundo factor",
+    recovery: "Renovar códigos de recuperación",
     pin: "Configurar PIN de turno",
     "add-key": "Registrar llave de acceso",
   };
@@ -698,6 +706,7 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
                 current: password,
               };
               if (mode === "password") body.password = value;
+              if (mode === "recovery") body.code = value;
               if (mode === "pin") body.pin = value;
               if (mode === "enable" && setup) {
                 body.code = value;
@@ -733,6 +742,15 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
                 />
               </label>
             )}
+            {mode === "recovery" && (
+              <>
+                <p className="hint">
+                  Se invalidarán los códigos de recuperación anteriores. Si
+                  acabas de entrar, espera al siguiente código del autenticador.
+                </p>
+                <Factor code={value} set={entry} />
+              </>
+            )}
             {mode === "enable" && setup && (
               <Factor setup={setup} code={value} set={entry} />
             )}
@@ -748,6 +766,7 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
             {Object.entries(options)
               .filter(
                 ([id]) =>
+                  !(id === "recovery" && !data?.mfa) &&
                   !(id === "enable" && data?.mfa) &&
                   !(
                     id === "pin" &&
@@ -840,7 +859,14 @@ type Person = {
   grants: string[];
   root: boolean;
 };
+export type SupportRequest = {
+  ticket: string;
+  reason: string;
+  approved: number;
+  until_at: number;
+};
 type TeamData = {
+  support: SupportRequest | null;
   users: Person[];
   invites: [string, string, string, number, string][];
   events: [string, string, number][];
@@ -885,6 +911,21 @@ export function Team({
     share("");
     mark(false);
   };
+  async function assistance(action: string) {
+    wait(true);
+    err("");
+    try {
+      await api("/api/platform/support/" + org.org, {
+        action,
+        ticket: data?.support?.ticket,
+      });
+      await refresh();
+    } catch (e) {
+      err(message(e));
+    } finally {
+      wait(false);
+    }
+  }
   async function update(body: object) {
     wait(true);
     err("");
@@ -912,6 +953,40 @@ export function Team({
           </button>
         </div>
         {!form && <ErrorText text={error} />}
+        {data?.support && !who.root && (
+          <div className="broadcast stack">
+            <h2>
+              {data.support.approved
+                ? "Soporte autorizado"
+                : "Solicitud de soporte de Filà"}
+            </h2>
+            <strong>{data.support.reason}</strong>
+            <p>
+              Permite consultar durante 30 minutos las fechas y métodos de
+              cobro, y los totales de invitaciones, cuentas y productos
+              agotados. Cada consulta queda registrada.
+            </p>
+            <small>Vence el {when(data.support.until_at)}</small>
+            <div className="row">
+              {!data.support.approved && (
+                <button
+                  disabled={busy}
+                  className="primary"
+                  onClick={() => assistance("approve")}
+                >
+                  Autorizar
+                </button>
+              )}
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() => assistance("close")}
+              >
+                {data.support.approved ? "Retirar acceso" : "Rechazar"}
+              </button>
+            </div>
+          </div>
+        )}
         {data?.users.map((u) => (
           <div key={u.uid} className="team-row">
             <span className="avatar">{u.name.slice(0, 2).toUpperCase()}</span>
@@ -1155,7 +1230,9 @@ export function Team({
               {roles.includes("admin") && (
                 <p className="hint">
                   Administración permite gestionar los datos, los cobros y los
-                  accesos de esta cábila.
+                  accesos de esta cábila.{" "}
+                  {who.root &&
+                    "Cuando se asigne la administración local, tu cuenta central dejará de tener acceso directo. Se anularán tus demás invitaciones pendientes a esta cábila."}
                 </p>
               )}
               <button className="primary" disabled={!roles.length || busy}>
@@ -1166,101 +1243,6 @@ export function Team({
         </Modal>
       )}
     </div>
-  );
-}
-export function Organizations({
-  list,
-  year,
-  choose,
-}: {
-  list: Org[];
-  year: number;
-  choose: (org: string) => void;
-}) {
-  const [show, open] = useState(false),
-    [busy, wait] = useState(false),
-    [error, err] = useState("");
-  return (
-    <section className="card padding stack">
-      <div className="line">
-        <h2>Organizaciones</h2>
-        <button className="primary" onClick={() => open(true)}>
-          <Plus size={16} />
-          Crear cábila
-        </button>
-      </div>
-      {list.map((o) => (
-        <button className="team-row" key={o.org} onClick={() => choose(o.org)}>
-          <span className="avatar" style={{ background: o.accent }} />
-          {o.label}
-          <ArrowRight size={16} className="end" />
-        </button>
-      ))}
-      {show && (
-        <Modal close={() => open(false)} title="Nueva cábila">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              wait(true);
-              err("");
-              try {
-                const result = await api<{ org: string }>(
-                  "/api/organizations",
-                  Object.fromEntries(new FormData(e.currentTarget)),
-                );
-                choose(result.org);
-              } catch (e) {
-                err(message(e));
-              } finally {
-                wait(false);
-              }
-            }}
-          >
-            <label>
-              Nombre
-              <input name="label" required minLength={2} maxLength={90} />
-            </label>
-            <label>
-              Identificador
-              <input
-                name="org"
-                required
-                pattern="[a-z0-9\-]{3,40}"
-                placeholder="mi-cabila"
-              />
-            </label>
-            <div className="fields">
-              <label>
-                Inicio de cobros
-                <input
-                  name="starts"
-                  type="date"
-                  defaultValue={year - 1 + "-09-01"}
-                  required
-                />
-              </label>
-              <label>
-                Fin de cobros
-                <input
-                  name="ends"
-                  type="date"
-                  defaultValue={year + "-08-31"}
-                  required
-                />
-              </label>
-            </div>
-            <p className="hint">
-              Se crea una cábila vacía con su propia temporada. Podrás invitar a
-              su administrador en Equipo y roles.
-            </p>
-            <ErrorText text={error} />
-            <button className="primary" disabled={busy}>
-              Crear cábila
-            </button>
-          </form>
-        </Modal>
-      )}
-    </section>
   );
 }
 export function Entrance({ org }: { org: Org }) {

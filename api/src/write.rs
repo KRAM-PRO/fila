@@ -90,6 +90,7 @@ pub(crate) async fn change(
     let rights = auth::team::scope(&mut tx, &actor, &org).await?;
     let event = match &action {
         Action::Payment { member, method, .. } => {
+            auth::require(rights.allows_payment(method))?;
             if !rights.cash {
                 auth::require(rights.wallet && *member == rights.member && method == "TPV")?;
                 let minor: i64 =
@@ -243,7 +244,7 @@ pub(crate) async fn change(
             logo,
             starts,
             ends,
-            methods,
+            mut methods,
         } => {
             ensure(
                 accent.starts_with('#')
@@ -257,9 +258,21 @@ pub(crate) async fn change(
                 "Revisa el orden de las fechas.",
             )?;
             ensure(
-                !methods.is_empty() && methods.iter().all(|v| method_ok(v)),
+                !methods.is_empty()
+                    && methods
+                        .iter()
+                        .all(|v| method_ok(v) && rights.allows_payment(v)),
                 "Activa algún método de pago.",
             )?;
+            // Preserve a cábila's configured preferences while a platform
+            // integration is temporarily unavailable.
+            methods.extend(
+                season
+                    .methods
+                    .split(',')
+                    .filter(|m| !rights.allows_payment(m))
+                    .map(str::to_owned),
+            );
             if let Some(png) = logo {
                 if png.is_empty() {
                     sqlx::query("DELETE FROM demo_icon WHERE org=$1")
@@ -375,6 +388,10 @@ pub(crate) async fn change(
             .execute(&mut *tx)
             .await?;
     }
+    sqlx::query("UPDATE org_policy SET data_rev=data_rev+1 WHERE org=$1")
+        .bind(&org)
+        .execute(&mut *tx)
+        .await?;
     auth::audit(&mut tx, &actor.uid, &org, event).await?;
     tx.commit().await?;
     Ok(Json(json!({"ok":true})))

@@ -6,24 +6,40 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "Esta versión requiere FILA_DEMO=1. Utiliza únicamente datos de prueba.".into(),
         );
     }
-    std::fs::create_dir_all("data")?;
+    let data =
+        std::path::PathBuf::from(env::var_os("FILA_DATA_DIR").unwrap_or_else(|| "data".into()));
+    #[cfg(unix)]
+    let exists = data.exists();
+    std::fs::create_dir_all(&data)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         // SQLite contains session records. Limit the whole directory, including journals.
-        let dir = std::fs::symlink_metadata("data")?;
+        let dir = std::fs::symlink_metadata(&data)?;
         if !dir.is_dir() {
             return Err("La carpeta de datos debe ser un directorio local.".into());
         }
-        std::fs::set_permissions("data", std::fs::Permissions::from_mode(0o700))?;
+        if exists
+            && env::var_os("FILA_DATA_DIR").is_some()
+            && dir.permissions().mode() & 0o077 != 0
+            && std::fs::read_dir(&data)?.next().is_some()
+        {
+            return Err("Usa una carpeta privada y dedicada a Filà en FILA_DATA_DIR.".into());
+        }
+        std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o700))?;
     }
-    let url = env::var("FILA_DEMO_DATABASE_URL")
-        .unwrap_or_else(|_| "sqlite://data/fila-demo.sqlite?mode=rwc".into());
-    let vault = fila_api::auth::Vault::local(std::path::Path::new("data/fila.key"))?;
+    let data = data.canonicalize()?;
+    let url = env::var("FILA_DEMO_DATABASE_URL").unwrap_or_else(|_| {
+        format!(
+            "sqlite://{}?mode=rwc",
+            data.join("fila-demo.sqlite").display()
+        )
+    });
+    let vault = fila_api::auth::Vault::local(&data.join("fila.key"))?;
     let pool = fila_api::init(&url).await?;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:4275").await?;
     println!("Filà · API de demostración en http://127.0.0.1:4275/api/health");
-    axum::serve(listener, fila_api::app_with_vault(pool, vault))
+    axum::serve(listener, fila_api::app_with_storage(pool, vault, data))
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })

@@ -67,12 +67,12 @@ import {
   Gate,
   Profile,
   Team,
-  Organizations,
   Entrance,
   logout,
   roleName,
   syncTabs,
 } from "./access";
+import { Platform, screenTitle } from "./platform";
 const screens = [
   ["Resumen", LayoutDashboard],
   ["Socios y cuotas", Users],
@@ -83,7 +83,7 @@ const screens = [
   ["Terminal de barra", ScanLine],
   ["Equipo y roles", ShieldCheck],
   ["Mi cuenta", UserRoundCog],
-  ["Cábilas", Building2],
+  ["Plataforma", Building2],
   ["Control de acceso", Contact],
 ] as const;
 type Form = "payment" | "enrol" | "product" | null;
@@ -125,7 +125,11 @@ function Workspace() {
     async function load() {
       try {
         const index = await api<Index>("/api/demo");
-        if (!index.orgs.length) {
+        if (
+          !index.orgs.length ||
+          (index.user.root &&
+            !new URLSearchParams(location.search).has("cabila"))
+        ) {
           if (!stale) {
             setIdx(index);
             setData(undefined);
@@ -154,7 +158,7 @@ function Workspace() {
       } catch {
         if (!stale)
           setAlert(
-            "No se pudo conectar con la API local. Comprueba el terminal Rust de Orca.",
+            "No se pudo cargar la cábila. Comprueba la conexión con el servidor local.",
           );
       }
     }
@@ -163,6 +167,11 @@ function Workspace() {
       stale = true;
     };
   }, [year, org, refresh]);
+  useEffect(() => {
+    if (data && idx && data.season.yr === idx.current && org) {
+      api("/api/sync/" + org, { revision: data.revision }).catch(() => {});
+    }
+  }, [data, idx, org]);
   function message(s: string) {
     setToast(s);
     if (timer.current) clearTimeout(timer.current);
@@ -186,12 +195,21 @@ function Workspace() {
     setYear(y);
     setRefresh((r) => r + 1);
   }
+  if (
+    idx?.user.root &&
+    (!idx.orgs.length || !new URLSearchParams(location.search).has("cabila"))
+  )
+    return <Platform who={idx.user} />;
   if (idx && !idx.orgs.length)
     return (
       <div className="content">
         <section className="card padding stack">
-          <h2>Sin cábilas asignadas</h2>
-          <p>Abre un enlace de invitación para unirte a una cábila.</p>
+          <h2>{idx.paused ? "Acceso suspendido" : "Sin cábilas asignadas"}</h2>
+          <p>
+            {idx.paused
+              ? "Contacta con la administración de tu cábila."
+              : "Abre un enlace de invitación para unirte a una cábila."}
+          </p>
           <button className="primary" onClick={logout}>
             Cerrar sesión
           </button>
@@ -218,8 +236,8 @@ function Workspace() {
     r = data.rights;
   const pages = [
     r.admin,
-    r.cash,
-    r.cash,
+    r.admin || r.cash,
+    r.admin || r.cash,
     r.catalog || r.kitchen || r.guest,
     r.settings,
     r.wallet && members.some((m) => !!m.pass),
@@ -341,13 +359,17 @@ function Workspace() {
   const controls = { save, busy, archived };
   const group = (n: number) => {
     if (!pages[n]) return null;
-    const [label, Icon] = screens[n];
+    const [original, Icon] = screens[n];
+    const label = screenTitle(r, n, original);
     return (
       <button
         key={n}
         className={screen === n ? "active" : ""}
         aria-current={screen === n ? "page" : undefined}
-        onClick={() => go(n)}
+        onClick={() => {
+          if (n === 9) location.href = "/";
+          else go(n);
+        }}
       >
         <Icon size={19} />
         {label}
@@ -462,7 +484,7 @@ function Workspace() {
               {current.label}
               <ChevronRight size={15} />
             </span>
-            {screens[screen][0]}
+            {screenTitle(r, screen, screens[screen][0])}
           </div>
           <div className="spacer" />
           <ThemeButton />
@@ -498,8 +520,14 @@ function Workspace() {
         </header>
         <div className="content" key={org + yr}>
           <div className="title line">
-            <h1>{screen === 0 ? "Resumen general" : screens[screen][0]}</h1>
-            {!archived && screen === 0 && hasPending && (
+            <h1>
+              {screenTitle(
+                r,
+                screen,
+                screen === 0 ? "Resumen general" : screens[screen][0],
+              )}
+            </h1>
+            {!archived && screen === 0 && r.cash && hasPending && (
               <button className="primary" onClick={() => pay()}>
                 <Plus size={19} />
                 Registrar cobro
@@ -524,6 +552,20 @@ function Workspace() {
             </p>
           )}
           {!form && notice}
+          {data.supportPending && r.admin && screen !== 7 && (
+            <div className="broadcast line">
+              <span>Hay una solicitud de soporte pendiente.</span>
+              <button className="link" onClick={() => go(7)}>
+                Revisar
+              </button>
+            </div>
+          )}
+          {data.notices.map((n) => (
+            <div key={n.id} className="broadcast">
+              <strong>{n.title}</strong>
+              <p>{n.body}</p>
+            </div>
+          ))}
           {screen === 0 && (
             <>
               <div className="panels">
@@ -594,7 +636,7 @@ function Workspace() {
                   entries={entries}
                   members={members}
                   limit={5}
-                  open={r.admin ? card : undefined}
+                  open={r.admin && r.wallet ? card : undefined}
                 />
               </section>
             </>
@@ -669,7 +711,7 @@ function Workspace() {
                           </td>
                           <td>{f.balance}</td>
                           <td className="right">
-                            {state(f) && !archived ? (
+                            {state(f) && !archived && r.cash ? (
                               <button className="link" onClick={() => pay(m)}>
                                 Cobrar
                               </button>
@@ -722,7 +764,7 @@ function Workspace() {
                       search,
                     ),
                 )}
-                open={r.admin ? card : undefined}
+                open={r.admin && r.wallet ? card : undefined}
               />
             </section>
           )}
@@ -768,13 +810,6 @@ function Workspace() {
           )}
           {screen === 7 && <Team org={current} who={who} members={members} />}
           {screen === 8 && <Profile who={who} org={current} />}
-          {screen === 9 && (
-            <Organizations
-              list={idx.orgs}
-              year={idx.current}
-              choose={(o) => changeContext(o, 0)}
-            />
-          )}
           {screen === 10 && <Entrance org={current} />}
         </div>
       </main>

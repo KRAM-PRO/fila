@@ -231,7 +231,7 @@ pub async fn icon(
             .map_err(corrupt)??
     } else {
         let value: String =
-            sqlx::query_scalar("SELECT png_base64 FROM demo_icon WHERE org=$1 AND revision=$2")
+            sqlx::query_scalar("SELECT png_base64 FROM demo_icon i JOIN org_policy p ON p.org=i.org WHERE i.org=$1 AND revision=$2 AND p.paused=0")
                 .bind(org)
                 .bind(rev)
                 .fetch_one(&pool)

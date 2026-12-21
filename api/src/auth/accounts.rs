@@ -85,9 +85,10 @@ pub(super) async fn status(State(db): State<AnyPool>, h: HeaderMap) -> Output {
     // Notify open screens when the operator or the assigned rights change.
     // Polling this endpoint must never renew an inactive session.
     let revision = if let Some(u) = active.as_ref().filter(|u| u.locked == 0) {
-        let grants = sqlx::query_as::<_, (String, String, i64, String)>(
-            "SELECT org,roles,coalesce(member_id,0),grants FROM membership
-             WHERE uid=$1 AND ($2='' OR org=$2) ORDER BY org",
+        let grants = sqlx::query_as::<_, (String, String, i64, String, i64)>(
+            "SELECT m.org,m.roles,coalesce(m.member_id,0),m.grants,p.version FROM membership m
+             JOIN org_policy p ON p.org=m.org
+             WHERE m.uid=$1 AND ($2='' OR m.org=$2) ORDER BY m.org",
         )
         .bind(&u.uid)
         .bind(&u.terminal)
@@ -103,6 +104,7 @@ pub(super) async fn status(State(db): State<AnyPool>, h: HeaderMap) -> Output {
         "first":first(&db).await?,
         "active":revision.is_some(),
         "locked":active.as_ref().is_some_and(|u|u.locked!=0),
+        "platformSession":active.as_ref().filter(|u|u.root==1&&u.locked==0).map(|u|digest(&u.sid)),
         "revision":revision
     })))
 }
@@ -278,6 +280,10 @@ pub(super) async fn account(State(db): State<AnyPool>, h: HeaderMap) -> Output {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub(super) enum Change {
+    Recovery {
+        current: String,
+        code: String,
+    },
     Password {
         current: String,
         password: String,
@@ -321,6 +327,22 @@ pub(super) async fn change(
     require(u.terminal.is_empty() || matches!(v, Change::Lock { .. }))?;
     let mut codes = vec![];
     let msg = match v {
+        Change::Recovery { current, code } => {
+            confirm(&db, &u, current).await?;
+            let tag = format!("recovery:{}", u.uid);
+            limit(&db, &tag, 6).await?;
+            let value: String = sqlx::query_scalar("SELECT factor FROM account WHERE uid=$1")
+                .bind(&u.uid)
+                .fetch_one(&db)
+                .await?;
+            require(!value.is_empty())?;
+            factor(&db, &k, &u.uid, &value, code.trim()).await?;
+            let mut tx = db.begin().await?;
+            codes = recovery(&mut tx, &u.uid).await?;
+            audit(&mut tx, &u.uid, "", "Renovación de códigos de recuperación").await?;
+            tx.commit().await?;
+            return Ok(Json(json!({"codes":codes})));
+        }
         Change::Password { current, password } => {
             confirm(&db, &u, current).await?;
             let p = new_password(password).await?;
@@ -449,7 +471,8 @@ pub(super) async fn unlock(
         root: 0,
         ..operator
     };
-    team::scope(&mut *db.acquire().await?, &target, &target.terminal).await?;
+    let rights = team::scope(&mut *db.acquire().await?, &target, &target.terminal).await?;
+    require(rights.cash || rights.bar)?;
     let n = sqlx::query("DELETE FROM access_session WHERE sid=$1 AND locked=1")
         .bind(&target.sid)
         .execute(&db)
