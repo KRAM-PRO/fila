@@ -183,6 +183,13 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
         .layer(axum::extract::DefaultBodyLimit::max(brand::MAX_UPLOAD))
         .merge(auth::routes())
         .layer(axum::middleware::from_fn(auth::guard))
+        // The only non-browser route. It authenticates the signed provider
+        // message, never cookies. Keep it outside the browser CSRF guard.
+        .route(
+            "/api/payments/redsys/{callback}",
+            axum::routing::post(auth::billing::gateway::notify)
+                .layer(axum::extract::DefaultBodyLimit::max(32 * 1024)),
+        )
         .layer(axum::Extension(auth::platform::Runtime::new(data)))
         .layer(axum::Extension(vault))
         .with_state(pool)
@@ -318,7 +325,7 @@ async fn summary(
         org: &org,
         yr,
     }
-    .overview(&fees, &season, r.admin, &vault)
+    .overview(&fees, &season, &r, &vault, &u.uid)
     .await?;
     let revision: i64 = sqlx::query_scalar("SELECT data_rev FROM org_policy WHERE org=$1")
         .bind(&org)

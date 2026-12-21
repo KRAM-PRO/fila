@@ -97,6 +97,9 @@ export function Payment({
   const [amount, setAmount] = useState(String((q.next || q.left) / 100)),
     [method, setMethod] = useState(season.methods.split(",")[0]);
   const [key, setKey] = useState(id);
+  const [channel, setChannel] = useState("redsys_card");
+  const online =
+    method === "TPV" && billing.terminal?.adapter === "redsys-test";
   const left = q.left;
   const value = amount;
   const grant = cents(value) === left && !q.pending;
@@ -115,6 +118,7 @@ export function Payment({
             cents: cents(value),
             method,
             key,
+            ...(online ? { channel } : {}),
           },
           grant ? "Cuota completada" : "Pago parcial guardado",
         );
@@ -172,16 +176,43 @@ export function Payment({
           </Select>
         </label>
       </div>
-      <p className="hint">
-        {deferred
-          ? "El recibo quedará pendiente de confirmación."
-          : grant
-            ? "Se liberarán " + (f.award - q.spent) + " puntos."
-            : "Los puntos seguirán bloqueados hasta confirmar toda la cuota."}{" "}
-        Pago simulado. No se moverá dinero real.
-      </p>
+      {online ? (
+        <>
+          <label>
+            Redsys de pruebas
+            <select
+              value={channel}
+              onChange={(e) => {
+                setChannel(e.target.value);
+                setKey(id());
+              }}
+            >
+              <option value="redsys_card">Tarjeta</option>
+              {billing.terminal?.bizum && (
+                <option value="redsys_bizum">Bizum</option>
+              )}
+            </select>
+          </label>
+          <p className="hint">
+            Al continuar, el importe quedará reservado. El pago se realizará en
+            el entorno de pruebas de Redsys. Los puntos dependen de la
+            autorización y del pago completo.
+          </p>
+        </>
+      ) : (
+        <p className="hint">
+          {deferred
+            ? "El recibo quedará pendiente de confirmación."
+            : grant
+              ? "Se liberarán " + (f.award - q.spent) + " puntos."
+              : "Los puntos seguirán bloqueados hasta confirmar toda la cuota."}{" "}
+          Pago simulado. No se moverá dinero real.
+        </p>
+      )}
       <FormButton
-        label={"Confirmar " + money(cents(value))}
+        label={
+          (online ? "Preparar pago de " : "Confirmar ") + money(cents(value))
+        }
         busy={busy || !amount}
       />
     </form>

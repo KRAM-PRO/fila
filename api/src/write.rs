@@ -12,6 +12,8 @@ pub(crate) enum Action {
         member: i64,
         cents: i64,
         method: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        channel: Option<String>,
     },
     Sale {
         key: String,
@@ -71,6 +73,7 @@ pub(crate) async fn change(
     State(pool): State<AnyPool>,
     Path((org, yr)): Path<(String, i64)>,
     h: axum::http::HeaderMap,
+    axum::Extension(vault): axum::Extension<auth::Vault>,
     Json(mut action): Json<Action>,
 ) -> Output {
     let actor = auth::user(&pool, &h).await?;
@@ -170,6 +173,22 @@ pub(crate) async fn change(
                 previous == payload || previous == legacy,
                 "La operación ya existe con datos diferentes.",
             )?;
+            if matches!(
+                &action,
+                Action::Payment {
+                    channel: Some(_),
+                    ..
+                }
+            ) {
+                let mut ledger = auth::billing::Ledger {
+                    c: &mut tx,
+                    org: &org,
+                    yr,
+                };
+                let mut result = ledger.resume_checkout(&vault, &actor.uid, key).await?;
+                result["repeated"] = json!(true);
+                return Ok(Json(result));
+            }
             return Ok(Json(json!({"ok":true,"repeated":true})));
         }
     }
@@ -180,23 +199,37 @@ pub(crate) async fn change(
             member,
             cents,
             method,
+            channel,
         } => {
-            result = auth::billing::Ledger {
+            let mut ledger = auth::billing::Ledger {
                 c: &mut tx,
                 org: &org,
                 yr,
+            };
+            let terminal = ledger
+                .checkout_terminal(&method, channel.as_deref(), &vault)
+                .await?;
+            result = ledger
+                .charge(
+                    auth::billing::Attempt {
+                        key: &key,
+                        member,
+                        cents,
+                        method: &method,
+                        channel: channel.as_deref(),
+                        payload: &payload,
+                    },
+                    &season,
+                )
+                .await?;
+            if let (Some(terminal), Some(channel)) = (terminal, channel) {
+                let reference = result["reference"]
+                    .as_str()
+                    .ok_or_else(|| invalid("Falta el recibo."))?;
+                result = ledger
+                    .start_checkout(&terminal, &actor.uid, &key, reference, &channel)
+                    .await?;
             }
-            .charge(
-                auth::billing::Attempt {
-                    key: &key,
-                    member,
-                    cents,
-                    method: &method,
-                    payload: &payload,
-                },
-                &season,
-            )
-            .await?;
         }
         Action::Sale {
             key,

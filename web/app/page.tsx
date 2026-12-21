@@ -45,6 +45,8 @@ import {
   ReceiptText,
   Smartphone,
 } from "lucide-react";
+import { CheckoutDialog, Orders } from "./checkout";
+import type { Checkout } from "./billing-model";
 import {
   api,
   Member,
@@ -142,6 +144,7 @@ function Workspace() {
   const [selected, setScreen] = useState(-1),
     [form, setForm] = useState<Form>(null),
     [menu, setMenu] = useState(false);
+  const [checkout, setCheckout] = useState<Checkout>();
   const [person, setPerson] = useState(1),
     [product, setProduct] = useState(blankItem);
   const [alert, setAlert] = useState(""),
@@ -234,6 +237,7 @@ function Workspace() {
     timer.current = setTimeout(() => setToast(""), 4000);
   }
   function go(n: number, f = "") {
+    setCheckout(undefined);
     selectFamily(0);
     filterPeople("");
     setScreen(n);
@@ -410,8 +414,10 @@ function Workspace() {
         grant?: number;
         repeated?: boolean;
         ticket?: number;
+        checkout?: Checkout;
       }>(url(org, yr), body);
       setForm(null);
+      setCheckout(receipt.checkout);
       try {
         const [d, i] = await Promise.all([
           api<Data>(url(org, yr)),
@@ -419,17 +425,18 @@ function Workspace() {
         ]);
         setData(d);
         setIdx(i);
-        message(
-          receipt?.ticket
-            ? "Ticket #" + receipt.ticket + " · " + msg
-            : receipt?.repeated
-              ? "Operación ya registrada"
-              : receipt?.pending
-                ? "Recibo pendiente de confirmación"
-                : receipt?.grant
-                  ? "Cuota completada · +" + receipt.grant + " puntos"
-                  : msg,
-        );
+        if (!receipt.checkout)
+          message(
+            receipt?.ticket
+              ? "Ticket #" + receipt.ticket + " · " + msg
+              : receipt?.repeated
+                ? "Operación ya registrada"
+                : receipt?.pending
+                  ? "Recibo pendiente de confirmación"
+                  : receipt?.grant
+                    ? "Cuota completada · +" + receipt.grant + " puntos"
+                    : msg,
+          );
       } catch {
         setData(undefined);
         setAlert("Guardado. Vuelve a cargar los datos para ver el cambio.");
@@ -745,6 +752,16 @@ function Workspace() {
             </p>
           )}
           {!form && notice}
+          {!archived &&
+            [0, 1, 5, 12].includes(screen) &&
+            Boolean(data.billing.orders?.length) && (
+              <Orders
+                orders={data.billing.orders ?? []}
+                busy={busy}
+                resume={save}
+                refresh={() => setRefresh((r) => r + 1)}
+              />
+            )}
           {screen === 1 &&
             r.cash &&
             !archived &&
@@ -1217,6 +1234,15 @@ function Workspace() {
             )}
           </Modal>
         )}
+      {checkout && (
+        <CheckoutDialog
+          checkout={checkout}
+          close={() => {
+            setCheckout(undefined);
+            setRefresh((r) => r + 1);
+          }}
+        />
+      )}
       {toast && (
         <div role="status" className="toast">
           <Check size={18} />

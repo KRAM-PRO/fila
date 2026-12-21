@@ -181,6 +181,8 @@ def workflows(mode, dbpath):
         print('Reserva de 6 puntos, canje de 2 y sincronización sin duplicar, OK')
         from bank_files import bank_files
         bank_files(fetch, path, bill, read)
+        from checkout import test_checkout
+        test_checkout(fetch, path, bill, read)
         assert fetch('auth/logout', dict(logout=True))['ok']
         print('Panel, copia cifrada, verificación y recuperación por HTTP correctos')
 

@@ -531,6 +531,7 @@ dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
  "image",
+ "openssl",
  "rand 0.8.8",
  "resvg",
  "roxmltree",
@@ -543,6 +544,7 @@ dependencies = [
  "tokio",
  "totp-rs",
  "tower",
+ "url",
  "uuid",
  "webauthn-rs",
 ]

@@ -14,6 +14,8 @@ import {
   HandCoins,
   Check,
 } from "lucide-react";
+import { Terminal } from "./checkout";
+import { channelName, paymentStatus } from "./billing-model";
 import { BankXml } from "./bank-xml";
 import { batchReview, bookings, bankName } from "./billing-model";
 import { Modal, SearchBox } from "./common";
@@ -47,6 +49,7 @@ const statuses: Record<string, string> = {
 const tabs = ["Recibos", "Tipos de cuota", "Domiciliaciones", "Banco y XML"];
 const tabIcons = [ReceiptText, WalletCards, Landmark, FileCheck2];
 const labels: Record<string, string> = {
+  terminal: "TPV de cuotas",
   rate: "Nuevo tipo de cuota",
   assign: "Asignar tipo de cuota",
   extend: "Prorrogar pago",
@@ -258,6 +261,9 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
   const names = new Map(data.members.map((m) => [m.id, m.fullname]));
   const family = (n: number) =>
     "#" + code(n) + " · " + (names.get(n) || "Sin ficha");
+  const order = selected
+    ? b.orders?.find((o) => o.reference === selected.reference)
+    : undefined;
   const pending = receipts.filter(waiting),
     due = data.fees.reduce((s, f) => s + f.due - f.paid, 0),
     unconfirmed = pending.reduce((s, r) => s + r.cents, 0);
@@ -600,6 +606,12 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               </div>
               {!archived && (
                 <div className="club-actions">
+                  {(data.rights.tpv || b.terminal) && (
+                    <button className="link" onClick={() => dialog("terminal")}>
+                      <WalletCards size={17} />{" "}
+                      {b.terminal ? "Redsys · Pruebas" : "TPV de cuotas"}
+                    </button>
+                  )}
                   <button className="link" onClick={() => dialog("rules")}>
                     <Settings2 size={17} />
                     Reglas
@@ -929,7 +941,9 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               {error}
             </p>
           )}
-          {form === "detail" && selected ? (
+          {form === "terminal" ? (
+            <Terminal b={b} busy={busy} change={change} />
+          ) : form === "detail" && selected ? (
             <div className="stack">
               <div className="note">
                 <strong>{family(selected.household)}</strong>
@@ -941,6 +955,12 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   {selected.reference} · {when(selected.created)}
                 </small>
               </div>
+              {order && (
+                <p>
+                  {channelName[order.channel]} · {order.code} ·{" "}
+                  {paymentStatus(order)}
+                </p>
+              )}
               {selected.reason && <p>{selected.reason}</p>}
               {selected.release_at > 0 && (
                 <p>Fin de la espera · {when(selected.release_at)}</p>
@@ -951,6 +971,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               {!archived && (
                 <>
                   {waiting(selected) &&
+                    (!order || order.status === "authorized") &&
                     selected.status !== "prepared" &&
                     action(
                       "confirm",
@@ -975,7 +996,27 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
             </div>
           ) : (
             <form className="bill-form" onSubmit={save}>
-              {form === "rules" && <Settings v={b.rules} />}
+              {form === "rules" && (
+                <>
+                  {b.terminal && (
+                    <p className="note">
+                      Redsys de pruebas está activo. El ajuste inmediato
+                      confirma el recibo al recibir una autorización válida. El
+                      ajuste manual requiere además la aprobación de tesorería.
+                      El simulador queda reservado para cuando desactives
+                      Redsys.
+                    </p>
+                  )}
+                  <Settings v={b.rules} />
+                </>
+              )}
+              {form === "return" && order && (
+                <p className="note">
+                  Comprueba este pedido en el terminal antes de continuar. Esta
+                  acción modifica el saldo local de Filà. No ordena una
+                  anulación ni una devolución a Redsys.
+                </p>
+              )}
               {form === "rate" && (
                 <>
                   <Field name="title" label="Nombre de la cuota" />

@@ -144,6 +144,7 @@ pub struct Attempt<'a> {
     pub member: i64,
     pub cents: i64,
     pub method: &'a str,
+    pub channel: Option<&'a str>,
     pub payload: &'a str,
 }
 pub fn reference() -> String {
@@ -246,6 +247,7 @@ impl Ledger<'_> {
             member,
             cents,
             method,
+            channel,
             payload,
         } = input;
         ensure(
@@ -293,13 +295,22 @@ impl Ledger<'_> {
             sqlx::query("UPDATE fee_terms SET charged=1,extra=extra+$4 WHERE org=$1 AND yr=$2 AND household=$3").bind(self.org).bind(self.yr).bind(h).bind(quote.late).execute(&mut *self.c).await?;
         }
         let rule = match method {
+            "TPV" if channel.is_some() => {
+                if policy.tpv == "manual" {
+                    "gateway_manual".to_owned()
+                } else {
+                    "gateway".to_owned()
+                }
+            }
             "TPV" => policy.tpv,
             "Domiciliación" => policy.debit,
             "Efectivo" => policy.cash,
             _ => return Err(invalid("Método no válido.")),
         };
         let id = reference();
-        let provider = if method == "TPV" {
+        let provider = if let Some(channel) = channel {
+            channel
+        } else if method == "TPV" {
             &policy.gateway
         } else {
             "local"
@@ -356,6 +367,11 @@ impl Ledger<'_> {
             r.pending() && r.status != "prepared",
             "No se puede confirmar este recibo.",
         )?;
+        if r.rule.starts_with("gateway") {
+            let count:i64=sqlx::query_scalar("SELECT COUNT(*) FROM payment_order WHERE org=$1 AND yr=$2 AND ref=$3 AND status='authorized'")
+                .bind(self.org).bind(self.yr).bind(&r.reference).fetch_one(&mut *self.c).await?;
+            ensure(count == 1, "Falta la autorización firmada del TPV.")?;
+        }
         let f = self.fee(r.household).await?;
         let paid = f.paid + r.cents;
         ensure(paid <= f.due, "El apunte excede la deuda de la cuota.")?;

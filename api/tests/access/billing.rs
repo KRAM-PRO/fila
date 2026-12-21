@@ -228,5 +228,7 @@ async fn rates_use_age_discount_installments_and_scoped_deadlines() {
     assert_eq!(read(&a).await["fees"][140]["balance"], 80);
 }
 
+#[path = "checkout.rs"]
+mod checkout;
 #[path = "multibank.rs"]
 mod multibank;

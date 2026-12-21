@@ -3,9 +3,11 @@ use crate::{
     Fee, Season,
     write::{date, ensure},
 };
+pub(crate) mod gateway;
 mod iso;
 mod ledger;
 mod norma43;
+mod redsys;
 mod sepa;
 pub(crate) use ledger::Attempt;
 use ledger::*;
@@ -42,9 +44,11 @@ impl Ledger<'_> {
         &mut self,
         fees: &[Fee],
         season: &Season,
-        admin: bool,
+        rights: &team::Rights,
         vault: &Vault,
+        uid: &str,
     ) -> Result<Value> {
+        let admin = rights.admin;
         if fees.is_empty() && !admin {
             return Ok(json!({"quotes":[]}));
         }
@@ -79,6 +83,7 @@ impl Ledger<'_> {
         }
         let rules = self.policy().await?;
         let mut response = json!({"quotes":quotes,"rules":rules});
+        self.checkouts(&mut response, rights, vault, uid).await?;
         if admin {
             let receipts: Vec<Receipt> = sqlx::query_as(
                 "SELECT * FROM receipt WHERE org=$1 AND yr=$2 ORDER BY created DESC,ref",
@@ -157,6 +162,9 @@ pub struct Command {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Action {
+    Terminal {
+        config: Option<gateway::Config>,
+    },
     Rules {
         rules: Rules,
     },
@@ -273,6 +281,10 @@ pub async fn change(
     };
     let mut result = json!({"ok":true});
     let msg = match input.change {
+        Action::Terminal { config } => {
+            require(!local(l.c).await? && (r.tpv || config.is_none()))?;
+            l.configure_terminal(&vault, config).await?
+        }
         Action::Rules { rules } => {
             rules.validate()?;
             sqlx::query("INSERT INTO billing_policy VALUES($1,$2) ON CONFLICT(org) DO UPDATE SET settings=excluded.settings").bind(&org).bind(serde_json::to_string(&rules).map_err(fail)?).execute(&mut *l.c).await?;
@@ -333,6 +345,7 @@ pub async fn change(
         Action::Return { reference, reason } => {
             let reason = note(&reason)?;
             let receipt = l.receipt(&reference).await?;
+            l.cancel_checkout(&receipt).await?;
             l.reject(&receipt, reason).await?;
             format!("Devolución o anulación · {reference} · {reason}")
         }
@@ -358,6 +371,7 @@ pub async fn change(
                         member: receipt.member,
                         cents: receipt.cents,
                         method: &receipt.method,
+                        channel: None,
                         payload: "",
                     },
                     &s,

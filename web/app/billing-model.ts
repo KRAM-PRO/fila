@@ -50,7 +50,55 @@ export type Rate = {
   opens: string;
   closes: string;
 };
+export type Channel = "redsys_card" | "redsys_bizum";
+export type Checkout = {
+  order: string;
+  channel: Channel;
+  cents: number;
+  action: string;
+  fields: {
+    Ds_SignatureVersion: string;
+    Ds_MerchantParameters: string;
+    Ds_Signature: string;
+  };
+};
+export type Order = {
+  reference: string;
+  code: string;
+  channel: Channel;
+  status: "open" | "authorized" | "declined" | "cancelled" | "review";
+  created: number;
+  member: number;
+  cents: number;
+  receipt_status: string;
+  resume: string;
+};
+export function paymentStatus(o: Order) {
+  if (o.status === "review") return "Revisar con el proveedor";
+  if (o.receipt_status === "returned") return "Devolución registrada en Filà";
+  if (o.status === "declined") return "Denegado";
+  if (o.receipt_status === "cancelled" || o.status === "cancelled")
+    return "Anulado";
+  if (o.status === "authorized")
+    return o.receipt_status === "confirmed"
+      ? "Cobro confirmado"
+      : "Autorizado · falta confirmación manual";
+  return "Pendiente de respuesta";
+}
+export const sandbox = "https://sis-t.redsys.es:25443/sis/realizarPago";
+export const channelName: Record<Channel, string> = {
+  redsys_card: "Tarjeta",
+  redsys_bizum: "Bizum",
+};
 export type BillingData = {
+  terminal?: {
+    adapter: "redsys-test";
+    bizum: boolean;
+    terminal?: string;
+    fuc?: string;
+    origin?: string;
+  };
+  orders?: Order[];
   rules: Rules;
   quotes: Quote[];
   receipts: Receipt[];

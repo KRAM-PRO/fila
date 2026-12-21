@@ -63,3 +63,33 @@ test("Revisión de la remesa solo con coincidencia inequívoca y completa", () =
     undefined,
   );
 });
+
+test("Los estados del TPV diferencian autorización y acreditación", () => {
+  const {
+    paymentStatus,
+    sandbox,
+  } = require("../.next/checks/billing-model.js");
+  assert.equal(sandbox, "https://sis-t.redsys.es:25443/sis/realizarPago");
+  const initial = { status: "open", receipt_status: "pending" };
+  assert.equal(paymentStatus(initial), "Pendiente de respuesta");
+  assert.match(
+    paymentStatus({ ...initial, status: "authorized" }),
+    /confirmación manual/,
+  );
+  assert.equal(
+    paymentStatus({ status: "authorized", receipt_status: "confirmed" }),
+    "Cobro confirmado",
+  );
+  assert.match(
+    paymentStatus({ status: "authorized", receipt_status: "returned" }),
+    /Devolución/,
+  );
+  assert.match(
+    paymentStatus({ status: "review", receipt_status: "cancelled" }),
+    /Revisar/,
+  );
+  assert.equal(
+    paymentStatus({ status: "declined", receipt_status: "cancelled" }),
+    "Denegado",
+  );
+});
