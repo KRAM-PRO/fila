@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.22 Beta
+# Servicios de producción · Filà 0.15.23 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -603,6 +603,39 @@ En **Comunicaciones → Comunicados** los totales incluyen todos los destinatari
 - Cuando se retira una campaña se cancelan los envíos que siguen en cola. Los mensajes en curso o aceptados pueden llegar al destinatario.
 
 Consulta la documentación del proveedor sobre [envío individual](https://resend.com/docs/api-reference/emails/send-email), [límites](https://resend.com/docs/api-reference/rate-limit) y [errores](https://resend.com/docs/api-reference/errors).
+
+## Canjes sin conexión
+
+Si el servidor local de la cábila sigue accesible, continúa en la barra habitual. Si también se pierde la red local, usa **Terminales y red**. Abre esa pantalla mientras tengas conexión y mantenla abierta. El primer acceso, la carga de la aplicación y los pagos por TPV necesitan conexión.
+
+### Antes de abrir la barra
+
+1. En **Terminal aislado** selecciona el evento y la barra. Administración elige la política en **Configurar**. La política general se aplica a los eventos sin configuración propia.
+2. Deja **Bloqueado** si la cábila exige confirmar el saldo en el momento. Con **Reserva exclusiva**, lee el carnet conectado y pulsa **Reservar antes de desconectar**. El saldo queda apartado para una sola venta del mismo operador, dispositivo, evento y barra. La reserva sin usar se puede liberar en **Reservas**.
+3. Usa **Riesgo limitado** solo si la cábila acepta posibles diferencias de saldo o existencias. El máximo se aplica a los puntos del operador en ese evento durante 24 horas. Dos equipos desconectados pueden afrontar la misma compra sin conocer el gasto del otro.
+4. Utiliza un perfil de navegador protegido y sin navegación privada. En **Pendientes** puedes activar la sincronización al abrir el panel o recuperar la conexión. Esta preferencia es local y se configura por operador, cábila y temporada. Viene desactivada.
+
+### Mientras dure el corte
+
+Comprueba la identidad del socio y lee su QR. Solo se admite el carnet fijo de un adulto habilitado sin PIN y artículos sin alcohol. Filà compara la huella con la última lista de carnets admitidos y resta del stock visible las unidades del mismo artículo pendientes en esta barra. Los cambios de saldo, permisos, ingredientes y existencias en otras barras se comprueban al sincronizar.
+
+Pulsa **Guardar para sincronizar** una vez por venta. El canje queda pendiente en el navegador hasta recibir su resultado. Evita borrar los datos del sitio, reinstalar el navegador o cambiar de dispositivo. Si cierras la página, recupera la conexión y vuelve con la misma cuenta, navegador, cábila y temporada.
+
+### Al volver la conexión
+
+En **Pendientes**, pulsa **Sincronizar todo** para enviar lotes de hasta 25 ventas o **Sincronizar** junto a una referencia. Con el envío automático activado, mantén el panel abierto y visible. Las incidencias pendientes que muestra el panel requieren reintento manual.
+
+| Resultado | Qué hacer |
+|---|---|
+| Confirmado | Conserva el número de ticket. En una venta con reserva, el sobrante vuelve al saldo. |
+| Ticket recuperado | La venta ya estaba registrada. Usa el ticket original aunque se haya perdido la respuesta anterior. |
+| Requiere revisión | Consulta **Incidencias**. Revisa el turno, el evento, la tarifa, el saldo y el stock. Una vez corregida la causa, reintenta desde el mismo terminal. |
+| Sin confirmar | Comprueba la referencia y el estado de la temporada. Conserva el registro local y consulta a administración antes de repetir la venta. |
+| Cerrado sin venta | Administración ha cerrado la incidencia con un motivo. La sincronización retira el registro local sin generar un ticket. |
+
+Si el envío se interrumpe, vuelve a pulsar **Sincronizar todo**. Evita volver a crear una venta con otra referencia. La cábila puede cerrar una incidencia en **Incidencias → Cerrar sin venta**. Escribe el motivo sin incluir datos personales y, si procede, libera la reserva vinculada. El cierre conserva el historial sin consumir puntos ni existencias.
+
+Sincroniza cada equipo antes de terminar el turno o cerrar la temporada. El servidor impide el cierre con incidencias pendientes o reservas abiertas. Solo conoce las ventas que llegaron a enviarse.
 
 ## Lectores, tickets y justificantes
 

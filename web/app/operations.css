@@ -111,3 +111,31 @@
     break-inside: avoid;
   }
 }
+
+.offline-results {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.offline-receipt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.offline-receipt svg {
+  flex: none;
+}
+.offline-receipt small {
+  display: block;
+  margin-top: 3px;
+}
+.offline-review,
+.offline-receipt {
+  overflow-wrap: anywhere;
+}
+.offline-review p {
+  margin: 0;
+}

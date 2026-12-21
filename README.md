@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.22/Fila-0.15.22-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.23/Fila-0.15.23-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.22 · BETA</strong>
+  <strong>Filà 0.15.23 · BETA</strong>
   <br>
-  <sub>63,9 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.22/Fila-0.15.22-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.22">Notas de versión</a></sub>
+  <sub>63,9 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.23/Fila-0.15.23-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.23">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -60,6 +60,7 @@ El camarero prepara el pedido y lee el QR. Filà comprueba el saldo, la edad y l
 </p>
 
 - **Caja** admite puntos, efectivo y [pagos mixtos por TPV](docs/produccion.md#pedidos-por-tpv). Incluye apertura, arqueo, tickets, devoluciones y reposición de existencias.
+- **[Canjes sin conexión](docs/produccion.md#canjes-sin-conexión)** permiten trabajar con saldo reservado o con un límite de riesgo. Al reconectar, el camarero puede sincronizar las ventas en bloque y recuperar los tickets. Administración revisa las incidencias.
 - **Invitados** pueden [comprar y recargar puntos](docs/produccion.md#recargas-por-tpv) en la web sin crear cuenta o acudir a caja. Un enlace privado recupera el QR. El móvil y el ticket térmico de 58 u 80 mm comparten el mismo saldo.
 - **Almacén** controla recetas, costes, lotes, caducidades, mínimos, traspasos y mermas por ubicación. Permite comparar proveedores y registrar pedidos, albaranes y fianzas.
 - **Pedidos móviles** permiten consultar la carta y los alérgenos, identificar la mesa por QR y seguir la preparación. La venta de alcohol a menores está bloqueada.

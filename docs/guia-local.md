@@ -254,7 +254,7 @@ En **Terminales y red** selecciona el evento, la barra y **Configurar**. El modo
 
 Mantén abierta la pantalla del terminal al desconectar. Usa un solo navegador por terminal, sin navegación privada. Solo se admiten artículos sin alcohol y socios adultos con QR fijo sin PIN. Al guardar, la venta queda pendiente en el navegador. Los pagos bancarios no se procesan aislados. No borres los datos locales antes de reconectar. Si se cierra la página tendrás que entrar de nuevo con la misma cuenta en el mismo navegador y temporada.
 
-En **Pendientes** pulsa **Sincronizar** por cada venta. Si se rechaza, revisa el saldo, los permisos, el horario, la ubicación, la tarifa y el stock antes de reintentar. No descartes una incidencia sin comprobar si ya existe un ticket. Al confirmar una venta reservada se devuelve el sobrante. Una reserva sin usar se libera manualmente en **Reservas**.
+En **Pendientes** pulsa **Sincronizar todo** o elige una venta. Puedes activar el envío al abrir el panel o recuperar la conexión. Una confirmación recuperada mantiene el número de ticket. En **Incidencias** revisa los conflictos antes de reintentar desde el terminal original. Administración puede cerrar sin venta con un motivo y, en su caso, liberar el saldo reservado. Consulta el [procedimiento de conciliación](produccion.md#canjes-sin-conexión) antes del cierre de turno.
 
 ### Equipos
 

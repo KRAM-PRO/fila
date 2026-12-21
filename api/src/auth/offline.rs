@@ -1,4 +1,5 @@
 use super::{ops::*, *};
+mod reconcile;
 use crate::write::ensure;
 use std::collections::BTreeMap as Map;
 #[derive(Deserialize, Serialize)]
@@ -18,6 +19,11 @@ pub(crate) struct Sale {
     fingerprint: String,
     points: i64,
     cart: Map<String, i64>,
+    // Omit empty fields to preserve the digest of previously queued sales.
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    prices: Map<String, i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recorded: Option<i64>,
 }
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
@@ -36,6 +42,16 @@ pub(crate) enum Change {
     },
     Release {
         id: String,
+    },
+    Reconcile {
+        operator: String,
+        device: String,
+        sales: Vec<Sale>,
+    },
+    Resolve {
+        id: String,
+        reason: String,
+        release_hold: bool,
     },
     Sync {
         sale: Sale,
@@ -84,6 +100,15 @@ pub(crate) async fn change(
     Json(input): Json<Command<Change>>,
 ) -> Output {
     let u = user(&pool, &h).await?;
+    if let Change::Reconcile {
+        operator,
+        device,
+        sales,
+    } = &input.change
+    {
+        require(operator == &u.uid)?;
+        return reconcile::batch(&pool, &o, y, &u, device, sales).await;
+    }
     let mut c = pool.begin().await?;
     let r = ops::lock(&mut c, &o, y, &u, input.revision).await?;
     let mut policies: Policies = read(&mut c, &o, y, "offline").await?;
@@ -168,98 +193,31 @@ pub(crate) async fn change(
         Change::Release { id } => {
             let v = hold(&mut c, &o, y, &id).await?;
             require(r.admin || u.uid == v.operator)?;
+            let outstanding:i64=sqlx::query_scalar("SELECT COUNT(*) FROM offline_review WHERE org=$1 AND yr=$2 AND hold_id=$3 AND operator=$4 AND state='pending'")
+                .bind(&o).bind(y).bind(&id).bind(&v.operator).fetch_one(&mut *c).await?;
+            ensure(
+                outstanding == 0,
+                "Resuelve primero la incidencia de esta reserva.",
+            )?;
             release(&mut c, &o, y, &v, "").await?;
             format!("Liberación de reserva · {id}")
         }
-        Change::Sync { sale: s } => {
-            require(r.bar && r.at("camarero", &s.site, Some(&s.meeting)))?;
-            ensure(
-                Uuid::parse_str(&s.id).is_ok()
-                    && Uuid::parse_str(&s.device).is_ok()
-                    && s.points > 0,
-                "Revisa terminal, operación y puntos.",
-            )?;
-            let payload = digest(&encode(&s)?);
-            let old:Option<(String,i64)>=sqlx::query_as("SELECT payload,number FROM offline_sale WHERE org=$1 AND yr=$2 AND id=$3 AND operator=$4").bind(&o).bind(y).bind(&s.id).bind(&u.uid).fetch_optional(&mut *c).await?;
-            if let Some((hash, number)) = old {
-                ensure(
-                    hash == payload,
-                    "El identificador ya corresponde a otra venta.",
-                )?;
-                return Ok(Json(json!({"ok":true,"ticket":number,"repeated":true})));
-            }
-            let p = rule(&policies, &s.meeting)?;
-            let stock = inventory::Stock::load(&mut c, &o, y).await?;
-            ensure(
-                s.cart
-                    .keys()
-                    .all(|k| stock.skus.contains_key(k) && !stock.alcohol(k)),
-                "Sin conexión solo se admite la carta sin alcohol.",
-            )?;
-            let passes:Vec<String>=sqlx::query_scalar("SELECT d.pass FROM demo_member d JOIN roster r ON r.org=d.org AND r.id=d.id LEFT JOIN credential k ON k.org=d.org AND k.member=d.id WHERE d.org=$1 AND r.yr=$2 AND r.minor=0 AND r.enabled=1 AND COALESCE(k.pin,'')=''").bind(&o).bind(y).fetch_all(&mut *c).await?;
-            let pass = passes
-                .into_iter()
-                .find(|pass| digest(pass) == s.fingerprint)
-                .ok_or(invalid("Se requiere carnet fijo de adulto sin PIN."))?;
-            if p.mode == "reserve" {
-                let v = hold(&mut c, &o, y, &s.hold).await?;
-                require(
-                    v.operator == u.uid
-                        && v.device == s.device
-                        && v.fingerprint == s.fingerprint
-                        && v.meeting == s.meeting
-                        && v.site == s.site,
-                )?;
-                ensure(s.points <= v.points, "El canje supera la reserva.")?;
-                release(&mut c, &o, y, &v, &s.id).await?;
-            } else {
-                let total:i64=sqlx::query_scalar("SELECT CAST(COALESCE(SUM(points),0) AS BIGINT) FROM offline_sale WHERE org=$1 AND yr=$2 AND operator=$3 AND meeting=$4 AND instant>=$5 AND hold_id=''").bind(&o).bind(y).bind(&u.uid).bind(&s.meeting).bind(now()-86400).fetch_one(&mut *c).await?;
-                ensure(
-                    s.hold.is_empty() && s.points <= p.cap - total,
-                    "Límite de riesgo acumulado en 24 horas.",
-                )?;
-            }
-            let opt = pos::Options {
-                method: "Puntos".into(),
-                expected_points: s.points,
-                meeting: s.meeting.clone(),
-                ..Default::default()
-            };
-            result = pos::checkout(
-                &mut c,
-                pos::Checkout {
-                    vault: None,
-                    o: &o,
-                    y,
-                    key: &s.id,
-                    site: &s.site,
-                    pass: &pass,
-                    pin: "",
-                    cart: s.cart,
-                    options: Some(opt),
-                    u: &u,
-                    r: &r,
-                    digest: &payload,
-                },
-            )
-            .await?;
-            sqlx::query("INSERT INTO offline_sale VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)")
-                .bind(&o)
-                .bind(y)
-                .bind(&s.id)
-                .bind(&u.uid)
-                .bind(s.device)
-                .bind(s.meeting)
-                .bind(s.site)
-                .bind(s.points)
-                .bind(now())
-                .bind(payload)
-                .bind(s.hold)
-                .bind(result["ticket"].as_i64().ok_or_else(denied)?)
-                .execute(&mut *c)
-                .await?;
-            format!("Sincronización de venta · {}", s.id)
+        Change::Sync { sale } => {
+            reconcile::check_review(&mut c, &o, y, &u, &sale).await?;
+            result = settle(&mut c, &o, y, &u, &r, &policies, &sale).await?;
+            reconcile::posted(&mut c, &o, y, &u, &sale, &result).await?;
+            format!("Sincronización de venta · {}", sale.id)
         }
+        Change::Resolve {
+            id,
+            reason,
+            release_hold,
+        } => {
+            require(r.admin)?;
+            reconcile::dismiss(&mut c, &o, y, &u, &id, &reason, release_hold).await?;
+            format!("Incidencia de terminal cerrada sin venta · {id}")
+        }
+        Change::Reconcile { .. } => unreachable!(),
     };
     audit(&mut c, &u.uid, &o, &msg).await?;
     c.commit().await?;
@@ -285,6 +243,166 @@ pub(crate) async fn overview(
             .fetch_all(&mut *c)
             .await?;
     let stock = inventory::Stock::load(c, o, y).await?;
-    let safe: Vec<_> = stock.skus.keys().filter(|k| !stock.alcohol(k)).collect();
-    Ok(json!({"me":u.uid,"rules":rules,"holds":holds,"used":used,"events":events,"allowed":safe}))
+    let safe: Vec<_> = stock
+        .skus
+        .keys()
+        .filter(|k| !k.starts_with("mat-") && !stock.alcohol(k))
+        .collect();
+    let reviews = reconcile::reviews(c, o, y, u, r.admin).await?;
+    let mut valid = vec![];
+    let mut sites = Map::new();
+    let nonce = id();
+    if r.bar && rules.values().any(|p| p.mode != "block") {
+        // The salted eligibility list cannot be submitted as a payment proof.
+        valid = eligible(c, o, y)
+            .await?
+            .iter()
+            .map(|pass| digest(&format!("fila-eligible:{nonce}:{pass}")))
+            .collect::<Vec<_>>();
+        valid.sort_unstable();
+        for meeting in std::iter::once("").chain(events.iter().map(|e| e.0.as_str())) {
+            let allowed = stock
+                .sites
+                .keys()
+                .filter(|site| r.at("camarero", site, Some(meeting)))
+                .collect::<Vec<_>>();
+            sites.insert(meeting, allowed);
+        }
+    }
+    Ok(
+        json!({"eligibility":{"nonce":nonce,"valid":valid},"sites":sites,"reviews":reviews,"me":u.uid,"rules":rules,"holds":holds,"used":used,"events":events,"allowed":safe}),
+    )
+}
+
+async fn settle(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    u: &User,
+    r: &team::Rights,
+    policies: &Policies,
+    s: &Sale,
+) -> Result<Value> {
+    require(r.bar && r.at("camarero", &s.site, Some(&s.meeting)))?;
+    ensure(
+        Uuid::parse_str(&s.id).is_ok() && Uuid::parse_str(&s.device).is_ok() && s.points > 0,
+        "Revisa terminal, operación y puntos.",
+    )?;
+    let payload = digest(&encode(s)?);
+    let old: Option<(String, i64)> = sqlx::query_as(
+        "SELECT payload,number FROM offline_sale WHERE org=$1 AND yr=$2 AND id=$3 AND operator=$4",
+    )
+    .bind(o)
+    .bind(y)
+    .bind(&s.id)
+    .bind(&u.uid)
+    .fetch_optional(&mut *c)
+    .await?;
+    if let Some((hash, number)) = old {
+        ensure(
+            hash == payload,
+            "El identificador ya corresponde a otra venta.",
+        )?;
+        return Ok(json!({"ok":true,"ticket":number,"repeated":true}));
+    }
+    let p = rule(policies, &s.meeting)?;
+    if !s.prices.is_empty() {
+        let prices: Vec<(String, i64)> =
+            sqlx::query_as("SELECT id,cost FROM demo_item WHERE org=$1 AND yr=$2")
+                .bind(o)
+                .bind(y)
+                .fetch_all(&mut *c)
+                .await?;
+        let prices: Map<String, i64> = prices.into_iter().collect();
+        ensure(
+            s.prices.len() == s.cart.len()
+                && s.cart.keys().all(|k| {
+                    s.prices
+                        .get(k)
+                        .is_some_and(|price| prices.get(k) == Some(price))
+                }),
+            "El precio en puntos de un artículo ha cambiado.",
+        )?;
+    }
+    let stock = inventory::Stock::load(c, o, y).await?;
+    ensure(
+        stock.sites.contains_key(&s.site),
+        "La ubicación ya no está disponible.",
+    )?;
+    ensure(
+        s.cart
+            .keys()
+            .all(|k| !k.starts_with("mat-") && stock.skus.contains_key(k) && !stock.alcohol(k)),
+        "Sin conexión solo se admite la carta sin alcohol.",
+    )?;
+    let passes = eligible(c, o, y).await?;
+    let pass = passes
+        .into_iter()
+        .find(|pass| digest(pass) == s.fingerprint)
+        .ok_or(invalid("Se requiere carnet fijo de adulto sin PIN."))?;
+    if p.mode == "reserve" {
+        let v = hold(c, o, y, &s.hold).await?;
+        require(
+            v.operator == u.uid
+                && v.device == s.device
+                && v.fingerprint == s.fingerprint
+                && v.meeting == s.meeting
+                && v.site == s.site,
+        )?;
+        ensure(
+            s.points <= v.points && s.points <= p.cap,
+            "El canje supera la reserva o el límite vigente.",
+        )?;
+        release(c, o, y, &v, &s.id).await?;
+    } else {
+        let total:i64=sqlx::query_scalar("SELECT CAST(COALESCE(SUM(points),0) AS BIGINT) FROM offline_sale WHERE org=$1 AND yr=$2 AND operator=$3 AND meeting=$4 AND instant>=$5 AND hold_id=''").bind(o).bind(y).bind(&u.uid).bind(&s.meeting).bind(now()-86400).fetch_one(&mut *c).await?;
+        ensure(
+            s.hold.is_empty() && s.points <= p.cap - total,
+            "Límite de riesgo acumulado en 24 horas.",
+        )?;
+    }
+    let opt = pos::Options {
+        method: "Puntos".into(),
+        expected_points: s.points,
+        meeting: s.meeting.clone(),
+        ..Default::default()
+    };
+    let result = pos::checkout(
+        c,
+        pos::Checkout {
+            vault: None,
+            o,
+            y,
+            key: &s.id,
+            site: &s.site,
+            pass: &pass,
+            pin: "",
+            cart: s.cart.clone(),
+            options: Some(opt),
+            u,
+            r,
+            digest: &payload,
+        },
+    )
+    .await?;
+    sqlx::query("INSERT INTO offline_sale VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)")
+        .bind(o)
+        .bind(y)
+        .bind(&s.id)
+        .bind(&u.uid)
+        .bind(&s.device)
+        .bind(&s.meeting)
+        .bind(&s.site)
+        .bind(s.points)
+        .bind(now())
+        .bind(payload)
+        .bind(&s.hold)
+        .bind(result["ticket"].as_i64().ok_or_else(denied)?)
+        .execute(&mut *c)
+        .await?;
+    Ok(result)
+}
+
+async fn eligible(c: &mut AnyConnection, o: &str, y: i64) -> Result<Vec<String>> {
+    Ok(sqlx::query_scalar("SELECT d.pass FROM demo_member d JOIN roster r ON r.org=d.org AND r.id=d.id LEFT JOIN credential k ON k.org=d.org AND k.member=d.id WHERE d.org=$1 AND r.yr=$2 AND r.minor=0 AND r.enabled=1 AND COALESCE(k.pin,'')='' AND COALESCE(k.blocked,0)=0").bind(o).bind(y).fetch_all(&mut *c).await?)
 }

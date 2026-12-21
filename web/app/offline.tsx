@@ -1,10 +1,11 @@
 import { useText, translateLabels } from "./language";
-import { useEffect, useState, FormEvent } from "react";
+import { useEffect, useState, useRef, FormEvent } from "react";
 import { ScanLine, Wifi, WifiOff, Download } from "lucide-react";
 import { Items, Scanner } from "./forms";
 import {
   PanelProps,
   fields,
+  check,
   input,
   pick,
   tabs,
@@ -13,7 +14,16 @@ import {
   names,
 } from "./operations";
 import { api, id, when, money } from "./model";
-import { checkSale, Sale } from "./offline-model";
+import {
+  checkSale,
+  checkInventory,
+  remaining,
+  type Outcome,
+  type Sale,
+} from "./offline-model";
+import { exclusive, fingerprint, queue, reconcile } from "./offline-queue";
+import { activeRule } from "./pos-model";
+import { Receipts, Reviews } from "./offline-review";
 import type { Line } from "./pos-model";
 const baseModes = {
   block: "Bloqueado",
@@ -24,24 +34,8 @@ const titles = {
   policy: "Política del terminal",
   reserve: "Reservar saldo",
   release: "Liberar reserva",
-  discard: "Resolver incidencia",
+  resolve: "Cerrar sin venta",
 };
-function queue(prefix: string): Sale[] {
-  return Object.keys(localStorage)
-    .filter((k) => k.startsWith(prefix))
-    .sort()
-    .map((k) => JSON.parse(localStorage.getItem(k)!));
-}
-async function fingerprint(pass: string) {
-  const bytes = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(pass),
-  );
-  return btoa(String.fromCharCode(...new Uint8Array(bytes)))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
-}
 export function OfflinePanel(props: PanelProps) {
   const tr = useText();
   const modes = translateLabels(tr, baseModes);
@@ -57,7 +51,10 @@ export function OfflinePanel(props: PanelProps) {
   const prefix = ["fila-q", org.org, season.yr, s.me, ""].join(":");
   const [device, terminal] = useState(""),
     [pending, set] = useState<Sale[]>([]),
-    [available, connected] = useState(true),
+    [available, connected] = useState(false),
+    [ready, checked] = useState(false),
+    [automatic, automate] = useState(false),
+    [report, receipts] = useState<Outcome[]>([]),
     [meeting, event] = useState(""),
     [site, locate] = useState("main"),
     [pass, identify] = useState(""),
@@ -65,16 +62,63 @@ export function OfflinePanel(props: PanelProps) {
     [cart, basket] = useState<Record<string, number>>({}),
     [working, lock] = useState(false);
   const rule = s.rules[meeting] || s.rules[""] || { mode: "block", cap: 20 };
+  const selectedReview = s.reviews.find((v) => v.id === key);
+  const preference = "fila-reconnect:" + prefix;
+  const running = useRef(false),
+    attempted = useRef(false);
+  const allowed =
+    s.sites[meeting]?.includes(site) &&
+    activeRule(pos, site, meeting)?.points !== false;
   const safe = items
     .filter((i) => s.allowed.includes(i.id))
-    .map((i) => ({ ...i, stock: inv.locations[site]?.[i.id] ?? i.stock }));
+    .map((i) => ({
+      ...i,
+      stock: remaining(
+        pending,
+        site,
+        i.id,
+        inv.locations[site]?.[i.id] ?? i.stock,
+      ),
+    }));
   const points = safe.reduce((a, i) => a + (cart[i.id] || 0) * i.cost, 0);
-  const records = () => set(queue(prefix));
+  function records() {
+    try {
+      set(queue(prefix));
+    } catch (e) {
+      err(tr((e as Error).message));
+      terminal("");
+    }
+  }
+  const eligible = pending.filter((v) => v.device === device);
+  const pendingReviews = s.reviews.filter((v) => v.state === "pending");
+  const maySync =
+    available && !!device && (r.bar || r.admin) && !busy && !working;
+  useEffect(() => {
+    if (!available || !automatic) attempted.current = false;
+    if (
+      !ready ||
+      !automatic ||
+      !maySync ||
+      !r.bar ||
+      archived ||
+      mode ||
+      attempted.current ||
+      document.hidden
+    )
+      return;
+    attempted.current = true;
+    const fresh = eligible.filter(
+      (v) => !pendingReviews.some((review) => review.id === v.id),
+    );
+    if (fresh.length) void sync(fresh);
+  });
+
   useEffect(() => {
     try {
       const code = localStorage.getItem("fila-device") || id();
       localStorage.setItem("fila-device", code);
       terminal(code);
+      automate(localStorage.getItem(preference) === "1");
       records();
     } catch {
       err(
@@ -82,22 +126,41 @@ export function OfflinePanel(props: PanelProps) {
       );
       terminal("");
     }
-    let active = true;
+    let active = true,
+      probing = false;
+    attempted.current = false;
+    checked(false);
+    receipts([]);
     const ping = async () => {
+      if (document.hidden || probing) return;
+      probing = true;
       try {
         await api("/api/health");
         if (active) connected(true);
       } catch {
         if (active) connected(false);
+      } finally {
+        probing = false;
+        if (active) checked(true);
       }
     };
     ping();
     const timer = setInterval(ping, 15000);
     window.addEventListener("storage", records);
+    const disconnected = () => {
+      attempted.current = false;
+      connected(false);
+    };
+    window.addEventListener("offline", disconnected);
+    window.addEventListener("online", ping);
+    document.addEventListener("visibilitychange", ping);
     return () => {
       active = false;
       clearInterval(timer);
       window.removeEventListener("storage", records);
+      window.removeEventListener("offline", disconnected);
+      window.removeEventListener("online", ping);
+      document.removeEventListener("visibilitychange", ping);
     };
   }, [prefix]);
   const scanner = (
@@ -127,6 +190,8 @@ export function OfflinePanel(props: PanelProps) {
   );
   async function add(e: FormEvent) {
     e.preventDefault();
+    if (running.current || busy) return;
+    running.current = true;
     lock(true);
     err("");
     tell("");
@@ -135,9 +200,25 @@ export function OfflinePanel(props: PanelProps) {
         throw Error(
           "Usa un carnet fijo de socio y un dispositivo con almacenamiento.",
         );
+      if (!allowed)
+        throw Error("Esta barra o turno no admite canjes en puntos.");
+      const token = await fingerprint(
+        "fila-eligible:" + s.eligibility.nonce + ":" + pass,
+      );
+      if (!s.eligibility.valid.includes(token))
+        throw Error("El carnet no figura entre los autorizados sin conexión.");
       const fp = await fingerprint(pass);
+      const prices = Object.fromEntries(
+        safe.filter((i) => cart[i.id]).map((i) => [i.id, i.cost]),
+      );
+      const availableStock = Object.fromEntries(
+        safe.map((i) => [i.id, inv.locations[site]?.[i.id] ?? i.stock]),
+      );
       function store() {
-        const sale = checkSale(s, queue(prefix), {
+        const waiting = queue(prefix);
+        const sale = checkSale(s, waiting, {
+          recorded: Math.floor(Date.now() / 1000),
+          prices,
           id: id(),
           site,
           device,
@@ -147,34 +228,78 @@ export function OfflinePanel(props: PanelProps) {
           cart,
           hold: "",
         });
+        checkInventory(waiting, sale, availableStock, prices);
         localStorage.setItem(prefix + sale.id, JSON.stringify(sale));
         records();
         basket({});
         identify("");
         scan(false);
         tell(
-          "Guardado en este terminal. Falta confirmar el canje en el servidor.",
+          tr(
+            "Guardado en este terminal. Falta confirmar el canje en el servidor.",
+          ),
         );
       }
-      if (navigator.locks) await navigator.locks.request(prefix, store);
-      else store();
+      await exclusive(prefix, store);
     } catch (e) {
-      err((e as Error).message);
+      err(tr((e as Error).message));
     } finally {
+      running.current = false;
       lock(false);
     }
   }
-  async function sync(sale: Sale) {
-    if (
-      await send({ action: "sync", sale }, "Canje confirmado en el servidor.")
-    ) {
-      localStorage.removeItem(prefix + sale.id);
+  async function sync(selected: Sale[]) {
+    if (running.current || !maySync || !selected.length) return;
+    running.current = true;
+    lock(true);
+    tell("");
+    err("");
+    receipts([]);
+    try {
+      const list = await reconcile(
+        prefix,
+        s.me,
+        device,
+        selected,
+        (change) => props.submit("offline", change),
+        (list) => {
+          receipts(list);
+          records();
+        },
+      );
+      if (list.some((v) => v.status === "invalid" || v.status === "conflict"))
+        tell(
+          tr(
+            "Hay ventas pendientes de revisión. Consulta el detalle en Pendientes.",
+          ),
+        );
+      else if (list.length)
+        tell(
+          tr(
+            "Sincronización terminada. Consulta los justificantes en Pendientes.",
+          ),
+        );
+    } catch (e) {
+      err(tr((e as Error).message));
+    } finally {
       records();
+      running.current = false;
+      lock(false);
     }
   }
   async function save(e: FormEvent<HTMLFormElement>) {
     const { v, n } = fields(e),
       action = mode;
+    if (action === "resolve")
+      await send(
+        {
+          action,
+          id: key,
+          reason: v("reason"),
+          release_hold: v("release_hold") === "1",
+        },
+        tr("Incidencia cerrada sin venta."),
+      );
     if (action === "policy")
       await send({ action, meeting, rule: { mode: v("mode"), cap: n("cap") } });
     if (action === "release") await send({ action, id: key });
@@ -204,6 +329,7 @@ export function OfflinePanel(props: PanelProps) {
             tr("Pendientes") + " · " + pending.length,
             "Reservas",
             "Equipos",
+            tr("Incidencias") + " · " + pendingReviews.length,
           ],
           tab,
           show,
@@ -213,7 +339,11 @@ export function OfflinePanel(props: PanelProps) {
             <div className="row">
               {available ? <Wifi size={18} /> : <WifiOff size={18} />}
               <strong>
-                {available ? tr("Servidor disponible") : tr("Sin conexión")}
+                {!ready
+                  ? tr("Conectando…")
+                  : available
+                    ? tr("Servidor disponible")
+                    : tr("Sin conexión")}
               </strong>
             </div>
             <small>
@@ -279,7 +409,12 @@ export function OfflinePanel(props: PanelProps) {
                       "Mantén esta pantalla abierta. Solo para socios adultos con carnet fijo sin PIN y artículos sin alcohol. Comprueba la identidad antes de servir. La sincronización puede detectar conflictos de precio, permisos, saldo o stock.",
                     )}
                   </p>
-                  {r.bar && !!device && !archived && (
+                  {r.bar && !allowed && (
+                    <p className="hint">
+                      {tr("Esta barra o turno no admite canjes en puntos.")}
+                    </p>
+                  )}
+                  {r.bar && allowed && !!device && !archived && (
                     <>
                       {rule.mode === "reserve" &&
                         button(
@@ -293,8 +428,14 @@ export function OfflinePanel(props: PanelProps) {
                         data={props.data}
                         items={safe}
                         cart={cart}
-                        edit={(i) =>
-                          basket({ ...cart, [i.id]: (cart[i.id] || 0) + 1 })
+                        edit={
+                          working || busy
+                            ? undefined
+                            : (i) =>
+                                basket({
+                                  ...cart,
+                                  [i.id]: (cart[i.id] || 0) + 1,
+                                })
                         }
                       />
                       {!!points && (
@@ -326,14 +467,58 @@ export function OfflinePanel(props: PanelProps) {
           )}
           {tab === 1 && (
             <>
-              <h2>{tr("Canjes guardados en el dispositivo")}</h2>
+              <div className="line bill-wrap">
+                <h2>{tr("Canjes guardados en el dispositivo")}</h2>
+                {!!eligible.length && (
+                  <button
+                    className="primary"
+                    disabled={!maySync}
+                    onClick={() => sync(eligible)}
+                  >
+                    {working
+                      ? tr("Sincronizando…")
+                      : tr("Sincronizar todo") + " · " + eligible.length}
+                  </button>
+                )}
+              </div>
+              {r.bar && !archived && device && (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={automatic}
+                    onChange={(e) => {
+                      const enabled = e.target.checked;
+                      try {
+                        localStorage.setItem(preference, enabled ? "1" : "0");
+                        automate(enabled);
+                      } catch {
+                        err(
+                          tr("No se pudo guardar la preferencia del terminal."),
+                        );
+                      }
+                    }}
+                  />
+                  {tr(
+                    "Sincronizar al abrir el panel o recuperar la conexión. Las incidencias requieren revisión.",
+                  )}
+                </label>
+              )}
+              <Receipts results={report} />
+              {pending.length !== eligible.length && (
+                <p className="hint">
+                  {tr(
+                    "Hay ventas de otro dispositivo. Sincronízalas desde el terminal original.",
+                  )}
+                </p>
+              )}
               {!pending.length && (
                 <p className="empty">{tr("Todo sincronizado.")}</p>
               )}
               {pending.map((a) => (
                 <div key={a.id} className="bill-record stack">
                   <strong>
-                    {a.points} pt · {inv.sites[a.site]} · {a.id.slice(0, 8)}
+                    {a.points} pt · {inv.sites[a.site] || a.site} ·{" "}
+                    {a.id.slice(0, 8)} {a.recorded && " · " + when(a.recorded)}
                   </strong>
                   <small>
                     {Object.entries(a.cart)
@@ -345,21 +530,30 @@ export function OfflinePanel(props: PanelProps) {
                       )
                       .join(", ")}
                   </small>
+                  {pendingReviews.some((v) => v.id === a.id) && (
+                    <p className="error">
+                      {tr(pendingReviews.find((v) => v.id === a.id)!.issue)}
+                    </p>
+                  )}
                   <div className="club-actions">
                     <button
                       className="secondary"
-                      disabled={!available || archived || busy}
-                      onClick={() => sync(a)}
+                      disabled={!maySync || device !== a.device}
+                      onClick={() => sync([a])}
                     >
                       {tr("Sincronizar")}
                     </button>
                     <button
                       className="link"
-                      disabled={busy}
+                      disabled={
+                        busy || working || s.reviews.some((v) => v.id === a.id)
+                      }
                       onClick={() => {
                         if (
                           window.confirm(
-                            "¿Has revisado el ticket y quieres descartar este canje local? Una reserva asociada debe liberarse aparte.",
+                            tr(
+                              "¿Has revisado el ticket y quieres descartar este canje local? Una reserva asociada debe liberarse aparte.",
+                            ),
                           )
                         ) {
                           localStorage.removeItem(prefix + a.id);
@@ -397,13 +591,31 @@ export function OfflinePanel(props: PanelProps) {
                     h.id,
                     "Liberar",
                     "link",
-                    !available || pending.some((a) => a.hold === h.id),
+                    !available ||
+                      working ||
+                      pending.some((a) => a.hold === h.id) ||
+                      pendingReviews.some((v) => v.hold_id === h.id),
                   )}
                 </div>
               ))}
             </>
           )}
           {tab === 3 && <Jobs {...props} />}
+          {tab === 4 && (
+            <Reviews
+              data={props.data}
+              resolve={(id) =>
+                r.admin &&
+                button(
+                  "resolve",
+                  id,
+                  "Cerrar sin venta",
+                  "secondary",
+                  !available || working,
+                )
+              }
+            />
+          )}
         </div>
       </section>
       {modal(
@@ -433,6 +645,33 @@ export function OfflinePanel(props: PanelProps) {
               </p>
             </>
           )}
+          {mode === "resolve" && selectedReview && (
+            <>
+              <strong>
+                {selectedReview.points} pt · {selectedReview.id.slice(0, 8)}
+              </strong>
+              <p>{tr(selectedReview.issue)}</p>
+              <p className="hint">
+                {tr(
+                  "Se cerrará sin cobrar puntos ni descontar stock. El terminal retirará el canje en la próxima sincronización.",
+                )}
+              </p>
+              <label>
+                {tr("Motivo del cierre")}
+                <input name="reason" minLength={4} maxLength={240} required />
+              </label>
+              {!!selectedReview.hold_id &&
+                s.holds.some(
+                  (h) =>
+                    h.id === selectedReview.hold_id &&
+                    h.device === selectedReview.device &&
+                    h.operator === selectedReview.operator &&
+                    h.site === selectedReview.site &&
+                    h.meeting === selectedReview.meeting,
+                ) &&
+                check(tr("Liberar también el saldo reservado"), "release_hold")}
+            </>
+          )}
           {mode === "release" && (
             <p>
               {tr("Confirma que no hay una venta pendiente para esta reserva.")}
@@ -452,6 +691,7 @@ export function OfflinePanel(props: PanelProps) {
             </>
           )}
         </>,
+        mode === "resolve" ? "Cerrar sin venta" : "Guardar",
       )}
     </div>
   );

@@ -161,6 +161,17 @@ pub(super) async fn activate(
         running == 0,
         "Cierra los fichajes antes de cambiar de temporada.",
     )?;
+    let reviews: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM offline_review WHERE org=$1 AND yr=$2 AND state='pending'",
+    )
+    .bind(org)
+    .bind(old)
+    .fetch_one(&mut *c)
+    .await?;
+    ensure(
+        reviews == 0,
+        "Resuelve las incidencias de terminales antes de cerrar la temporada.",
+    )?;
     let reservations: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM offline_hold WHERE org=$1 AND yr=$2 AND settled=0",
     )
