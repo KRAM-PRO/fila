@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.42 Beta
+# Servicios de producción · Filà 0.15.43 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -40,6 +40,35 @@ Por ejemplo, un pedido de diez cajas a 10 € con 10 € de fianza suma 110 €.
 El pedido queda liquidado cuando se han recibido o cancelado todos los envases, consta una factura y están resueltos el saldo, los retornables y la fianza. La sincronización contable usa las entregas y los pagos netos de abonos y reintegros. Los pagos y reintegros se registran en Filà después de efectuarlos por el medio acordado. Filà no envía órdenes bancarias desde esta pantalla.
 
 En los pedidos recibidos antes de la actualización, el historial recoge las nuevas operaciones. Los lotes antiguos no conservan una relación inequívoca con el albarán. Revisa las existencias antes de devolver mercancía de esos pedidos. Los lotes vinculados a nuevos pedidos quedan excluidos de esas devoluciones.
+
+### Lectura local de facturas y albaranes
+
+Una cuenta de administración puede abrir **Almacén y compras → Proveedores**, localizar el pedido y adjuntar hasta diez documentos en PDF, JPEG o PNG de hasta 1,4 MB cada uno. Los originales se conservan cifrados. Filà puede leerlos en el propio servidor, sin una cuenta de OCR externa.
+
+#### Activar el lector en Linux
+
+El instalador incluye el lector de Filà. Instala por separado [Poppler](https://packages.debian.org/trixie/poppler-utils) para los PDF y [Tesseract con el modelo español](https://packages.debian.org/trixie/tesseract-ocr-spa) para fotos y páginas escaneadas. Con Debian o Ubuntu y el servicio ya instalado, ejecuta estos comandos durante una pausa de la actividad.
+
+```sh
+sudo apt-get update
+sudo apt-get install poppler-utils tesseract-ocr tesseract-ocr-spa
+sudo systemctl restart fila.service
+```
+
+En otras distribuciones instala los paquetes que proporcionan `pdfinfo`, `pdftotext`, `pdftocairo` y `tesseract` con los datos del idioma. El lector los busca en `/usr/local/bin`, `/usr/bin` y `/bin`. Mantén actualizados estos componentes. El resto del almacén se puede usar sin ellos.
+
+Por defecto se reconoce el castellano. Para combinarlo con catalán e inglés, instala también los modelos `cat` y `eng` y añade `FILA_OCR_LANG=spa+cat+eng` a `/etc/fila/fila.env` antes de reiniciar. Esta opción solo afecta al reconocimiento de imágenes. Deja `FILA_OCR` sin definir para usar el lector incluido. Si ya tenías un auxiliar propio configurado, conserva el protocolo de texto simple sin navegación por página.
+
+#### Revisar antes de guardar
+
+1. Abre **Desglose y documentos → Leer texto** junto al adjunto. Si aparece **Lectura local desactivada**, revisa la instalación de los programas del servidor y el reinicio del servicio. Siempre puedes descargar el documento con su número.
+2. En un PDF, usa las flechas o escribe el número de página y pulsa Intro. Se lee una página cada vez. Si contiene texto, se extrae directamente. Si es un escaneo, se reconoce la imagen. Si el PDF solo trae texto en el encabezado, pulsa **Leer como imagen** para leer también el cuerpo. **Lectura automática** vuelve al modo inicial.
+3. Pulsa **Ver original** para cotejar el resultado. En un PDF se muestra una imagen en escala de grises de la página elegida. Toca la imagen para ampliar una zona o volver a ajustarla. En pantallas estrechas el texto aparece debajo. Al cambiar de pestaña del navegador se cierra la vista.
+4. Filà busca etiquetas de factura, albarán, lote, vencimiento y caducidad en castellano, valenciano e inglés. Reconoce, por ejemplo, `Factura Nº F-104` y `Vencimiento 31/01/2027` en líneas distintas. Utiliza día, mes y año o el formato `2027-01-31`. Comprueba los campos propuestos con el original, especialmente las fechas.
+5. Con envases pendientes, **Preparar albarán** abre una entrada editable. Indica los envases recibidos y los retornables. Con mercancía recibida, **Preparar factura** propone la referencia o el vencimiento cuando faltan. Se conservan los valores ya registrados. El pago empieza en cero. Introduce los importes y la referencia de la operación por separado.
+6. Revisa y pulsa **Guardar** en el formulario correspondiente. Leer o ampliar un adjunto no modifica existencias, pagos ni vencimientos. También puedes cerrar la lectura y rellenar el formulario a mano.
+
+Se muestran hasta 10 000 caracteres por página. Si se recorta el texto no se proponen campos. Si aparecen dos lotes distintos, se omiten el lote y la caducidad. Las fotografías admiten hasta 25 megapíxeles y 10 000 píxeles por lado, con límites adicionales para la memoria de descodificación. Si una página es demasiado compleja, aporta una imagen más pequeña y legible. La API admite dos lecturas simultáneas y cada cuenta tiene un máximo de 80 solicitudes en cinco minutos, incluidas las vistas previas de PDF. El lector de Linux dispone de hasta 24 segundos por solicitud.
 
 ## Idiomas y textos
 
@@ -1048,7 +1077,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.42
+programa=/opt/fila-0.15.43
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos
@@ -1093,4 +1122,4 @@ Los lectores que emulan teclado escriben en el campo QR. Para impresión ESC/POS
 FILA_DEVICE_OUTPUT=tcp:192.168.1.40:9100 /opt/fila/fila dispositivo --send < ticket.json
 ```
 
-También se admite un dispositivo de caracteres como `/dev/usb/lp0` con permisos de escritura. El cajón requiere autorización explícita mediante `--allow-drawer`. Usa los permisos mínimos necesarios. Para reconocimiento de justificantes instala Tesseract con el modelo español en el servidor y reinicia Filà. Revisa los importes antes de registrarlos.
+También se admite un dispositivo de caracteres como `/dev/usb/lp0` con permisos de escritura. El cajón requiere autorización explícita mediante `--allow-drawer`. Usa los permisos mínimos necesarios. Para leer justificantes, consulta la [configuración del lector de documentos](#lectura-local-de-facturas-y-albaranes).

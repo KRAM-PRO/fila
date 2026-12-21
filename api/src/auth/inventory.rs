@@ -2,6 +2,7 @@ use super::{ops::*, *};
 use crate::{Item, write::ensure};
 use base64::engine::general_purpose::STANDARD;
 use std::collections::BTreeMap as Map;
+mod ocr;
 mod supply;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -445,6 +446,7 @@ pub(crate) async fn overview(
             let images:Vec<String>=sqlx::query_scalar("SELECT id FROM supply_document WHERE org=$1 AND yr=$2 AND mime IN ('image/png','image/jpeg')")
                 .bind(o).bind(y).fetch_all(&mut *c).await?;
             value["document_images"] = json!(images);
+            value["reader"] = json!(ocr::driver());
             value["purchases"] = json!(
                 s.orders
                     .iter()
@@ -876,40 +878,7 @@ pub async fn document(
     drop(c);
     let bytes = vault.open(&raw)?;
     if q["ocr"] == true {
-        let bin = std::env::var_os("FILA_OCR").ok_or(invalid(
-            "El reconocimiento local de texto no está configurado.",
-        ))?;
-        let text = tokio::task::spawn_blocking(move || -> Result<String> {
-            use std::{
-                io::Write,
-                process::{Command, Stdio},
-            };
-            let mut p = Command::new(bin)
-                .env_remove("FILA_SIGNIN_GOOGLE_SECRET")
-                .env_remove("FILA_SIGNIN_APPLE_KEY_FILE")
-                .env_remove("FILA_ACCESS_RESEND_KEY")
-                .env_remove("FILA_RELAY_KEY")
-                .env_remove("FILA_DATABASE_URL")
-                .env_remove("FILA_DEMO_DATABASE_URL")
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .spawn()
-                .map_err(fail)?;
-            p.stdin
-                .take()
-                .ok_or_else(|| fail(()))?
-                .write_all(&bytes)
-                .map_err(fail)?;
-            let output = p.wait_with_output().map_err(fail)?;
-            ensure(output.status.success(), "No se pudo leer el documento.")?;
-            Ok(String::from_utf8_lossy(&output.stdout)
-                .chars()
-                .take(10000)
-                .collect())
-        })
-        .await
-        .map_err(fail)??;
-        return Ok(Json(json!({"text":text})));
+        return ocr::read(&pool, &u.uid, &q, &mime, bytes).await;
     }
     Ok(Json(json!({"mime":mime,"data":STANDARD.encode(bytes)})))
 }

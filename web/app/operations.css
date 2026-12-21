@@ -606,3 +606,101 @@ dialog:has(.supply-loading) {
     animation: fila-fade-in 0.2s ease-out;
   }
 }
+
+/* Side-by-side local OCR and original, stacked on narrow screens. */
+dialog:has(.reader) {
+  width: min(94vw, 700px);
+}
+dialog:has(.reader-pair) {
+  width: min(96vw, 1120px);
+}
+.reader-pages,
+.reader-page,
+.reader-page label,
+.reader-method {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.reader-pages {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 8px;
+  background: var(--soft);
+  border-radius: 14px;
+}
+.reader-pages button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 6px;
+  justify-content: center;
+}
+.reader-page input {
+  width: 64px;
+  text-align: center;
+  padding: 7px;
+  min-width: 0;
+}
+.reader-method {
+  color: var(--link);
+}
+.reader-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+.reader .ops-text {
+  margin: 0;
+  background: var(--faint);
+  font:
+    0.87rem/1.58 ui-monospace,
+    monospace;
+  border-radius: 12px;
+  padding: 16px;
+  white-space: pre-wrap;
+  max-height: 40dvh;
+  unicode-bidi: plaintext;
+}
+.reader-body,
+.reader-result,
+.reader .ops-text,
+.reader .wallet-detail {
+  min-width: 0;
+  max-width: 100%;
+}
+.reader .point-split b {
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+.reader .supply-view {
+  max-height: 58dvh;
+}
+.reader .supply-view img {
+  max-width: 100%;
+}
+@media (max-width: 760px) {
+  .reader-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reader .supply-view {
+    max-height: 37dvh;
+  }
+  .reader .ops-text {
+    max-height: 31dvh;
+  }
+  .reader-page,
+  .reader-page label,
+  .reader-pages {
+    gap: 4px;
+    font-size: 0.87rem;
+  }
+  .reader-pages {
+    padding: 4px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reader-result {
+    animation: fila-fade-in 0.2s ease-out;
+  }
+}

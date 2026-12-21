@@ -96,6 +96,16 @@ async fn deposits_discounts_returned_goods_and_protected_attachments() {
     .await;
     let key = format!("{}/{}", path(), doc.as_str().unwrap());
     call(&a, &key, "bar", json!({}), 403).await;
+    for actor in ["bar", "cash"] {
+        call(&a, &key, actor, json!({"ocr":true,"mode":"preview"}), 403).await;
+        assert!(
+            call(&a, &url("lluna"), actor, Value::Null, 200).await.0["inventory"]
+                .get("reader")
+                .is_none()
+        );
+    }
+    call(&a, &key, "admin", json!({"ocr":true,"page":0}), 422).await;
+    call(&a, &key, "admin", json!({"ocr":true,"mode":"invalid"}), 422).await;
     let bytes = call(&a, &key, "admin", json!({}), 200).await.0;
     assert_eq!(bytes["data"], "JVBERi0xLjQ=");
     let d = read(&a).await;

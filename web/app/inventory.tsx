@@ -1,5 +1,5 @@
 import { useText } from "./language";
-import { useState, FormEvent } from "react";
+import { useEffect, useState, FormEvent } from "react";
 import {
   Boxes,
   PackageSearch,
@@ -7,7 +7,6 @@ import {
   Truck,
   ChevronRight,
   Paperclip,
-  ScanText,
   Download,
 } from "lucide-react";
 import { api, money, number, when, normalize } from "./model";
@@ -24,6 +23,8 @@ import {
   PanelProps,
 } from "./operations";
 import { Purchases, Settlement } from "./supply";
+import { DocumentReader } from "./document-reader";
+import type { DocumentFields } from "./document-fields";
 import { DocumentZoom } from "./document-zoom";
 import { SearchBox } from "./common";
 
@@ -58,9 +59,12 @@ export function InventoryPanel(props: PanelProps) {
     usePanel(props, "inventory", titles);
   const [site, select] = useState("main"),
     [filter, setFilter] = useState(""),
-    [text, result] = useState(""),
+    [suggested, suggest] = useState<DocumentFields>(),
     [kind, move] = useState("in"),
     [alert, alerts] = useState(false);
+  useEffect(() => {
+    if (!mode) suggest(undefined);
+  }, [mode]);
   const all = Object.entries(skus).sort((a, b) =>
     a[1].label.localeCompare(b[1].label),
   );
@@ -100,8 +104,20 @@ export function InventoryPanel(props: PanelProps) {
   const admin = data.rights.admin;
   const batch = (
     <div className="fields">
-      {input(tr("Lote"), "code", "", "text", true)}
-      {input(tr("Caducidad"), "until", "", "date", true)}
+      {input(
+        tr("Lote"),
+        "code",
+        mode === "receive" ? suggested?.code : "",
+        "text",
+        true,
+      )}
+      {input(
+        tr("Caducidad"),
+        "until",
+        mode === "receive" ? suggested?.until : "",
+        "date",
+        true,
+      )}
     </div>
   );
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -223,18 +239,13 @@ export function InventoryPanel(props: PanelProps) {
       err((e as Error).message);
     }
   }
-  async function file(id: string, ocr: boolean) {
-    result("");
+  async function file(id: string) {
     err("");
     try {
-      const response = await api<{ text: string; data: string; mime: string }>(
+      const response = await api<{ data: string; mime: string }>(
         "/api/inventory/" + org.org + "/" + data.season.yr + "/" + id,
-        { ocr },
+        { ocr: false },
       );
-      if (ocr) {
-        result(response.text);
-        return;
-      }
       const bytes = Uint8Array.from(atob(response.data), (c) =>
         c.charCodeAt(0),
       );
@@ -298,7 +309,6 @@ export function InventoryPanel(props: PanelProps) {
           tab,
           (t) => {
             show(t);
-            result("");
             err("");
           },
         )}
@@ -564,10 +574,7 @@ export function InventoryPanel(props: PanelProps) {
                       </p>
                       {v.docs.map((k, i) => (
                         <div key={k} className="club-actions">
-                          <button
-                            className="link"
-                            onClick={() => file(k, false)}
-                          >
+                          <button className="link" onClick={() => file(k)}>
                             <Download size={15} />
                             {tr("Documento")} {i + 1}
                           </button>
@@ -584,13 +591,33 @@ export function InventoryPanel(props: PanelProps) {
                               }
                             />
                           )}
-                          <button
-                            className="link"
-                            onClick={() => file(k, true)}
-                          >
-                            <ScanText size={15} />
-                            {tr("Leer texto")}
-                          </button>
+                          <DocumentReader
+                            key={org.org + "-" + data.season.yr + "-" + k}
+                            index={i + 1}
+                            endpoint={
+                              "/api/inventory/" +
+                              org.org +
+                              "/" +
+                              data.season.yr +
+                              "/" +
+                              k
+                            }
+                            image={inv.document_images.includes(k)}
+                            driver={inv.reader}
+                            order={v}
+                            supplier={
+                              vendors[v.supplier] + " · " + skus[v.sku].label
+                            }
+                            progress={d}
+                            prepare={
+                              archived || props.busy
+                                ? undefined
+                                : (next, fields) => {
+                                    suggest(fields);
+                                    open(next, v.id);
+                                  }
+                            }
+                          />
                         </div>
                       ))}
                     </details>
@@ -664,17 +691,6 @@ export function InventoryPanel(props: PanelProps) {
                     })}
                   </details>
                 ))}
-                {text && (
-                  <section className="note stack">
-                    <strong>
-                      {tr("Texto detectado · revisa antes de registrar")}
-                    </strong>
-                    <pre className="ops-text">{text}</pre>
-                    <button className="link" onClick={() => result("")}>
-                      {tr("Cerrar")}
-                    </button>
-                  </section>
-                )}
               </Purchases>
             </>
           )}
@@ -817,9 +833,16 @@ export function InventoryPanel(props: PanelProps) {
                 {tr(progress.balance < 0 ? "A recuperar" : "Por pagar")}{" "}
                 {money(Math.abs(progress.balance))}
               </p>
+              {suggested && (mode === "receive" || mode === "settle") && (
+                <p className="note">
+                  {tr(
+                    "Revisa las sugerencias del documento antes de guardar. Confirma los envases y los importes por separado.",
+                  )}
+                </p>
+              )}
               {mode === "receive" && (
                 <>
-                  {input(tr("Referencia de albarán"), "note")}
+                  {input(tr("Referencia de albarán"), "note", suggested?.note)}
                   <div className="fields">
                     <label>
                       {tr("Envases de esta entrega")}
@@ -827,7 +850,7 @@ export function InventoryPanel(props: PanelProps) {
                         type="number"
                         min={1}
                         max={progress.remaining}
-                        defaultValue={progress.remaining}
+                        defaultValue={suggested ? "" : progress.remaining}
                         name="units"
                         required
                       />
@@ -850,7 +873,9 @@ export function InventoryPanel(props: PanelProps) {
                   {input(tr("Motivo"), "reason")}
                 </>
               )}
-              {mode === "settle" && <Settlement inv={inv} v={order} />}
+              {mode === "settle" && (
+                <Settlement inv={inv} v={order} suggested={suggested} />
+              )}
             </>
           )}
           {mode === "attach" && (

@@ -57,6 +57,7 @@ export type PurchaseProgress = {
 export type Inventory = {
   purchases: MapOf<PurchaseProgress>;
   document_images: string[];
+  reader?: "plain" | "pages" | "none";
   site_usage: [string, string, number][];
   sites: MapOf<string>;
   locations: MapOf<MapOf<number>>;

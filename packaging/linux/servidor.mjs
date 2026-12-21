@@ -99,6 +99,7 @@ try {
         "FILA_EQUIPOS",
         "FILA_OCR",
         "FILA_OCR_LANG",
+        "FILA_OCR_PAGES",
         "FILA_RELAY_KEY",
         "FILA_APPLE_UPDATE_ORGS",
         "FILA_APPLE_TYPE",

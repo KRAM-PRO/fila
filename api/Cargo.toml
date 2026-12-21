@@ -32,6 +32,6 @@ webauthn-rs = { version = "0.5", features = ["danger-allow-state-serialisation"]
 chacha20poly1305 = "0.10"
 jsonwebtoken = { version = "10", features = ["rust_crypto"] }
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["fs"] }
+rustix = { version = "1", features = ["fs", "process"] }
 [dev-dependencies]
 tower = {version = "0.5", features = ["util"]}

@@ -11,7 +11,7 @@ import tempfile
 
 BASE = Path(__file__).resolve().parent
 PROJECT = BASE.parents[1]
-VERSION = "0.15.42"
+VERSION = "0.15.43"
 TARGET = "x86_64-unknown-linux-musl"
 
 
@@ -23,16 +23,15 @@ def put(source, path, mode=0o644):
 def build(dest, opt):
     bin_dir = dest / 'bin'
     bin_dir.mkdir()
-    for name in ['fila-device', 'fila-api']:
+    for name in ['fila-device', 'fila-api', 'fila-read']:
         src = opt.rust / name
         with src.open('rb') as exe:
             header = exe.read(20)
         if header[:6] != b'\x7fELF\x02\x01' or header[18:20] != b'\x3e\x00':
             raise ValueError(f"{name} debe ser ELF x86-64")
-        put(src, bin_dir / name, 0o755)
+        put(src, bin_dir / ('fila-ocr' if name == 'fila-read' else name), 0o755)
     put(BASE / "fila", dest / "fila", 0o755)
-    for name in ['fila-ocr', 'node']:
-        put(BASE / name, bin_dir / name, 0o755)
+    put(BASE / "node", bin_dir / "node", 0o755)
     for name in ['servidor.mjs', 'desplegar.py', 'recuperar.py', 'archivo_s3.py', 'fila-s3.service', 'fila-s3.timer', 'fila-copia.service', 'fila-copia.timer', 'comprobar.mjs', 'fila.service', 'nginx.conf', 'cabila.conf',
                  'fila-canales.service', 'fila-canales.timer', 'fila-equipo@.service']:
         put(BASE / name, dest / name)

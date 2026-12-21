@@ -17,8 +17,10 @@ case "${1:-iniciar}" in
         echo 'Define FILA_PUBLIC_ORIGIN en /etc/fila/fila.env para activar el servicio.' >&2
         exit 1
     fi
-    if [ -z "${FILA_OCR:-}" ] && command -v tesseract >/dev/null 2>&1; then
+    unset FILA_OCR_PAGES
+    if [ -z "${FILA_OCR:-}" ] && { command -v tesseract >/dev/null 2>&1 || command -v pdftotext >/dev/null 2>&1; }; then
         export FILA_OCR="$root/bin/fila-ocr"
+        export FILA_OCR_PAGES=1
     fi
     exec "$root/bin/node" "$root/servidor.mjs" ;;
   *) echo 'Uso: fila [iniciar | servicio | comunicaciones | claves-push /ruta/privada | comprobar | dispositivo]' >&2; exit 1 ;;

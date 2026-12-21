@@ -413,7 +413,15 @@ function Timeline({
   );
 }
 
-export function Settlement({ inv, v }: { inv: Inventory; v: Purchase }) {
+export function Settlement({
+  inv,
+  v,
+  suggested,
+}: {
+  inv: Inventory;
+  v: Purchase;
+  suggested?: import("./document-fields").DocumentFields;
+}) {
   const tr = useText(true),
     d = inv.purchases[v.id],
     { lots, sites, skus } = inv.book;
@@ -489,8 +497,20 @@ export function Settlement({ inv, v }: { inv: Inventory; v: Purchase }) {
       }}
     >
       <div className="fields">
-        {input(tr("Referencia de factura"), "invoice", v.invoice, "text", true)}
-        {input(tr("Vencimiento"), "due_date", d.due_date, "date", true)}
+        {input(
+          tr("Referencia de factura"),
+          "invoice",
+          v.invoice || suggested?.invoice || "",
+          "text",
+          true,
+        )}
+        {input(
+          tr("Vencimiento"),
+          "due_date",
+          d.due_date || suggested?.due_date || "",
+          "date",
+          true,
+        )}
       </div>
       {input(tr("Referencia única de la operación"), "reference")}
       {outstanding(d) > 0 && (
