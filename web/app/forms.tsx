@@ -603,13 +603,18 @@ export function Scanner({ onRead }: { onRead: (token: string) => void }) {
 }
 export function Bar({
   data,
-  items,
+  items: base,
   members,
   fees,
   save,
   busy,
   archived,
 }: Props & { data: Data; items: Item[]; members: Member[]; fees: Fee[] }) {
+  const [site, selectSite] = useState("main");
+  const items = base.map((i) => ({
+    ...i,
+    stock: data.inventory?.locations[site]?.[i.id] ?? i.stock,
+  }));
   const [cart, set] = useState<Record<string, number>>({}),
     [pass, identify] = useState(""),
     [pin, setPin] = useState(""),
@@ -644,7 +649,7 @@ export function Bar({
     e.preventDefault();
     if (
       await save(
-        { action: "sale", cart, pass, key, pin },
+        { action: "sale", cart, pass, key, pin, site },
         "Venta registrada · " + cost + " puntos",
       )
     ) {
@@ -660,6 +665,27 @@ export function Bar({
         edit={archived || busy ? undefined : (i) => adjust(i, 1)}
       />
       <form className="card padding basket" onSubmit={charge}>
+        {data.inventory?.sites &&
+          Object.keys(data.inventory.sites).length > 1 && (
+            <label>
+              Barra
+              <select
+                value={site}
+                disabled={busy}
+                onChange={(e) => {
+                  selectSite(e.target.value);
+                  set({});
+                  token("");
+                }}
+              >
+                {Object.entries(data.inventory.sites).map(([k, t]) => (
+                  <option key={k} value={k}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         <div className="line">
           <h2>Pedido</h2>
           {cost > 0 && (

@@ -74,6 +74,7 @@ export type Season = {
 export type Data = {
   billing: import("./billing-model").BillingData;
   purse: import("./purse").Purse;
+  inventory: import("./inventory-model").Inventory;
   club: Club;
   revision: number;
   supportPending: boolean;

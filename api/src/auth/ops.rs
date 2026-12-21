@@ -52,3 +52,30 @@ pub fn deadline(day: &str) -> Result<i64> {
         .unix_timestamp()
         + 86400)
 }
+pub async fn read<T: serde::de::DeserializeOwned + Default>(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    module: &str,
+) -> Result<T> {
+    let data: Option<String> =
+        sqlx::query_scalar("SELECT body FROM season_document WHERE org=$1 AND yr=$2 AND module=$3")
+            .bind(o)
+            .bind(y)
+            .bind(module)
+            .fetch_optional(c)
+            .await?;
+    data.map(|s| decode(&s))
+        .transpose()
+        .map(Option::unwrap_or_default)
+}
+pub async fn save(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    module: &str,
+    body: &impl Serialize,
+) -> Result<()> {
+    sqlx::query("INSERT INTO season_document VALUES($1,$2,$3,$4) ON CONFLICT(org,yr,module) DO UPDATE SET body=excluded.body").bind(o).bind(y).bind(module).bind(encode(body)?).execute(c).await?;
+    Ok(())
+}

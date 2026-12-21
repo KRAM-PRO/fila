@@ -106,6 +106,14 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
             "/api/pass/{org}/{yr}/{member}",
             axum::routing::post(auth::wallet::issue),
         )
+        .route(
+            "/api/inventory/{org}/{yr}",
+            axum::routing::post(auth::inventory::change),
+        )
+        .route(
+            "/api/inventory/{org}/{yr}/{id}",
+            axum::routing::post(auth::inventory::document),
+        )
         .route("/api/demo", get(auth::team::index))
         .route(
             "/api/demo/icon/preview",
@@ -223,6 +231,7 @@ async fn summary(
         }
     }
     let club = auth::club::read(&mut tx, &org, yr, &r, &members).await?;
+    let mut inventory = Value::Null;
     if r.catalog || r.bar || r.kitchen || r.guest || r.wallet {
         items = sqlx::query_as::<_, Item>(
             "SELECT * FROM demo_item WHERE org=$1 AND yr=$2 ORDER BY label",
@@ -231,6 +240,7 @@ async fn summary(
         .bind(yr)
         .fetch_all(&mut *tx)
         .await?;
+        inventory = auth::inventory::overview(&mut tx, &org, yr, &r, &mut items).await?;
         if (r.guest || r.wallet) && !r.catalog && !r.bar && !r.kitchen {
             for i in &mut items {
                 i.stock = i64::from(i.stock > 0)
@@ -256,6 +266,6 @@ async fn summary(
     let notices = auth::platform::notices(&mut tx, &org).await?;
     tx.commit().await?;
     Ok(Json(
-        json!({"purse":purse,"billing":billing,"club":club,"revision":revision,"supportPending":support_pending,"notices":notices,"season":season,"members":members,"fees":fees,"items":items,"entries":entries,"rights":r}),
+        json!({"inventory":inventory,"purse":purse,"billing":billing,"club":club,"revision":revision,"supportPending":support_pending,"notices":notices,"season":season,"members":members,"fees":fees,"items":items,"entries":entries,"rights":r}),
     ))
 }

@@ -19,6 +19,8 @@ pub(crate) enum Action {
         #[serde(default, skip_serializing)]
         pin: String,
         cart: BTreeMap<String, i64>,
+        #[serde(default = "primary_site")]
+        site: String,
     },
     Settings {
         accent: String,
@@ -46,6 +48,9 @@ pub(crate) enum Action {
     },
 }
 
+fn primary_site() -> String {
+    "main".into()
+}
 fn invalid(msg: &'static str) -> Problem {
     Problem(StatusCode::UNPROCESSABLE_ENTITY, msg)
 }
@@ -192,6 +197,7 @@ pub(crate) async fn change(
             key,
             pass,
             cart,
+            site,
             pin,
         } => {
             ensure(
@@ -202,7 +208,8 @@ pub(crate) async fn change(
             let mut products = vec![];
             let mut total = 0;
             let mut details = vec![];
-            for (id, qty) in cart {
+            let mut inventory = auth::inventory::Stock::load(&mut tx, &org, yr).await?;
+            for (id, qty) in cart.clone() {
                 ensure((1..=999).contains(&qty), "Cantidad no válida.")?;
                 let item = sqlx::query_as::<_, Item>(
                     "SELECT * FROM demo_item WHERE org=$1 AND yr=$2 AND id=$3",
@@ -213,24 +220,22 @@ pub(crate) async fn change(
                 .fetch_one(&mut *tx)
                 .await?;
                 ensure(
-                    m.minor == 0 || item.category != "Alcohol",
+                    m.minor == 0 || !inventory.alcohol(&id),
                     "No se puede vender alcohol a menores.",
                 )?;
-                ensure(
-                    qty <= item.stock,
-                    "Stock insuficiente. Actualiza el catálogo.",
-                )?;
-                sqlx::query("UPDATE demo_item SET stock=stock-$1 WHERE org=$2 AND yr=$3 AND id=$4")
-                    .bind(qty)
-                    .bind(&org)
-                    .bind(yr)
-                    .bind(id)
-                    .execute(&mut *tx)
-                    .await?;
+                if inventory.alcohol(&id) {
+                    products.push((id.clone(), "Alcohol".into()))
+                }
+                for k in inventory.skus[&id].recipe.keys() {
+                    products.push((k.clone(), inventory.skus[k].category.clone()));
+                }
                 products.push((item.id.clone(), item.category.clone()));
                 total += item.cost * qty;
                 details.push(format!("{qty} × {}", item.label));
             }
+            inventory
+                .sell(&mut tx, &org, yr, &key, &site, &cart)
+                .await?;
             auth::wallet::spend(
                 &mut tx,
                 &org,
@@ -331,7 +336,7 @@ pub(crate) async fn change(
                     && label.len() <= 100
                     && matches!(category.as_str(), "Bebida" | "Alcohol" | "Comida")
                     && (1..=100000).contains(&cost)
-                    && (0..=1000000).contains(&stock),
+                    && (0..=100000000).contains(&stock),
                 "Revisa los datos del producto.",
             )?;
             if id.is_empty() {
@@ -346,7 +351,8 @@ pub(crate) async fn change(
                     .execute(&mut *tx)
                     .await?;
             } else {
-                let n=sqlx::query("UPDATE demo_item SET label=$1,category=$2,cost=$3,stock=$4 WHERE org=$5 AND yr=$6 AND id=$7 AND stock=$8").bind(label.trim()).bind(category).bind(cost).bind(stock).bind(&org).bind(yr).bind(id).bind(original).execute(&mut *tx).await?.rows_affected();
+                auth::inventory::edit(&mut tx, &org, yr, &id, original, stock).await?;
+                let n=sqlx::query("UPDATE demo_item SET label=$1,category=$2,cost=$3 WHERE org=$4 AND yr=$5 AND id=$6 AND stock=$7").bind(label.trim()).bind(category).bind(cost).bind(&org).bind(yr).bind(id).bind(stock).execute(&mut *tx).await?.rows_affected();
                 ensure(n == 1, "Ha cambiado el stock. Actualiza antes de editar.")?;
             }
             None

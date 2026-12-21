@@ -47,6 +47,12 @@ Una familia puede utilizar un fondo común, distribuirlo en saldos individuales 
 
 Cada socio puede consultar el origen y la caducidad de sus puntos, solicitar un envío y confirmar transferencias. El carnet admite fotografía, PIN de compra, QR fijo o temporal, bloqueo, reemisión e impresión. La emisión para Apple Wallet y Google Wallet requiere configurar las credenciales de cada proveedor.
 
+### Almacenes y proveedores
+
+Las barras y almacenes tienen existencias independientes. Filà permite registrar envases, unidades, mililitros y gramos, preparar recetas y calcular costes y márgenes. Cada venta descuenta los ingredientes disponibles en la ubicación elegida. El personal puede consultar lotes, caducidades, mínimos, recuentos, traspasos y mermas.
+
+La administración puede comparar precios, preparar pedidos, registrar albaranes, adjuntar documentos, revisar el texto reconocido en macOS y liquidar fianzas, sobrantes y pagos. La previsión semanal se basa en los consumos registrados durante los últimos 30 días.
+
 ### Administración de la plataforma
 
 - Alta, suspensión y reactivación de cábilas, con módulos configurables por entidad.

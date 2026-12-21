@@ -1,0 +1,75 @@
+.ops .ops-select {
+  width: auto;
+  max-width: 100%;
+  min-width: 170px;
+}
+.ops .bill-record.stack {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: start;
+  gap: 12px;
+}
+.ops .stack {
+  min-width: 0;
+}
+.ops .ops-tabs {
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.inv-line {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr 1fr 76px;
+  align-items: center;
+  gap: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.inv-line strong,
+.inv-line b {
+  font-size: 14px;
+}
+.inv-line .link {
+  justify-self: end;
+}
+.inv-low {
+  color: #955507;
+  background: #fff2d6;
+  padding: 3px 7px;
+  border-radius: 6px;
+}
+.ops summary {
+  font-weight: 680;
+  cursor: pointer;
+  color: var(--link);
+}
+.ops details[open] > * {
+  margin-bottom: 10px;
+}
+.ops-text {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 300px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 680px) {
+  .inv-line {
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  .inv-line > *:nth-child(2) {
+    text-align: right;
+  }
+  .ops .ops-tabs {
+    gap: 0 12px;
+  }
+  .ops .ops-tabs button:last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+  .ops .club-actions {
+    gap: 12px;
+  }
+  .ops .padding {
+    padding: 16px;
+  }
+}

@@ -30,6 +30,7 @@ import {
   LockKeyhole,
   Contact,
   Landmark,
+  Warehouse,
 } from "lucide-react";
 import {
   api,
@@ -79,6 +80,7 @@ import { Platform, screenTitle } from "./platform";
 import { Billing } from "./billing";
 import type { BillResult } from "./billing-model";
 import { PointTools } from "./points";
+import { InventoryPanel } from "./inventory";
 const screens = [
   ["Resumen", LayoutDashboard],
   ["Socios y cuotas", Users],
@@ -93,6 +95,7 @@ const screens = [
   ["Control de acceso", Contact],
   ["Temporadas y eventos", CalendarDays],
   ["Cobros y banco", Landmark],
+  ["Almacén y compras", Warehouse],
 ] as const;
 type Form = "payment" | "enrol" | "product" | null;
 const blankItem: Item = {
@@ -266,6 +269,7 @@ function Workspace() {
     r.gate,
     !!data.club.events,
     r.admin,
+    r.catalog,
   ];
   const defaultScreen = r.admin
     ? 0
@@ -533,7 +537,7 @@ function Workspace() {
           {(pages[0] || pages[1] || pages[3] || pages[7]) && (
             <small>Gestión</small>
           )}
-          {[0, 1, 12, 11, 2, 3, 7, 9].map(group)}
+          {[0, 1, 12, 11, 2, 3, 13, 7, 9].map(group)}
           {(pages[5] || pages[6] || pages[10]) && <small>Operaciones</small>}
           {[5, 6, 10].map(group)}
         </nav>
@@ -986,6 +990,15 @@ function Workspace() {
             />
           )}
           {screen === 8 && <Profile who={who} org={current} />}
+          {screen === 13 && (
+            <InventoryPanel
+              data={data}
+              busy={busy}
+              submit={operate}
+              archived={archived}
+              org={current}
+            />
+          )}
           {screen === 12 && (
             <Billing
               data={data}

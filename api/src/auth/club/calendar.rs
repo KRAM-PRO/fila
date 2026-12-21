@@ -165,6 +165,7 @@ pub(super) async fn activate(
     }
     if catalog {
         sqlx::query("INSERT INTO demo_item SELECT org,$3,id,label,category,cost,0 FROM demo_item WHERE org=$1 AND yr=$2").bind(org).bind(old).bind(yr).execute(&mut *c).await?;
+        crate::auth::inventory::renew(c, org, old, yr).await?;
     }
     sqlx::query("UPDATE club SET active=$2,join_code=NULL WHERE org=$1")
         .bind(org)

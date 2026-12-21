@@ -1,6 +1,6 @@
 # Arquitectura de Filà
 
-## Versión local de la fase 7
+## Versión local de la fase 8
 
 El navegador utiliza un único origen local. Next.js sirve la interfaz y reenvía las peticiones de `/api` al proceso Axum. El backend controla precios en puntos, estado de la cuota, permisos de venta por edad y disponibilidad. SQLx ejecuta migraciones versionadas. La demo utiliza SQLite con claves foráneas activas y una conexión para serializar escrituras. La ruta de PostgreSQL emplea el mismo esquema, marcadores de parámetros numerados y tipos comunes.
 
@@ -133,3 +133,11 @@ La migración 0009 conserva el saldo de cuota en `demo_fee`. Las reservas de `pu
 `POST /api/wallet/{org}/{yr}` exige la revisión y los permisos del ámbito activo. La generación de QR temporal añade el número de socio a esa ruta y guarda una huella con caducidad. El terminal y el control de acceso comparten la comprobación de credenciales. La fotografía se normaliza y cifra y el PIN se guarda mediante Argon2. Los pagos de barra conservan una huella de la operación sin el PIN.
 
 `POST /passes` verifica el origen y pide a Rust la ficha mediante `POST /api/pass/{org}/{yr}/{member}`. La sesión debe ser válida y la persona debe poder ver el QR. Las claves de emisor se configuran en el proceso web. Se comprueban localmente la estructura y la firma de prueba de ambos formatos. Falta validar la cadena del emisor y los dispositivos. Para ejecutar la batería web completa se requieren OpenSSL, zip y unzip.
+
+## Inventario y proveedores
+
+La migración 0010 separa la configuración y los lotes por organización, temporada y módulo en `season_document`. Los ajustes pasan por `POST /api/inventory/{org}/{yr}` y requieren rol de catálogo, revisión de datos y bloqueo de la cábila. Los proveedores, pedidos y documentos requieren administración. Los adjuntos cifrados se descargan mediante una solicitud autorizada por identificador. El proceso de lectura de texto usa la entrada estándar y libera la conexión de base de datos antes de invocar el auxiliar local.
+
+Cada movimiento tiene una fila de `warehouse_event`, con ubicación, cantidades, lotes afectados y operación de origen. Las ventas agrupan todos los ingredientes repetidos antes de descontarlos, se consumen primero los que caducan antes y se comprueba la edad también para recetas. La escritura comparte la transacción con el monedero. El precio y el coste del último envase se expresan en céntimos. La comparación de precios normaliza el tamaño del envase y excluye impuestos y transporte. El margen mostrado es el precio de venta menos el coste de sus ingredientes.
+
+La carga de catálogos anteriores crea lotes iniciales sin fecha de caducidad en la ubicación principal. Al renovar el catálogo se conservan las recetas, proveedores y ubicaciones. Los pedidos y movimientos permanecen en su temporada y el nuevo inventario comienza vacío.

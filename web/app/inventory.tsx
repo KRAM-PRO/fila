@@ -1,0 +1,777 @@
+import { useState, FormEvent } from "react";
+import {
+  Boxes,
+  PackageSearch,
+  TriangleAlert,
+  Truck,
+  ChevronRight,
+  Paperclip,
+  ScanText,
+  Download,
+} from "lucide-react";
+import { api, money, number, when, normalize } from "./model";
+import {
+  input,
+  pick,
+  check,
+  tabs,
+  fields,
+  usePanel,
+  upload,
+  download,
+  names,
+  PanelProps,
+} from "./operations";
+import type { Purchase } from "./inventory-model";
+import { SearchBox } from "./common";
+
+const titles = {
+  site: "Nueva ubicación",
+  vendor: "Nuevo proveedor",
+  material: "Nuevo ingrediente",
+  spec: "Coste, precio y receta",
+  move: "Movimiento de almacén",
+  order: "Pedido a proveedor",
+  receive: "Registrar albarán",
+  settle: "Liquidación de pedido",
+  attach: "Adjuntar documento",
+};
+const states: Record<string, string> = {
+  open: "Pedido",
+  received: "Recibido",
+  closed: "Liquidado",
+};
+const due = (a: Purchase) => a.total - a.paid - a.credit - a.returned * a.price;
+const date = (t: number) =>
+  new Date((t - 1) * 1000).toLocaleDateString("es-ES", { timeZone: "UTC" });
+const euros = (label: string, name: string, value = 0) =>
+  input(label + " (€)", name, value / 100, "money");
+export function InventoryPanel(props: PanelProps) {
+  const { data, org, archived } = props;
+  const inv = data.inventory,
+    {
+      book: { skus, sites, vendors, lots, orders },
+      locations,
+      costs,
+      events,
+    } = inv;
+  const { mode, key, tab, show, open, err, send, notice, modal, button } =
+    usePanel(props, "inventory", titles);
+  const [site, select] = useState("main"),
+    [filter, setFilter] = useState(""),
+    [text, result] = useState(""),
+    [kind, move] = useState("in"),
+    [alert, alerts] = useState(false);
+  const all = Object.entries(skus).sort((a, b) =>
+    a[1].label.localeCompare(b[1].label),
+  );
+  const stock = locations[site] || {},
+    sku = skus[key],
+    order = orders.find((a) => a.id === key);
+  const materials = names(
+    all
+      .filter(([, a]) => a.controlled && !Object.keys(a.recipe).length)
+      .map(([k, a]) => [k, a.label + " · " + a.unit]),
+  );
+  const low = all.filter(([k, a]) => a.controlled && stock[k] <= a.minimum);
+  const usage = Object.fromEntries(inv.usage);
+  const soon = lots.filter(
+    (l) =>
+      l.site === site &&
+      l.expires > 0 &&
+      l.expires < Date.now() / 1000 + 86400 * 7,
+  );
+  const rows = (alert ? low : all).filter(([, a]) =>
+    normalize(a.label + " " + a.category).includes(normalize(filter)),
+  );
+  const availableOrders = orders.filter((a) => a.state !== "closed");
+  const admin = data.rights.admin;
+  const batch = (
+    <div className="fields">
+      {input("Lote", "code", "", "text", true)}
+      {input("Caducidad", "until", "", "date", true)}
+    </div>
+  );
+  async function save(e: FormEvent<HTMLFormElement>) {
+    const { f, v, n, c } = fields(e),
+      action = mode;
+    try {
+      switch (mode) {
+        case "site":
+        case "vendor":
+          await send({ action, label: v("label") });
+          break;
+        case "material":
+          await send({
+            action,
+            label: v("label"),
+            unit: v("unit"),
+            pack: n("pack"),
+            cost: c("cost"),
+            alcohol: f.has("alcohol"),
+          });
+          break;
+        case "spec":
+          await send({
+            action,
+            sku: key,
+            minimum: n("minimum"),
+            pack: n("pack"),
+            cost: c("cost"),
+            price: c("price"),
+            controlled: f.has("controlled"),
+            recipe: Object.fromEntries(
+              Object.keys(materials)
+                .filter((k) => n("qty" + k) > 0)
+                .map((k) => [k, n("qty" + k)]),
+            ),
+            zone: v("zone"),
+            allergens: v("allergens"),
+          });
+          break;
+        case "move":
+          await send({
+            action,
+            site,
+            sku: v("sku"),
+            quantity: n("quantity"),
+            to: v("to"),
+            kind,
+            reason: v("reason"),
+            code: v("code"),
+            until: v("until"),
+          });
+          break;
+        case "order":
+          await send({
+            action,
+            site,
+            supplier: v("supplier"),
+            sku: v("sku"),
+            units: n("units"),
+            price: c("price"),
+            deposit: c("deposit"),
+            discount: c("discount"),
+            shipping: c("shipping"),
+            tax: c("tax"),
+          });
+          break;
+        case "receive":
+          await send({
+            action,
+            order: key,
+            note: v("note"),
+            code: v("code"),
+            until: v("until"),
+          });
+          break;
+        case "settle":
+          await send({
+            action,
+            order: key,
+            invoice: v("invoice"),
+            paid: c("paid"),
+            credit: c("credit"),
+            returned: n("returned"),
+          });
+          break;
+        case "attach": {
+          const file = f.get("file") as File;
+          await send({
+            action,
+            order: key,
+            mime: file.type,
+            base64: await upload(file),
+          });
+          break;
+        }
+      }
+    } catch (e) {
+      err((e as Error).message);
+    }
+  }
+  async function file(id: string, ocr: boolean) {
+    result("");
+    err("");
+    try {
+      const response = await api<{ text: string; data: string; mime: string }>(
+        "/api/inventory/" + org.org + "/" + data.season.yr + "/" + id,
+        { ocr },
+      );
+      if (ocr) {
+        result(response.text);
+        return;
+      }
+      const bytes = Uint8Array.from(atob(response.data), (c) =>
+        c.charCodeAt(0),
+      );
+      download(
+        new Blob([bytes], { type: response.mime }),
+        id + "." + response.mime.split("/")[1],
+      );
+    } catch (e) {
+      err((e as Error).message);
+    }
+  }
+  const switchSite = (
+    <select
+      className="ops-select"
+      value={site}
+      onChange={(e) => select(e.target.value)}
+      aria-label="Ubicación"
+    >
+      {Object.entries(sites).map(([k, t]) => (
+        <option key={k} value={k}>
+          {t}
+        </option>
+      ))}
+    </select>
+  );
+  return (
+    <div className="stack billing ops">
+      <div className="bill-stats">
+        {(
+          [
+            [Boxes, "Referencias", all.length],
+            [TriangleAlert, "Bajo mínimos", low.length],
+            [
+              admin ? Truck : PackageSearch,
+              admin ? "Pedidos abiertos" : "Lotes por revisar",
+              admin ? availableOrders.length : soon.length,
+            ],
+          ] as const
+        ).map(([Icon, t, n]) => (
+          <div key={t} className="card row">
+            <span>
+              <Icon size={22} />
+            </span>
+            <div>
+              <small>{t}</small>
+              <b>{n}</b>
+            </div>
+          </div>
+        ))}
+      </div>
+      {notice}
+      <section className="card">
+        {tabs(
+          [
+            "Existencias",
+            "Recetas y costes",
+            "Lotes",
+            "Movimientos",
+            ...(admin ? ["Proveedores"] : []),
+          ],
+          tab,
+          (t) => {
+            show(t);
+            result("");
+            err("");
+          },
+        )}
+        <div className="padding stack">
+          <div className="line bill-wrap">
+            <div className="club-actions">
+              {switchSite}
+              {button("site", "", "Añadir ubicación", "link")}
+            </div>
+            <div className="club-actions">
+              {tab < 2 && button("material", "", "Ingrediente")}
+              {tab !== 4 &&
+                button(
+                  "move",
+                  "",
+                  "Mover stock",
+                  "primary",
+                  !Object.keys(materials).length,
+                )}
+              {tab === 4 && (
+                <>
+                  {button("vendor", "", "Proveedor")}
+                  {button(
+                    "order",
+                    "",
+                    "Pedido",
+                    "primary",
+                    !Object.keys(vendors).length ||
+                      !Object.keys(materials).length,
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+          {tab < 2 && (
+            <>
+              <div className="line bill-wrap">
+                <SearchBox
+                  placeholder="Buscar artículo o ingrediente"
+                  value={filter}
+                  set={setFilter}
+                />
+                <button
+                  className="link"
+                  aria-pressed={alert}
+                  onClick={() => alerts(!alert)}
+                >
+                  {alert ? "Ver todos" : "Solo bajo mínimos"}
+                </button>
+              </div>
+              {tab === 0 && !!soon.length && (
+                <button className="note row" onClick={() => show(2)}>
+                  <TriangleAlert size={18} />
+                  {soon.length} lotes caducados o a siete días de caducar
+                  <ChevronRight size={16} />
+                </button>
+              )}
+              {!rows.length && (
+                <p className="empty">No hay referencias para esta selección.</p>
+              )}
+              {rows.map(([k, a]) => {
+                const qty = stock[k],
+                  recipe = Object.keys(a.recipe).length,
+                  low = a.controlled && qty <= a.minimum;
+                const need = Math.max(
+                  0,
+                  Math.ceil(
+                    (((usage[k] || 0) * 7) / 30 + a.minimum - qty) / a.pack,
+                  ),
+                );
+                return (
+                  <div key={k} className="inv-line">
+                    <div>
+                      <strong>{a.label}</strong>
+                      <small>
+                        {recipe
+                          ? "Receta · " + recipe + " ingredientes"
+                          : a.category +
+                            " · " +
+                            a.pack +
+                            " " +
+                            a.unit +
+                            " por envase"}
+                      </small>
+                    </div>
+                    {tab === 0 ? (
+                      <>
+                        <div>
+                          <b className={low ? "inv-low" : ""}>
+                            {a.controlled
+                              ? number(qty) + " " + a.unit
+                              : "Sin control"}
+                          </b>
+                          <small>
+                            {low
+                              ? "Bajo mínimos"
+                              : a.controlled
+                                ? "Mínimo " + a.minimum
+                                : "Venta libre"}
+                          </small>
+                        </div>
+                        <div>
+                          <strong>
+                            {recipe
+                              ? "Preparación"
+                              : need
+                                ? "Pedir " + need + " env."
+                                : "Cubierto"}
+                          </strong>
+                          <small>
+                            {recipe
+                              ? "Según ingredientes"
+                              : "Previsión · 7 días"}
+                          </small>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <strong>{money(costs[k])}</strong>
+                          <small>Coste por {a.unit}</small>
+                        </div>
+                        <div>
+                          <b>
+                            {k.startsWith("mat-")
+                              ? money(a.cost)
+                              : money(a.price - costs[k])}
+                          </b>
+                          <small>
+                            {k.startsWith("mat-")
+                              ? "Por envase"
+                              : "Margen por venta"}
+                          </small>
+                        </div>
+                      </>
+                    )}
+                    {!archived && (
+                      <button
+                        className="link"
+                        onClick={() => {
+                          move("in");
+                          open(tab === 0 && materials[k] ? "move" : "spec", k);
+                        }}
+                      >
+                        {tab === 0 && materials[k] ? "Mover" : "Ficha"}
+                        <ChevronRight size={16} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </>
+          )}
+          {tab === 2 && (
+            <>
+              <p className="hint">
+                Los lotes caducados solo se incluyen en el recuento físico y en
+                las mermas. Se consumen primero los más próximos a vencer.
+              </p>
+              {lots
+                .filter((a) => a.site === site)
+                .sort(
+                  (a, b) => (a.expires || Infinity) - (b.expires || Infinity),
+                )
+                .map((a, i) => (
+                  <div className="bill-record" key={i}>
+                    <div>
+                      <strong>{skus[a.sku].label}</strong>
+                      <small>{a.code || "Sin referencia"}</small>
+                    </div>
+                    <b>
+                      {a.quantity} {skus[a.sku].unit}
+                    </b>
+                    <span className={soon.includes(a) ? "inv-low" : ""}>
+                      {a.expires
+                        ? (a.expires <= Date.now() / 1000
+                            ? "Caducado · "
+                            : "Hasta ") + date(a.expires)
+                        : "Sin fecha"}
+                    </span>
+                  </div>
+                ))}
+              {!lots.some((a) => a.site === site) && (
+                <p className="empty">Aquí todavía no hay lotes.</p>
+              )}
+            </>
+          )}
+          {tab === 3 && (
+            <>
+              {events
+                .filter((v) => v.site === site)
+                .map((a, i) => (
+                  <div className="bill-record" key={i}>
+                    <div>
+                      <strong>
+                        {skus[a.sku].label} · {a.reason}
+                      </strong>
+                      <small>
+                        {when(a.instant)} · {a.operation.slice(0, 8)}
+                      </small>
+                    </div>
+                    <b>
+                      {a.quantity > 0 ? "+" : ""}
+                      {a.quantity} {skus[a.sku].unit}
+                    </b>
+                  </div>
+                ))}
+              {!events.some((a) => a.site === site) && (
+                <p className="empty">
+                  No hay movimientos recientes en esta ubicación.
+                </p>
+              )}
+            </>
+          )}
+          {tab === 4 && admin && (
+            <>
+              <div className="line bill-wrap">
+                <h2>Compras de la temporada</h2>
+                <strong>
+                  {money(availableOrders.reduce((a, b) => a + due(b), 0))}{" "}
+                  pendientes
+                </strong>
+              </div>
+              {!Object.keys(vendors).length && (
+                <p className="note">
+                  Añade un proveedor para preparar el primer pedido.
+                </p>
+              )}
+              {Object.entries(vendors).map(([k, t]) => (
+                <details key={k}>
+                  <summary>
+                    {t} · {orders.filter((v) => v.supplier === k).length}{" "}
+                    pedidos
+                  </summary>
+                  {all.map(([id, item]) => {
+                    const prices = orders.filter(
+                      (v) => v.sku === id && v.supplier === k,
+                    );
+                    if (!prices.length) return null;
+                    const last = prices[prices.length - 1],
+                      best = Math.min(
+                        ...orders
+                          .filter((v) => v.sku === id)
+                          .map((v) => v.price / v.size),
+                      );
+                    return (
+                      <div className="point-split" key={id}>
+                        <span>
+                          {item.label} · {money(last.price)} / {last.size}{" "}
+                          {item.unit}
+                        </span>
+                        <b>
+                          Mejor precio equivalente ·{" "}
+                          {money(Math.round(best * last.size))}
+                        </b>
+                      </div>
+                    );
+                  })}
+                </details>
+              ))}
+              {text && (
+                <section className="note stack">
+                  <strong>Texto detectado · revisa antes de registrar</strong>
+                  <pre className="ops-text">{text}</pre>
+                  <button className="link" onClick={() => result("")}>
+                    Cerrar
+                  </button>
+                </section>
+              )}
+              {orders
+                .slice()
+                .reverse()
+                .map((v) => (
+                  <div className="bill-record stack" key={v.id}>
+                    <div className="line bill-wrap">
+                      <div>
+                        <strong>
+                          {vendors[v.supplier]} · {skus[v.sku].label}
+                        </strong>
+                        <small>
+                          {sites[v.site]} · {v.units} × {money(v.price)} ·{" "}
+                          {when(v.created)}
+                        </small>
+                      </div>
+                      <b>
+                        {money(due(v))} · {states[v.state]}
+                      </b>
+                    </div>
+                    <details>
+                      <summary>Desglose y documentos</summary>
+                      <p>
+                        Total {money(v.total)} · Fianza {money(v.deposit)} ·
+                        Transporte {money(v.shipping)} · Impuestos{" "}
+                        {money(v.tax)} · Descuento {money(v.discount)}
+                      </p>
+                      <p>
+                        Pagado {money(v.paid)} · Fianza recuperada{" "}
+                        {money(v.credit)} · Sobrantes {v.returned}
+                      </p>
+                      <p>
+                        Albarán {v.note || "—"} · Factura {v.invoice || "—"}
+                      </p>
+                      {v.docs.map((k, i) => (
+                        <div key={k} className="club-actions">
+                          <button
+                            className="link"
+                            onClick={() => file(k, false)}
+                          >
+                            <Download size={15} />
+                            Documento {i + 1}
+                          </button>
+                          <button
+                            className="link"
+                            onClick={() => file(k, true)}
+                          >
+                            <ScanText size={15} />
+                            Leer texto
+                          </button>
+                        </div>
+                      ))}
+                    </details>
+                    <div className="club-actions">
+                      {v.state === "open"
+                        ? button("receive", v.id, "Recibir")
+                        : v.state === "received" &&
+                          button("settle", v.id, "Liquidar")}
+                      {!archived && (
+                        <button
+                          className="link"
+                          onClick={() => open("attach", v.id)}
+                        >
+                          <Paperclip size={15} />
+                          Adjuntar
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+            </>
+          )}
+        </div>
+      </section>
+      {modal(
+        save,
+        <>
+          {["site", "vendor", "material"].includes(mode) &&
+            input("Nombre", "label")}
+          {mode === "material" && (
+            <>
+              {pick("Unidad base", "unit", {
+                ud: "Unidad",
+                ml: "Mililitro",
+                g: "Gramo",
+              })}
+              {input("Contenido del envase", "pack", 1, "number", false, 1)}
+              {euros("Coste del envase", "cost")}
+              {check("Contiene alcohol", "alcohol")}
+            </>
+          )}
+          {mode === "spec" && sku && (
+            <>
+              <strong>{sku.label}</strong>
+              <div className="fields">
+                {input(
+                  "Mínimo (" + sku.unit + ")",
+                  "minimum",
+                  sku.minimum,
+                  "number",
+                )}
+                {input(
+                  "Envase (" + sku.unit + ")",
+                  "pack",
+                  sku.pack,
+                  "number",
+                  false,
+                  1,
+                )}
+                {euros("Coste del envase", "cost", sku.cost)}
+                {!key.startsWith("mat-") &&
+                  euros("Precio de venta", "price", sku.price)}
+              </div>
+              {check("Controlar stock", "controlled", sku.controlled)}
+              {!key.startsWith("mat-") && (
+                <>
+                  {input("Zona de preparación", "zone", sku.zone)}
+                  {input("Alérgenos", "allergens", sku.allergens, "text", true)}
+                  <h3>Receta</h3>
+                  <p className="hint">
+                    Introduce las cantidades para una ración. Deja todas a cero
+                    para descontar el propio producto.
+                  </p>
+                  <div className="club-scroll fields">
+                    {Object.entries(materials)
+                      .filter(([k]) => k !== key)
+                      .map(([k, t]) =>
+                        input(t, "qty" + k, sku.recipe[k] || 0, "number"),
+                      )}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+          {mode === "move" && (
+            <>
+              <strong>{sites[site]}</strong>
+              {pick("Referencia", "sku", materials, key || undefined)}
+              <label>
+                Operación
+                <select value={kind} onChange={(e) => move(e.target.value)}>
+                  <option value="in">Entrada</option>
+                  <option value="move">Traspaso</option>
+                  <option value="count">Recuento físico</option>
+                  <option value="waste">Merma</option>
+                </select>
+              </label>
+              {kind === "move" &&
+                pick(
+                  "Destino",
+                  "to",
+                  names(Object.entries(sites).filter(([k]) => k !== site)),
+                )}
+              {input(
+                kind === "count"
+                  ? "Existencias físicas totales"
+                  : "Cantidad en unidades base",
+                "quantity",
+                1,
+                "number",
+                false,
+                kind === "count" ? 0 : 1,
+              )}
+              {input("Motivo", "reason")}
+              {["in", "count"].includes(kind) && batch}
+            </>
+          )}
+          {mode === "order" && (
+            <>
+              <p className="note">Destino · {sites[site]}</p>
+              {pick("Proveedor", "supplier", vendors)}
+              {pick(
+                "Artículo",
+                "sku",
+                names(
+                  Object.keys(materials).map((k) => [
+                    k,
+                    materials[k] + " · envase de " + skus[k].pack,
+                  ]),
+                ),
+              )}
+              <div className="fields">
+                {input("Envases", "units", 1, "number", false, 1)}
+                {euros("Precio por envase", "price")}
+                {euros("Fianza", "deposit")}
+                {euros("Descuento", "discount")}
+                {euros("Transporte", "shipping")}
+                {euros("Impuestos", "tax")}
+              </div>
+            </>
+          )}
+          {order && (
+            <p className="note">
+              {vendors[order.supplier]} · {order.units} ×{" "}
+              {skus[order.sku].label} · {money(due(order))} pendientes
+            </p>
+          )}
+          {mode === "receive" && (
+            <>
+              {input("Referencia de albarán", "note")}
+              {batch}
+              <p className="hint">
+                Se dará entrada al pedido completo en el almacén elegido.
+              </p>
+            </>
+          )}
+          {mode === "settle" && order && (
+            <>
+              {input(
+                "Referencia de factura",
+                "invoice",
+                order.invoice,
+                "text",
+                true,
+              )}
+              {input(
+                "Envases sobrantes que se devuelven ahora",
+                "returned",
+                0,
+                "number",
+              )}
+              {euros("Fianza recuperada ahora", "credit")}
+              {euros("Nuevo pago", "paid")}
+            </>
+          )}
+          {mode === "attach" && (
+            <label>
+              PDF o imagen de hasta 1,4 MB
+              <input
+                name="file"
+                type="file"
+                required
+                accept="application/pdf,image/jpeg,image/png"
+              />
+            </label>
+          )}
+        </>,
+      )}
+    </div>
+  );
+}
