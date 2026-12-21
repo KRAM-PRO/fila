@@ -178,7 +178,10 @@ impl Ledger<'_> {
         for reference in &refs {
             let r = self.receipt(reference).await?;
             ensure(
-                r.method == "Domiciliación" && r.status == "pending" && r.batch.is_empty(),
+                r.method == "Domiciliación"
+                    && r.provider != gateway::debit::CHANNEL
+                    && r.status == "pending"
+                    && r.batch.is_empty(),
                 "El recibo no admite una nueva remesa.",
             )?;
             let raw: String = sqlx::query_scalar(

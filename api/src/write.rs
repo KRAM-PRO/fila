@@ -110,10 +110,24 @@ pub(crate) async fn change(
         "La temporada está cerrada.",
     )?;
     let event = match &action {
-        Action::Payment { member, method, .. } => {
+        Action::Payment {
+            member,
+            method,
+            channel,
+            ..
+        } => {
             auth::require(rights.allows_fee(method))?;
-            if !rights.cash {
-                auth::require(rights.wallet && *member == rights.member && method == "TPV")?;
+            let sepa = channel.as_deref() == Some(auth::billing::gateway::debit::CHANNEL);
+            if sepa {
+                auth::require(
+                    actor.terminal.is_empty() && rights.fee_tpv && method == "Domiciliación",
+                )?;
+                auth::billing::gateway::debit::adult(&mut tx, &org, yr, *member).await?;
+            }
+            if !rights.cash || sepa {
+                auth::require(
+                    rights.wallet && *member == rights.member && (method == "TPV" || sepa),
+                )?;
                 let minor: i64 =
                     sqlx::query_scalar("SELECT minor FROM demo_member WHERE org=$1 AND id=$2")
                         .bind(&org)

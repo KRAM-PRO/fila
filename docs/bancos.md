@@ -4,6 +4,11 @@
 
 En **Cobros y banco** la administración prepara remesas de adeudos, registra su presentación e importa extractos e informes. La firma de la remesa se realiza en la banca electrónica. Descarga los ficheros de una fuente de confianza y comprueba su procedencia antes de importarlos.
 
+## Dos formas de domiciliar cuotas
+
+- **Por remesa**. La cábila conserva el justificante del mandato, prepara el XML de los recibos y lo presenta en la banca electrónica. Puede usar la Norma 43 y los informes XML para conciliar.
+- **Por Internet**. Con [SEPA en Stripe Checkout](produccion.md#domiciliación-sepa-con-stripe), cada socio adulto autoriza el importe de su cuota o plazo. Stripe recoge el mandato y comunica el resultado a Filà. El recibo queda excluido de las remesas, los reintentos de tesorería y la conciliación por extracto. Para revisar una liquidación agrupada de Stripe, utiliza el desglose de operaciones del comercio.
+
 ## Caja Rural y Ruralvía
 
 Filà identifica por IBAN las 30 cajas del [directorio del Grupo Caja Rural](https://www.grupocajarural.es/es/banca-proximidad) mediante los [códigos de entidad del Banco de España](https://www.bde.es/f/webbde/EYC/billemone/ficheros/es/relacion_adheridas.pdf). Por ejemplo, **3005** identifica a Caja Rural Central, **3008** a Caja Rural de Navarra, **3159** a Caixa Popular y **3187** a Caja Rural del Sur. La ayuda de Ruralvía depende de la cuenta de cobro de la cábila. Un socio puede domiciliar su cuota desde otra entidad.

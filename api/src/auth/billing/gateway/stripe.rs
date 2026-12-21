@@ -1,4 +1,4 @@
-//! Hosted card payments. No client-supplied destination or amount.
+//! Hosted card and SEPA payments. No client-supplied destination or amount.
 use super::*;
 use openssl::{hash::MessageDigest, memcmp, pkey::PKey, sign::Signer};
 use std::time::Duration;
@@ -53,9 +53,21 @@ fn request(c: &Config, order: &Order) -> Result<reqwest::RequestBuilder> {
         "sale" => (format!("{}/pedido", c.origin), "Pedido de barra · Filà"),
         _ => (format!("{}/", c.origin), "Cuota Filà"),
     };
+    let sepa = order.channel == debit::CHANNEL;
+    if sepa {
+        require(
+            c.sepa
+                && c.adapter == live::STRIPE
+                && order.purpose == "fee"
+                && (50..=1_000_000).contains(&order.cents),
+        )?;
+    }
     let params = [
         ("mode", "payment"),
-        ("payment_method_types[0]", "card"),
+        (
+            "payment_method_types[0]",
+            if sepa { "sepa_debit" } else { "card" },
+        ),
         ("client_reference_id", &order.order_code),
         ("line_items[0][price_data][currency]", "eur"),
         (
@@ -68,6 +80,9 @@ fn request(c: &Config, order: &Order) -> Result<reqwest::RequestBuilder> {
         ("cancel_url", &home),
     ];
     let mut fields = params.to_vec();
+    if sepa {
+        fields.push(("billing_address_collection", "required"));
+    }
     let value;
     if order.purpose != "fee" {
         // Keep retry parameters stable and close the hosted page before the
@@ -110,12 +125,20 @@ pub(super) struct Session {
     payment_status: String,
     expires_at: i64,
     url: Option<String>,
+    #[serde(default)]
+    payment_method_types: Vec<String>,
+    payment_intent: Option<String>,
 }
 impl Session {
     fn matches(&self, o: &Order) -> bool {
         self.object == "checkout.session"
             && self.mode == "payment"
             && self.livemode == (o.adapter == live::STRIPE)
+            && (if o.channel == debit::CHANNEL {
+                o.purpose == "fee" && self.livemode && self.payment_method_types == ["sepa_debit"]
+            } else {
+                self.payment_method_types.is_empty() || self.payment_method_types == ["card"]
+            })
             && self.currency == "eur"
             && self.amount_total == o.cents
             && self.client_reference_id == o.order_code
@@ -148,14 +171,24 @@ async fn permitted(
     let o:Order=sqlx::query_as(&format!("{ORDER} AND p.org=$1 AND p.yr=$2 AND p.order_code=$3 AND t.adapter IN ('stripe-test','stripe-live') AND r.status='pending' AND p.status='open' AND t.enabled=1"))
         .bind(org).bind(yr).bind(code).fetch_optional(&mut *c).await?.ok_or_else(denied)?;
     let production = local(c).await?;
+    let sepa = o.channel == debit::CHANNEL;
     require(
         o.owner == actor.uid
             && if production {
-                o.adapter == live::STRIPE && o.channel == LIVE_CHANNEL
+                o.adapter == live::STRIPE && (o.channel == LIVE_CHANNEL || sepa)
             } else {
                 o.adapter == ADAPTER && o.channel == CHANNEL
             },
     )?;
+    if sepa {
+        require(
+            actor.terminal.is_empty() && rights.debit && rights.wallet && rights.member == o.member,
+        )?;
+        debit::adult(c, org, yr, o.member).await?;
+        let n:i64=sqlx::query_scalar("SELECT COUNT(*) FROM payment_order p JOIN sepa_access a ON p.org=a.org AND p.yr=a.yr AND p.terminal=a.terminal WHERE p.order_code=$1")
+            .bind(code).fetch_one(&mut *c).await?;
+        require(n == 1)?;
+    }
     if !rights.cash {
         require(rights.wallet && rights.member == o.member)?;
         let minor: i64 = sqlx::query_scalar("SELECT minor FROM demo_member WHERE org=$1 AND id=$2")
@@ -171,7 +204,11 @@ async fn permitted(
             .bind(yr)
             .fetch_one(&mut *c)
             .await?;
-    require(methods.split(',').any(|v| v == "TPV"))?;
+    require(
+        methods
+            .split(',')
+            .any(|v| v == if sepa { "Domiciliación" } else { "TPV" }),
+    )?;
     Ok(o)
 }
 
@@ -211,6 +248,10 @@ pub(super) async fn store_session(
     let topup = order.purpose != "fee";
     sqlx::query(if order.purpose=="sale" {"INSERT INTO sale_stripe(order_code,session_id,sealed_url,expires) VALUES($1,$2,$3,$4) ON CONFLICT(order_code) DO NOTHING"} else if topup {"INSERT INTO topup_stripe(order_code,session_id,sealed_url,expires) VALUES($1,$2,$3,$4) ON CONFLICT(order_code) DO NOTHING"} else {"INSERT INTO stripe_session(order_code,session_id,sealed_url,expires) VALUES($1,$2,$3,$4) ON CONFLICT(order_code) DO NOTHING"})
         .bind(&order.order_code).bind(&s.id).bind(vault.seal(link.as_bytes())?).bind(s.expires_at).execute(&mut *c).await?;
+    if order.channel == debit::CHANNEL {
+        sqlx::query("INSERT INTO stripe_debit(order_code,updated) VALUES($1,$2) ON CONFLICT(order_code) DO NOTHING")
+            .bind(&order.order_code).bind(now()).execute(&mut *c).await?;
+    }
     let saved = existing(
         c,
         vault,
@@ -346,6 +387,9 @@ pub(crate) async fn notify(
         identifier(eid, "evt_") && event["livemode"] == config.live() && event["object"] == "event",
     )?;
     let kind = event["type"].as_str().ok_or_else(denied)?;
+    if kind == "charge.dispute.created" && config.sepa && config.adapter == live::STRIPE {
+        return debit::dispute(&pool, &id, eid, &event["data"]["object"]).await;
+    }
     if matches!(kind, "payment_intent.succeeded" | "payment_intent.canceled") {
         if config.adapter != live::STRIPE || config.readers.is_empty() {
             return Ok("OK");
@@ -371,8 +415,16 @@ pub(crate) async fn notify(
         12 => (ORDER, "stripe_session"),
         _ => return Err(denied()),
     };
+    let channel = if s.payment_method_types == ["sepa_debit"] {
+        require(
+            config.sepa && config.adapter == live::STRIPE && s.client_reference_id.len() == 12,
+        )?;
+        debit::CHANNEL
+    } else {
+        config.stripe_channel()
+    };
     let order:Order=sqlx::query_as(&format!("{select} AND p.terminal=$1 AND p.order_code=$2 AND p.channel=$4 AND EXISTS (SELECT 1 FROM {sessions} s WHERE s.order_code=p.order_code AND s.session_id=$3)"))
-        .bind(&id).bind(&s.client_reference_id).bind(&s.id).bind(config.stripe_channel()).fetch_optional(&pool).await?.ok_or_else(denied)?;
+        .bind(&id).bind(&s.client_reference_id).bind(&s.id).bind(channel).fetch_optional(&pool).await?.ok_or_else(denied)?;
     require(config.stripe() && config.adapter == order.adapter && s.matches(&order))?;
     let decision = match (kind, s.status.as_str(), s.payment_status.as_str()) {
         (
@@ -385,6 +437,18 @@ pub(crate) async fn notify(
         | ("checkout.session.expired", "expired", "unpaid") => Decision::Declined,
         _ => return Err(denied()),
     };
+    if order.channel == debit::CHANNEL {
+        return debit::session(
+            &pool,
+            &id,
+            &order,
+            eid,
+            s.payment_intent.as_deref(),
+            decision,
+            kind == "checkout.session.expired",
+        )
+        .await;
+    }
     if order.purpose == "sale" {
         return sales::settle(&pool, &vault, &order, decision, Some(eid)).await;
     }

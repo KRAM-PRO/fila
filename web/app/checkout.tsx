@@ -34,124 +34,179 @@ function LiveTerminal({
   const current = !!m && m.id === version;
   const target = disable ? version : m?.id;
   return (
-    <form
-      className="bill-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (target)
-          void change({
-            action: "live_terminal",
-            version: target,
-            enable: !disable,
-          });
-      }}
-    >
-      <div className="note">
-        <strong>
-          {t
-            ? (t.adapter === "stripe-live" ? "Stripe Checkout" : "Redsys") +
-              " · Producción"
-            : tr("TPV de cuotas desactivado")}
-        </strong>
-        <p>
-          {t
-            ? tr("Los pedidos emitidos mantienen su configuración original.")
-            : tr(
-                "El administrador del servidor debe proporcionar el comercio de esta cábila.",
-              )}
-        </p>
-        {t?.webhookUrl && (
-          <label>
-            {tr("Notificaciones de Stripe")}
-            <input
-              readOnly
-              value={t.webhookUrl}
-              onFocus={(e) => e.target.select()}
-            />
-          </label>
-        )}
-      </div>
-      {disable ? (
-        <p>
-          {tr(
-            "Se bloquearán los nuevos pagos con tarjeta y Bizum. Los pedidos emitidos pueden seguir recibiendo avisos.",
-          )}
-        </p>
-      ) : m ? (
-        <div className="stack">
+    <div className="stack">
+      <form
+        className="bill-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (target)
+            void change({
+              action: "live_terminal",
+              version: target,
+              enable: !disable,
+            });
+        }}
+      >
+        <div className="note">
           <strong>
-            {m.adapter === "stripe-live"
-              ? tr("Stripe Checkout · Tarjeta")
-              : "Redsys · " +
-                m.fuc +
-                " · Terminal " +
-                m.terminal +
-                (m.bizum ? " · Bizum" : "")}
+            {t
+              ? (t.adapter === "stripe-live" ? "Stripe Checkout" : "Redsys") +
+                " · Producción"
+              : tr("TPV de cuotas desactivado")}
           </strong>
-          <label>
-            {m.adapter === "stripe-live"
-              ? tr("URL de notificaciones")
-              : tr("Origen de notificaciones")}
-            <input
-              readOnly
-              value={
-                m.adapter === "stripe-live"
-                  ? m.origin + "/api/payments/stripe/" + m.id
-                  : m.origin
-              }
-              onFocus={(e) => e.target.select()}
-            />
-          </label>
+          <p>
+            {t
+              ? tr("Los pedidos emitidos mantienen su configuración original.")
+              : tr(
+                  "El administrador del servidor debe proporcionar el comercio de esta cábila.",
+                )}
+          </p>
+          {t?.webhookUrl && (
+            <label>
+              {tr("Notificaciones de Stripe")}
+              <input
+                readOnly
+                value={t.webhookUrl}
+                onFocus={(e) => e.target.select()}
+              />
+            </label>
+          )}
+        </div>
+        {disable ? (
+          <p>
+            {tr(
+              "Se bloquearán los nuevos pagos con tarjeta y Bizum. Los pedidos emitidos pueden seguir recibiendo avisos.",
+            )}
+          </p>
+        ) : m ? (
+          <div className="stack">
+            <strong>
+              {m.adapter === "stripe-live"
+                ? tr("Stripe Checkout · Tarjeta")
+                : "Redsys · " +
+                  m.fuc +
+                  " · Terminal " +
+                  m.terminal +
+                  (m.bizum ? " · Bizum" : "")}
+            </strong>
+            <label>
+              {m.adapter === "stripe-live"
+                ? tr("URL de notificaciones")
+                : tr("Origen de notificaciones")}
+              <input
+                readOnly
+                value={
+                  m.adapter === "stripe-live"
+                    ? m.origin + "/api/payments/stripe/" + m.id
+                    : m.origin
+                }
+                onFocus={(e) => e.target.select()}
+              />
+            </label>
+            <p className="hint">
+              {tr(
+                "Este comercio admite cargos reales. Tras conectarlo, selecciona TPV en los métodos de pago de la temporada.",
+              )}{" "}
+              {m.sepa &&
+                tr(
+                  "La domiciliación SEPA requiere autorización por temporada.",
+                )}{" "}
+              {m.topups &&
+                "Las recargas requieren autorización adicional en Recibos. "}
+              {m.orders &&
+                "Los pedidos se autorizan en la configuración de caja. "}
+              {!m.orders &&
+                !m.topups &&
+                "El operador ha limitado el comercio a las cuotas."}
+            </p>
+          </div>
+        ) : (
           <p className="hint">
             {tr(
-              "Este comercio admite cargos reales. Tras conectarlo, selecciona TPV en los métodos de pago de la temporada.",
-            )}{" "}
-            {m.topups &&
-              "Las recargas requieren autorización adicional en Recibos. "}
-            {m.orders &&
-              "Los pedidos se autorizan en la configuración de caja. "}
-            {!m.orders &&
-              !m.topups &&
-              "El operador ha limitado el comercio a las cuotas."}
+              "Falta la configuración privada del servidor o no se puede leer. Los nuevos pedidos están bloqueados.",
+            )}
           </p>
-        </div>
-      ) : (
-        <p className="hint">
-          {tr(
-            "Falta la configuración privada del servidor o no se puede leer. Los nuevos pedidos están bloqueados.",
-          )}
-        </p>
-      )}
-      {target && (!current || disable) && (
-        <>
-          <label key={String(disable) + target} className="check">
-            <input type="checkbox" required />
-            {disable
-              ? tr("Confirmo la desconexión del TPV.")
-              : tr(
-                  "Confirmo que el comercio pertenece a la cábila y autorizo el uso del TPV para cobros reales.",
-                )}
-          </label>
-          <button className="primary" disabled={busy}>
-            {disable
-              ? tr("Desconectar TPV")
-              : t
-                ? tr("Cambiar comercio")
-                : tr("Activar TPV de cuotas")}
+        )}
+        {target && (!current || disable) && (
+          <>
+            <label key={String(disable) + target} className="check">
+              <input type="checkbox" required />
+              {disable
+                ? tr("Confirmo la desconexión del TPV.")
+                : tr(
+                    "Confirmo que el comercio pertenece a la cábila y autorizo el uso del TPV para cobros reales.",
+                  )}
+            </label>
+            <button className="primary" disabled={busy}>
+              {disable
+                ? tr("Desconectar TPV")
+                : t
+                  ? tr("Cambiar comercio")
+                  : tr("Activar TPV de cuotas")}
+            </button>
+          </>
+        )}
+        {version && (
+          <button
+            type="button"
+            className="link"
+            disabled={busy}
+            onClick={() => toggle(!disable)}
+          >
+            {disable ? tr("Volver") : tr("Desconectar el comercio")}
           </button>
-        </>
-      )}
-      {version && (
-        <button
-          type="button"
-          className="link"
-          disabled={busy}
-          onClick={() => toggle(!disable)}
+        )}
+      </form>
+      {t?.sepa_available && version && !disable && (
+        <form
+          className="bill-form"
+          key={version + String(t.sepa_approved)}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void change({
+              action: "sepa_access",
+              version,
+              enable: !t.sepa_approved,
+            });
+          }}
         >
-          {disable ? tr("Volver") : tr("Desconectar el comercio")}
-        </button>
+          <div className="note">
+            <strong>{tr("Domiciliación SEPA · Stripe")}</strong>
+            <p>
+              {tr(
+                "Solo para cuotas de socios adultos. El socio autoriza cada cargo en Stripe. Las remesas bancarias se gestionan por separado.",
+              )}
+            </p>
+            <p>{tr("Activa Domiciliación en los métodos de la temporada.")}</p>
+            {t.sepa_approved && (
+              <p>
+                {tr(
+                  "Desactivar impide crear nuevos cargos. Los enlaces emitidos siguen vigentes hasta que caduquen.",
+                )}
+              </p>
+            )}
+          </div>
+          <label className="check">
+            <input type="checkbox" required />
+            {tr(
+              t.sepa_approved
+                ? "Confirmo la desactivación de SEPA online."
+                : "Autorizo los cargos SEPA reales de esta temporada.",
+            )}
+          </label>
+          <button
+            className="primary"
+            disabled={busy || (!current && !t.sepa_approved)}
+          >
+            {tr(
+              t.sepa_approved
+                ? "Desactivar SEPA online"
+                : "Activar SEPA online",
+            )}
+          </button>
+        </form>
       )}
-    </form>
+    </div>
   );
 }
 
@@ -623,13 +678,17 @@ export function CheckoutDialog({
         )}
         {!sale && (
           <p>
-            {topup
-              ? "Se añadirán " +
-                topup.points +
-                " puntos cuando el TPV confirme el pago."
-              : tr(
-                  "El importe queda reservado hasta que llegue la respuesta del TPV.",
-                )}
+            {checkout.channel === "stripe_live_sepa"
+              ? tr(
+                  "El banco puede tardar varios días. Si figura en trámite, evita repetir el pago.",
+                )
+              : topup
+                ? "Se añadirán " +
+                  topup.points +
+                  " puntos cuando el TPV confirme el pago."
+                : tr(
+                    "El importe queda reservado hasta que llegue la respuesta del TPV.",
+                  )}{" "}
             {tr("Vuelve aquí para consultar el resultado.")}{" "}
             {production
               ? tr("Comprueba el importe antes de autorizar el cargo.")
@@ -744,7 +803,11 @@ export function Orders({
   const [all, more] = useState(false);
   if (!orders.length) return null;
   const todo = orders.filter(
-    (o) => o.status === "review" || o.receipt_status === "pending",
+    (o) =>
+      o.status === "review" ||
+      o.receipt_status === "pending" ||
+      o.debit_phase === "submitted" ||
+      o.receipt_status === "waiting",
   );
   const pending = new Set(todo);
   const history = orders.filter((o) => !pending.has(o));
@@ -752,7 +815,12 @@ export function Orders({
     <section className="card padding stack">
       <div className="line bill-wrap">
         <h2 className="row">
-          <CreditCard size={18} /> {tr("TPV de cuotas ·")}{" "}
+          <CreditCard size={18} />{" "}
+          {tr(
+            orders.some((o) => o.channel === "stripe_live_sepa")
+              ? "Pagos de cuota ·"
+              : "TPV de cuotas ·",
+          )}{" "}
           {orders[0].channel.includes("_live_")
             ? tr("Producción")
             : tr("Pruebas")}
@@ -774,7 +842,7 @@ export function Orders({
               {o.code} · {when(o.created)} · {o.reference}
             </small>
           </div>
-          <span>{paymentStatus(o)}</span>
+          <span>{tr(paymentStatus(o))}</span>
           {o.resume && (
             <button
               className="link"
@@ -783,7 +851,10 @@ export function Orders({
                 resume(
                   {
                     action: "payment",
-                    method: "TPV",
+                    method:
+                      o.channel === "stripe_live_sepa"
+                        ? "Domiciliación"
+                        : "TPV",
                     member: o.member,
                     key: o.resume,
                     channel: o.channel,

@@ -379,13 +379,26 @@ function Workspace() {
     members.find((m) => !!m.pass) ||
     members[0];
   const fee = fees.find((f) => f.household === member?.household);
+  const sepaMember =
+    r.wallet &&
+    !who.terminal &&
+    r.debit &&
+    data.billing.terminal?.sepa_active &&
+    season.methods.split(",").includes("Domiciliación")
+      ? r.member
+      : 0;
+  const selfMethods = [
+    ...(season.methods.split(",").includes("TPV") ? ["TPV"] : []),
+    ...(sepaMember ? ["SEPA"] : []),
+  ];
   const allowPayment =
     r.cash ||
     !!(
       r.wallet &&
       member?.id === r.member &&
       !member?.minor &&
-      season.methods.split(",").includes("TPV")
+      member.enabled &&
+      selfMethods.length > 0
     );
   const title = who.root
     ? tr("Superadministrador")
@@ -1331,7 +1344,10 @@ function Workspace() {
                     member,
                     fees,
                     setPerson,
-                    season: r.cash ? season : { ...season, methods: "TPV" },
+                    sepaMember,
+                    season: r.cash
+                      ? season
+                      : { ...season, methods: selfMethods.join(",") },
                   }}
                 />
               ) : form === "enrol" ? (

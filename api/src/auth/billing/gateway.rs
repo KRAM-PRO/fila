@@ -1,6 +1,7 @@
 //! Payment initiation and settlement are separate transactions. A redirect
 //! initiates checkout. A browser return never settles one.
 use super::*;
+pub(crate) mod debit;
 pub(crate) mod live;
 pub(crate) mod sales;
 pub(crate) mod stripe;
@@ -30,6 +31,8 @@ pub(super) struct Config {
     bizum: bool,
     #[serde(default)]
     topups: bool,
+    #[serde(default)]
+    sepa: bool,
     #[serde(default)]
     orders: bool,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -88,6 +91,7 @@ impl Config {
                 BAD,
             )?;
         }
+        ensure(!self.sepa || self.adapter == live::STRIPE, BAD)?;
         sales::reader::validate(self)?;
         if self.stripe() {
             return stripe::validate(self);
@@ -156,10 +160,18 @@ fn checkout(
     cents: i64,
 ) -> Result<Value> {
     if config.stripe() {
-        ensure(
-            channel == config.stripe_channel() && (50..=99_999_999).contains(&cents),
-            "El importe de Stripe debe estar entre 0,50 € y 999.999,99 €.",
-        )?;
+        if channel == debit::CHANNEL {
+            require(config.sepa && config.adapter == live::STRIPE && order.len() == 12)?;
+            ensure(
+                (50..=1_000_000).contains(&cents),
+                "El importe SEPA debe estar entre 0,50 € y 10.000 €.",
+            )?;
+        } else {
+            ensure(
+                channel == config.stripe_channel() && (50..=99_999_999).contains(&cents),
+                "El importe de Stripe debe estar entre 0,50 € y 999.999,99 €.",
+            )?;
+        }
         return Ok(
             json!({"ok":true,"reference":reference,"pending":true,"grant":0,
             "checkout":{"order":order,"channel":channel,"cents":cents}}),
@@ -253,6 +265,19 @@ impl Ledger<'_> {
         if let Some(t) = self.terminal(vault).await? {
             require(t.config.live() == production)?;
             let mut details = json!({"adapter":t.config.adapter,"bizum":t.config.bizum});
+            if production && t.config.sepa {
+                let allowed = debit::allowed(self.c, self.org, self.yr, &t.id).await?;
+                if rights.admin {
+                    details["sepa_available"] = json!(true);
+                    details["sepa_approved"] = json!(allowed);
+                }
+                details["sepa_active"] = json!(
+                    allowed
+                        && rights.debit
+                        && rights.fee_tpv
+                        && live::require_current(self.org, &t.config).await.is_ok()
+                );
+            }
             if rights.admin {
                 if t.config.stripe() {
                     details["webhookUrl"] =
@@ -269,12 +294,23 @@ impl Ledger<'_> {
             }
             response["terminal"] = details;
         }
-        let rows: Vec<Summary>=sqlx::query_as("SELECT p.ref AS reference,p.order_code AS code,p.channel,p.status,p.created,r.member,r.cents,r.status AS receipt_status,
-         CASE WHEN p.owner=$3 AND t.enabled=1 AND p.status='open' THEN p.request_id ELSE '' END AS resume
+        let mut rows: Vec<Summary>=sqlx::query_as("SELECT p.ref AS reference,p.order_code AS code,p.channel,p.status,p.created,r.member,r.cents,r.status AS receipt_status,
+         COALESCE(d.phase,'') AS debit_phase,
+         CASE WHEN p.owner=$3 AND t.enabled=1 AND p.status='open' AND r.status='pending' THEN p.request_id ELSE '' END AS resume
          FROM payment_order p JOIN receipt r ON p.org=r.org AND p.yr=r.yr AND p.ref=r.ref
          JOIN payment_terminal t ON t.org=p.org AND t.id=p.terminal
+         LEFT JOIN stripe_debit d ON d.order_code=p.order_code
          WHERE p.org=$1 AND p.yr=$2 AND ($4=1 OR (p.owner=$3 AND ($5=1 OR r.member=$6))) ORDER BY p.created DESC,p.order_code")
          .bind(self.org).bind(self.yr).bind(uid).bind(i64::from(rights.admin)).bind(i64::from(rights.cash)).bind(if rights.wallet{rights.member}else{0}).fetch_all(&mut *self.c).await?;
+        for row in &mut rows {
+            if row.channel == debit::CHANNEL
+                && (response["terminal"]["sepa_active"] != true
+                    || rights.member != row.member
+                    || !rights.wallet)
+            {
+                row.resume.clear();
+            }
+        }
         response["orders"] = json!(rows);
         Ok(())
     }
@@ -284,6 +320,17 @@ impl Ledger<'_> {
         channel: Option<&str>,
         vault: &Vault,
     ) -> Result<Option<Terminal>> {
+        if channel == Some(debit::CHANNEL) {
+            require(method == "Domiciliación" && local(self.c).await?)?;
+            let t = self.terminal(vault).await?.ok_or_else(denied)?;
+            require(
+                t.config.adapter == live::STRIPE
+                    && t.config.sepa
+                    && debit::allowed(self.c, self.org, self.yr, &t.id).await?,
+            )?;
+            live::require_current(self.org, &t.config).await?;
+            return Ok(Some(t));
+        }
         if method != "TPV" {
             ensure(channel.is_none(), CHANGED)?;
             return Ok(None);
@@ -316,7 +363,13 @@ impl Ledger<'_> {
     ) -> Result<Value> {
         let r = self.receipt(reference).await?;
         ensure(
-            r.status == "pending" && r.method == "TPV" && r.rule.starts_with("gateway"),
+            r.status == "pending"
+                && r.provider == channel
+                && (if channel == debit::CHANNEL {
+                    r.method == "Domiciliación" && terminal.config.sepa
+                } else {
+                    r.method == "TPV" && r.rule.starts_with("gateway")
+                }),
             CHANGED,
         )?;
         let suffix: String = (&mut OsRng)
@@ -369,7 +422,18 @@ impl Ledger<'_> {
                 .bind(self.yr)
                 .fetch_one(&mut *self.c)
                 .await?;
-        require(methods.split(',').any(|m| m == "TPV"))?;
+        if order.channel == debit::CHANNEL {
+            require(
+                config.sepa
+                    && methods.split(',').any(|m| m == "Domiciliación")
+                    && debit::allowed(self.c, self.org, self.yr, &config.endpoint).await?,
+            )?;
+            if self.receipt(&order.ref_id).await?.status != "pending" {
+                return Ok(json!({"ok":true,"reference":order.ref_id,"status":"submitted"}));
+            }
+        } else {
+            require(methods.split(',').any(|m| m == "TPV"))?;
+        }
         checkout(
             &config,
             &order.ref_id,
@@ -380,6 +444,18 @@ impl Ledger<'_> {
         )
     }
     pub(super) async fn cancel_checkout(&mut self, r: &Receipt) -> Result<()> {
+        if r.provider == debit::CHANNEL {
+            if matches!(r.status.as_str(), "confirmed" | "waiting") {
+                debit::require_paid(self, r).await?;
+            } else {
+                let n=sqlx::query("UPDATE payment_order SET status='cancelled',decision_at=$4 WHERE org=$1 AND yr=$2 AND ref=$3 AND status='open' AND NOT EXISTS (SELECT 1 FROM stripe_session s WHERE s.order_code=payment_order.order_code)")
+                    .bind(self.org).bind(self.yr).bind(&r.reference).bind(now()).execute(&mut *self.c).await?.rows_affected();
+                ensure(
+                    n == 1,
+                    "El cargo SEPA ya está en Stripe. Espera la respuesta del proveedor.",
+                )?;
+            }
+        }
         if r.rule.starts_with("gateway") {
             sqlx::query("UPDATE payment_order SET status='cancelled',decision_at=$4 WHERE org=$1 AND yr=$2 AND ref=$3 AND status='open'")
                 .bind(self.org).bind(self.yr).bind(&r.reference).bind(now()).execute(&mut *self.c).await?;
@@ -396,6 +472,7 @@ struct Summary {
     created: i64,
     member: i64,
     cents: i64,
+    debit_phase: String,
     receipt_status: String,
     resume: String,
 }

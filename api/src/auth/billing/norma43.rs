@@ -256,7 +256,9 @@ impl Ledger<'_> {
     ) -> Result<()> {
         let reference = &r.reference;
         ensure(
-            amount.abs() == r.cents && r.method != "Efectivo",
+            amount.abs() == r.cents
+                && r.method != "Efectivo"
+                && r.provider != gateway::debit::CHANNEL,
             "Revisa el importe y el método del recibo.",
         )?;
         if !r.batch.is_empty() {
@@ -477,13 +479,13 @@ impl Ledger<'_> {
                         let sent:i64=sqlx::query_scalar("SELECT COUNT(*) FROM receipt r JOIN debit_batch b ON b.org=r.org AND b.yr=r.yr AND b.id=r.batch
                           JOIN debit_submission s ON s.org=b.org AND s.yr=b.yr AND s.batch=b.id AND s.account=b.account
                           WHERE r.org=$1 AND r.yr=$2 AND r.ref=$3 AND b.account=$4 AND b.charge_date=$5 AND b.sent>0
-                          AND r.status IN ('sent','confirmed','waiting') AND r.cents=$6 AND r.method='Domiciliación'")
+                          AND r.status IN ('sent','confirmed','waiting') AND r.cents=$6 AND r.method='Domiciliación' AND r.provider<>'stripe_live_sepa'")
                           .bind(self.org).bind(self.yr).bind(id).bind(account).bind(&row.date).bind(row.cents).fetch_one(&mut *self.c).await?;
                         if sent != 1 {
                             continue;
                         }
                     }
-                    let valid:i64=sqlx::query_scalar("SELECT count(*) FROM receipt r WHERE r.org=$1 AND r.yr=$2 AND r.ref=$3 AND r.cents=$4 AND r.method='Domiciliación' AND
+                    let valid:i64=sqlx::query_scalar("SELECT count(*) FROM receipt r WHERE r.org=$1 AND r.yr=$2 AND r.ref=$3 AND r.cents=$4 AND r.method='Domiciliación' AND r.provider<>'stripe_live_sepa' AND
               (r.status IN ('confirmed','sent','waiting') OR (r.status='pending' AND $5=1) OR ($5=-1 AND r.status IN ('returned','cancelled') AND EXISTS (SELECT 1 FROM bank_incident i WHERE i.org=r.org AND i.yr=r.yr AND i.ref=r.ref AND i.account=$6)))
               AND (r.batch='' OR EXISTS (SELECT 1 FROM debit_batch b WHERE b.org=r.org AND b.yr=r.yr AND b.id=r.batch AND b.account=$6))
               AND NOT EXISTS (SELECT 1 FROM bank_allocation m WHERE m.org=r.org AND m.yr=r.yr AND m.ref=r.ref AND m.direction=$5)").bind(self.org).bind(self.yr).bind(id).bind(row.cents.abs()).bind(row.cents.signum()).bind(account).fetch_one(&mut *self.c).await?;

@@ -72,6 +72,7 @@ export type Channel =
   | "redsys_bizum"
   | "stripe_card"
   | "stripe_live_card"
+  | "stripe_live_sepa"
   | "redsys_live_card"
   | "redsys_live_bizum";
 export type Checkout = {
@@ -102,11 +103,40 @@ export type Order = {
   created: number;
   member: number;
   cents: number;
+  debit_phase?:
+    | ""
+    | "hosted"
+    | "submitted"
+    | "paid"
+    | "failed"
+    | "expired"
+    | "disputed"
+    | "review";
   receipt_status: string;
   resume: string;
 };
 export function paymentStatus(o: Order) {
   if (o.status === "review") return "Revisar con el proveedor";
+  if (o.channel === "stripe_live_sepa") {
+    switch (o.debit_phase) {
+      case "submitted":
+        return o.receipt_status === "confirmed"
+          ? "En trámite · Importe adelantado por la cábila"
+          : "En trámite · Pendiente del banco";
+      case "expired":
+        return "Autorización SEPA caducada";
+      case "failed":
+        return "Cargo SEPA fallido";
+      case "disputed":
+        return "Devolución bancaria SEPA";
+      case "hosted":
+        return "Pendiente de autorizar en Stripe";
+      case "paid":
+        if (o.receipt_status === "waiting")
+          return "Cobrado · En periodo de espera";
+        break;
+    }
+  }
   if (o.receipt_status === "returned") return "Devolución registrada en Filà";
   if (o.status === "declined")
     return o.channel?.startsWith("stripe_") ? "Fallido o caducado" : "Denegado";
@@ -143,6 +173,7 @@ export const sandbox = "https://sis-t.redsys.es:25443/sis/realizarPago";
 export const channelName: Record<Channel, string> = {
   stripe_card: "Tarjeta · Stripe",
   stripe_live_card: "Tarjeta · Stripe",
+  stripe_live_sepa: "Domiciliación SEPA · Stripe",
   redsys_live_card: "Tarjeta · Redsys",
   redsys_live_bizum: "Bizum · Redsys",
   redsys_card: "Tarjeta",
@@ -200,6 +231,7 @@ export type BillingData = {
   submissions?: Record<string, { reference: string; recorded: number }>;
   production?: boolean;
   merchant?: {
+    sepa?: boolean;
     orders?: boolean;
     topups?: boolean;
     id: string;
@@ -210,6 +242,9 @@ export type BillingData = {
     fuc: string;
   } | null;
   terminal?: {
+    sepa_available?: boolean;
+    sepa_approved?: boolean;
+    sepa_active?: boolean;
     topups?: boolean;
     version?: string;
     adapter: "redsys-test" | "stripe-test" | "redsys-live" | "stripe-live";

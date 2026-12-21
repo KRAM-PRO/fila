@@ -374,6 +374,9 @@ impl Ledger<'_> {
             r.pending() && r.status != "prepared",
             "No se puede confirmar este recibo.",
         )?;
+        if r.provider == gateway::debit::CHANNEL {
+            gateway::debit::require_confirmable(self, r).await?;
+        }
         if r.rule.starts_with("gateway") {
             let count:i64=sqlx::query_scalar("SELECT COUNT(*) FROM payment_order WHERE org=$1 AND yr=$2 AND ref=$3 AND status='authorized'")
                 .bind(self.org).bind(self.yr).bind(&r.reference).fetch_one(&mut *self.c).await?;

@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.30 Beta
+# Servicios de producción · Filà 0.15.31 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -41,7 +41,7 @@ Los avisos de seguridad y las confirmaciones de pago protegidos utilizan el text
 
 ### Navegación y lectura del carnet
 
-En navegadores compatibles, las secciones cambian con un fundido y el nombre del socio acompaña el paso del listado o el historial al carnet. Al abrir una ventana se desenfoca el fondo. Filà respeta las preferencias del dispositivo para reducir movimiento y transparencia.
+En navegadores compatibles, las secciones y las pestañas de **Cobros y banco** cambian con un fundido. El nombre del socio acompaña el paso del listado o el historial al carnet. Al abrir un recibo, el importe pasa de la fila al detalle y se amplía. Al abrir una ventana se desenfoca el fondo. Filà respeta las preferencias del dispositivo para reducir movimiento y transparencia.
 
 Pulsa el QR fijo o temporal del carnet para ampliarlo. El código temporal sigue renovándose. Puedes volver a pulsar el QR, usar el botón de cierre o pulsar Escape. La vista ampliada se cierra al ocultar la pestaña. Los carnets bloqueados no muestran un código para ampliar.
 
@@ -145,6 +145,7 @@ Registra en la cuenta del comercio el destino `https://fila.ejemplo.es/api/payme
     "origin": "https://fila.ejemplo.es",
     "topups": false,
     "orders": false,
+    "sepa": false,
     "key": "<clave-rk_live_o_sk_live>",
     "webhook": "<secreto-whsec>"
   }
@@ -164,6 +165,36 @@ sudo systemctl restart fila
 2. En **Configuración** activa **TPV** entre los métodos de pago de la temporada. Conserva una alternativa disponible. En **Recibos → Reglas** elige la confirmación inmediata o la revisión manual tras la autorización del proveedor.
 3. Al pagar, el pedido reserva el importe. La confirmación depende del aviso firmado del proveedor. Volver al navegador no acredita el pago. Si queda pendiente, revisa el pedido en el comercio antes de cobrar de nuevo. Los puntos de la cuota se liberan al completarla.
 4. Para desconectar, deja activo otro método y usa **Desconectar el comercio**. Para rotar credenciales prepara otro UUID y, en Stripe, su nuevo destino de notificación. Conserva los avisos pendientes del anterior hasta conciliarlos. Filà conserva la configuración cifrada asociada a cada pedido. Las devoluciones de dinero se tramitan con el proveedor y se registran en Filà.
+
+## Domiciliación SEPA con Stripe
+
+Cada socio adulto puede autorizar **un único cargo** para su cuota individual o familiar. Puede pagarla completa o elegir el importe o plazo permitido por la cábila. En el siguiente pago volverá a autorizar el cargo. La opción sale desactivada en instalaciones nuevas y actualizaciones.
+
+### Preparar el comercio y la temporada
+
+1. Confirma la disponibilidad de [adeudos directos SEPA](https://docs.stripe.com/payments/sepa-debit) en la cuenta de Stripe. Revisa el identificador de acreedor, el nombre que verá el socio en su extracto, los límites del comercio y los [avisos de adeudo de Stripe](https://docs.stripe.com/payments/sepa-debit#debit-notification-emails). Mantén sus avisos activados.
+2. En la configuración privada de [Stripe Checkout](#stripe-checkout-con-tarjeta) cambia `"sepa": false` a `"sepa": true`. Si el comercio ya estaba activo, prepara un UUID nuevo, registra su destino en Stripe y actualiza el secreto de firma. Mantén el destino anterior para recibir devoluciones de pedidos anteriores.
+3. Suscribe el destino a los cuatro eventos de Checkout indicados arriba y a [`charge.dispute.created`](https://docs.stripe.com/api/events/types#event_types-charge.dispute.created). Usa eventos completos. Cuando cambies de proveedor, revisa qué otros canales requieren autorización de nuevo.
+4. [Activa el comercio](#activar-el-tpv) en la cábila. En **Configuración** habilita **Domiciliación**. Puedes mantener desactivado **TPV** entre los métodos de cuota si solo ofreces domiciliación. En **Cobros y banco → Recibos → Reglas** elige la confirmación de los adeudos.
+5. En **Recibos** abre el comercio de producción, confirma la autorización y pulsa **Activar SEPA online**. Repite la autorización en cada temporada y tras cambiar el comercio. La desactivación bloquea las nuevas solicitudes. Los enlaces ya emitidos pueden seguir usándose hasta que Stripe los cierre o caduquen.
+
+### Autorizar y seguir un cargo
+
+En **Mi carnet → Pagar cuota**, selecciona **Domiciliación SEPA · Stripe**. Filà admite importes entre 0,50 € y 10.000 € dentro de la deuda disponible. Revisa el importe y abre el enlace de Stripe. El socio introduce allí sus datos bancarios y acepta el mandato. El IBAN de este pago se queda en Stripe. Esta opción requiere la cuenta del socio, incluso si también es cajero. Queda fuera de las recargas, pedidos de barra y cuentas de invitado.
+
+En **Pagos de cuota**, pulsa **Actualizar** para ver el estado. Antes de autorizar puedes retomar el mismo pedido. Las reservas sin enlace se liberan al cabo de 24 horas en la temporada activa. Si ya hay sesión de Stripe, Filà espera la [notificación firmada](https://docs.stripe.com/webhooks). La vuelta al navegador no confirma el cobro.
+
+| Estado | Qué hacer |
+|---|---|
+| Pendiente de autorizar | Retoma la misma sesión de pago. Si caducó, espera el aviso de cierre antes de crear otro pedido. |
+| En trámite | Espera al banco. La [respuesta puede tardar varios días](https://docs.stripe.com/payments/sepa-debit#timing). Evita repetir el pago o incluirlo en una remesa. |
+| Cobrado | Filà aplica la regla de la cábila. Si has elegido un periodo de espera, se cuenta desde la recepción del aviso de éxito. |
+| Fallido o devuelto | Revisa la deuda, los puntos y los gastos de devolución. Para pagar de nuevo, el socio crea una autorización nueva. |
+| Revisar con el proveedor | Comprueba los eventos del pedido en Stripe y el historial de Filà antes de realizar ajustes. También puede deberse a un aviso de otra temporada. |
+
+La confirmación **al enviar** adelanta el importe desde la notificación de inicio del cargo. Con **confirmación bancaria**, Filà espera el aviso de éxito. En todos los casos los puntos incluidos dependen de completar la cuota. Un fallo o una devolución bancaria íntegra comunicada por Stripe aplica la política de devolución. La caducidad de un enlace sin cargo no genera gastos.
+
+Los reembolsos voluntarios se gestionan con Stripe. Tras comprobar el resultado definitivo de un reembolso total, regístralo en el recibo de Filà. Evita duplicar el abono si ya hay una disputa. Un reembolso parcial requiere conciliación aparte y no debe registrarse como devolución total. Consulta el [procedimiento de Stripe](https://docs.stripe.com/payments/sepa-debit#refunds).
 
 ## Recargas por TPV
 
@@ -803,7 +834,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.30
+programa=/opt/fila-0.15.31
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos

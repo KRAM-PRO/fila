@@ -74,6 +74,7 @@ function choose(
   );
 }
 export function Payment({
+  sepaMember,
   billing,
   members,
   member,
@@ -83,6 +84,7 @@ export function Payment({
   busy,
   save,
 }: Props & {
+  sepaMember: number;
   billing: BillingData;
   members: Member[];
   member: Member;
@@ -100,22 +102,36 @@ export function Payment({
   const pending = members.filter(
     (m) => quote(m)?.left > 0 && !quote(m).blocked,
   );
+  const methods = season.methods.split(",").filter(Boolean);
+  if (
+    sepaMember === member.id &&
+    !member.minor &&
+    methods.includes("Domiciliación")
+  )
+    methods.push("SEPA");
   const [amount, setAmount] = useState(String((q.next || q.left) / 100)),
-    [method, setMethod] = useState(season.methods.split(",")[0]);
+    [option, setMethod] = useState(methods[0]);
+  const selected = methods.includes(option) ? option : methods[0];
+  const sepa = selected === "SEPA";
+  const method = sepa ? "Domiciliación" : selected;
+  const invalidSepa =
+    sepa && !(cents(amount) >= 50 && cents(amount) <= 1_000_000);
   const [key, setKey] = useState(id);
   const [channel, setChannel] = useState("redsys_card");
   const stripe = billing.terminal?.adapter.startsWith("stripe-");
   const production = !!billing.production;
-  const gateway = production
-    ? stripe
-      ? "stripe_live_card"
-      : channel === "redsys_bizum"
-        ? "redsys_live_bizum"
-        : "redsys_live_card"
-    : stripe
-      ? "stripe_card"
-      : channel;
-  const online = method === "TPV" && !!billing.terminal;
+  const gateway = sepa
+    ? "stripe_live_sepa"
+    : production
+      ? stripe
+        ? "stripe_live_card"
+        : channel === "redsys_bizum"
+          ? "redsys_live_bizum"
+          : "redsys_live_card"
+      : stripe
+        ? "stripe_card"
+        : channel;
+  const online = sepa || (method === "TPV" && !!billing.terminal);
   const left = q.left;
   const value = amount;
   const grant = cents(value) === left && !q.pending;
@@ -128,6 +144,7 @@ export function Payment({
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if (!method || invalidSepa) return;
         save(
           {
             action: "payment",
@@ -146,6 +163,7 @@ export function Payment({
         member,
         (n) => {
           setPerson(n);
+          if (sepa) setMethod(methods[0]);
           const target = quote(members.find((p) => p.id === n)!);
           setAmount(String((target.next || target.left) / 100));
           setKey(id());
@@ -188,21 +206,40 @@ export function Payment({
           {tr("Método")}
           <Select
             label={tr("Método")}
-            value={method}
+            value={selected}
             onChange={(v) => {
               setMethod(v);
               setKey(id());
             }}
           >
-            {season.methods.split(",").map((m) => (
+            {methods.map((m) => (
               <option key={m} value={m}>
-                {tr(m)}
+                {tr(m === "SEPA" ? "Domiciliación SEPA · Stripe" : m)}
               </option>
             ))}
           </Select>
         </label>
       </div>
-      {online ? (
+      {sepa ? (
+        <div className="note" role="status">
+          <strong>{tr("Un solo cargo en tu cuenta")}</strong>
+          <p>
+            {tr(
+              "Indica tu IBAN y acepta el mandato en Stripe. Cada plazo se autoriza por separado.",
+            )}
+          </p>
+          <p>
+            {tr(
+              "El banco puede tardar varios días. Si figura en trámite, evita repetir el pago.",
+            )}
+          </p>
+          {invalidSepa && (
+            <p className="error">
+              {tr("El importe SEPA debe estar entre 0,50 € y 10.000 €.")}
+            </p>
+          )}
+        </div>
+      ) : online ? (
         <>
           {stripe ? (
             <strong>
@@ -263,7 +300,7 @@ export function Payment({
           " " +
           money(cents(value))
         }
-        busy={busy || !amount}
+        busy={busy || !amount || invalidSepa || !method}
       />
     </form>
   );
@@ -591,7 +628,7 @@ export function Wallet({
               {data.local
                 ? data.rights.cash
                   ? tr("Registrar cobro")
-                  : tr("Pagar por TPV")
+                  : tr("Pagar cuota")
                 : tr("Simular pago")}{" "}
               · {money(q.next || q.left)}
             </button>

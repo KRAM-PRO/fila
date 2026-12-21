@@ -138,3 +138,37 @@ test("Las temporadas distinguen un diario sin asientos de un resultado cero", ()
   assert.equal(lines[1], "2026 / 2027;15;8;900,00;42;3;45,00;50,21;-5,21");
   assert.equal(lines[2], "2025 / 2026;15;8;900,00;42;0;;;");
 });
+
+test("Un adeudo SEPA puede estar pendiente del banco aunque haya puntos adelantados", () => {
+  const { paymentStatus } = require("../.next/checks/billing-model.js");
+  const order = {
+    channel: "stripe_live_sepa",
+    status: "open",
+    debit_phase: "submitted",
+    receipt_status: "sent",
+  };
+  assert.match(paymentStatus(order), /Pendiente del banco/);
+  assert.match(
+    paymentStatus({ ...order, receipt_status: "confirmed" }),
+    /adelantado/,
+  );
+  assert.match(
+    paymentStatus({
+      ...order,
+      debit_phase: "paid",
+      status: "authorized",
+      receipt_status: "waiting",
+    }),
+    /periodo de espera/,
+  );
+  assert.match(
+    paymentStatus({
+      ...order,
+      debit_phase: "disputed",
+      status: "declined",
+      receipt_status: "returned",
+    }),
+    /Devolución bancaria SEPA/,
+  );
+  assert.match(paymentStatus({ ...order, status: "review" }), /Revisar/);
+});

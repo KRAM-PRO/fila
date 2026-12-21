@@ -199,6 +199,12 @@ La migración 0025 añade `org_policy.brand_kit` con un objeto JSON inicial vac�
 
 Los documentos se generan con el diseño vigente. El relé añade la firma a las entregas de correo al recogerlas. La solicitud de Wallet toma el color de carnet o el principal y utiliza el título junto a la identidad del emisor. Los dominios de entrada opcionales redirigen al origen público de la instalación. La aplicación mantiene una única autoridad para sesiones, llaves y pagos.
 
+## Adeudos SEPA en Checkout
+
+La migración 0045 separa en `sepa_access` la aprobación de cada temporada, vinculada a la versión inmutable del comercio, y en `stripe_debit` el resultado del proveedor. El campo privado `config.sepa` solo se admite en `stripe-live`. La regla de domiciliación queda fijada en el recibo. El canal `stripe_live_sepa` exige un socio mayor de edad con cartera activa y su propia ficha. Los abonos, ventas y remesas utilizan otros canales.
+
+El servidor comprueba la firma del destino, el entorno, la sesión exacta, el pedido, el método y el importe en euros. Guarda una huella del identificador de pago ligada al destino, sin el cuerpo del aviso ni datos bancarios. Los avisos de disputa que se adelanten a la identificación de una sesión compatible se retienen en `stripe_debit_notice` un máximo de 90 días. El procesamiento se serializa con los demás movimientos de la entidad. Los identificadores de evento y la fase del pedido evitan la doble contabilización. Una confirmación tardía tras una devolución no vuelve a entregar puntos. Un resultado contradictorio o de una temporada cerrada pasa a revisión. El [procedimiento de administración](produccion.md#domiciliación-sepa-con-stripe) describe las activaciones, la espera y las devoluciones.
+
 ## Pedidos de recarga
 
 La migración 0024 separa la venta de puntos de `receipt` y de los pagos de cuota. `topup_access` vincula los permisos de venta a una cábila, al ejercicio activo y a la versión inmutable del comercio. El campo privado `config.topups` autoriza al operador a ofrecer esta posibilidad. Su valor por omisión es falso. La activación o sustitución de un TPV borra los permisos de recarga anteriores.

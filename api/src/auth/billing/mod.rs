@@ -160,7 +160,8 @@ impl Ledger<'_> {
 pub async fn settle(pool: &AnyPool) -> Result<()> {
     gateway::sales::expire(pool).await?;
     gateway::topups::expire(pool).await?;
-    let ready:Vec<(String,i64,String)>=sqlx::query_as("SELECT r.org,r.yr,r.ref FROM receipt r JOIN org_policy p ON p.org=r.org JOIN club c ON c.org=r.org AND c.active=r.yr WHERE p.paused=0 AND r.status='waiting' AND r.release_at<=$1 LIMIT 500").bind(now()).fetch_all(pool).await?;
+    gateway::debit::expire(pool).await?;
+    let ready:Vec<(String,i64,String)>=sqlx::query_as("SELECT r.org,r.yr,r.ref FROM receipt r JOIN org_policy p ON p.org=r.org JOIN club c ON c.org=r.org AND c.active=r.yr WHERE p.paused=0 AND r.status='waiting' AND r.release_at<=$1 AND NOT EXISTS (SELECT 1 FROM payment_order po WHERE po.org=r.org AND po.yr=r.yr AND po.ref=r.ref AND po.status='review') LIMIT 500").bind(now()).fetch_all(pool).await?;
     for (org, yr, id) in ready {
         let mut tx = pool.begin().await?;
         let n = sqlx::query("UPDATE org_policy SET data_rev=data_rev+1 WHERE org=$1 AND paused=0")
@@ -209,6 +210,10 @@ enum Action {
     CloseTopup {
         order: String,
         reason: String,
+    },
+    SepaAccess {
+        version: String,
+        enable: bool,
     },
     LiveTerminal {
         version: String,
@@ -379,6 +384,10 @@ pub async fn change(
                 .await?
         }
         Action::CloseTopup { order, reason } => l.close_topup(&order, note(&reason)?).await?,
+        Action::SepaAccess { version, enable } => {
+            require(u.terminal.is_empty() && (!enable || (r.debit && r.fee_tpv)))?;
+            l.sepa_permissions(&vault, &version, enable).await?
+        }
         Action::LiveTerminal { version, enable } => {
             l.live_terminal(&vault, &version, enable).await?
         }
@@ -435,6 +444,9 @@ pub async fn change(
         } => {
             let reason = note(&reason)?;
             let receipt = l.receipt(&reference).await?;
+            if receipt.provider == gateway::debit::CHANNEL {
+                gateway::debit::require_paid(&mut l, &receipt).await?;
+            }
             if force {
                 l.confirm(&receipt, reason, &Uuid::new_v4().to_string(), "")
                     .await?;
@@ -463,7 +475,8 @@ pub async fn change(
             require(r.debit && r.cash)?;
             ensure(
                 matches!(receipt.status.as_str(), "returned" | "cancelled")
-                    && receipt.method == "Domiciliación",
+                    && receipt.method == "Domiciliación"
+                    && receipt.provider != gateway::debit::CHANNEL,
                 "Solo se pueden reintentar recibos devueltos o anulados.",
             )?;
             let s = sqlx::query_as::<_, Season>("SELECT * FROM demo_season WHERE org=$1 AND yr=$2")

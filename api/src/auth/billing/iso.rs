@@ -373,6 +373,7 @@ impl Ledger<'_> {
         ensure(
             !r.batch.is_empty()
                 && r.method == "Domiciliación"
+                && r.provider != gateway::debit::CHANNEL
                 && r.cents == item.cents
                 && item.batch.as_ref().is_none_or(|b| *b == r.batch),
             MISMATCH,

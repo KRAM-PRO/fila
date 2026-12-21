@@ -1,3 +1,4 @@
+import { navigate } from "./motion";
 import { useText, translateLabels } from "./language";
 import { useState, FormEvent } from "react";
 import {
@@ -324,6 +325,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
   const actionable = receipts.filter(
     (r) =>
       r.method === "Domiciliación" &&
+      r.provider !== "stripe_live_sepa" &&
       r.status === "pending" &&
       mandates.some((m) => m[0] === r.household && !m[4]),
   );
@@ -531,13 +533,20 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
             key={t}
             aria-pressed={tab === i}
             onClick={() => {
-              setTab(i);
-              err("");
-              tell("");
+              navigate(
+                () => {
+                  setTab(i);
+                  err("");
+                  tell("");
+                },
+                null,
+                "billing",
+              );
             }}
           >
             <Icon size={16} />
             {tr(t)}
+            {tab === i && <span className="bill-cursor" aria-hidden />}
           </button>
         );
       })}
@@ -701,9 +710,17 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               <button
                 className="bill-receipt"
                 key={r.reference}
-                onClick={() => {
-                  pick(r);
-                  dialog("detail");
+                aria-haspopup="dialog"
+                onClick={(event) => {
+                  const amount = event.currentTarget.querySelector("b");
+                  navigate(
+                    () => {
+                      pick(r);
+                      dialog("detail");
+                    },
+                    amount,
+                    "receipt",
+                  );
                 }}
               >
                 <span>
@@ -713,7 +730,9 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   </small>
                 </span>
                 <span>
-                  {r.method}
+                  {r.provider === "stripe_live_sepa"
+                    ? tr("Domiciliación SEPA · Stripe")
+                    : r.method}
                   <small>{when(r.created)}</small>
                 </span>
                 <span className={"bill-status " + r.status}>
@@ -1124,11 +1143,11 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
             <Terminal b={b} busy={busy} change={change} />
           ) : form === "detail" && selected ? (
             <div className="stack">
-              <div className="note">
+              <div className="note receipt-detail">
                 <strong>{family(selected.household)}</strong>
+                <b className="receipt-amount">{money(selected.cents)}</b>
                 <p>
-                  {money(selected.cents)} · {selected.method} ·{" "}
-                  {statuses[selected.status]}
+                  {selected.method} · {statuses[selected.status]}
                 </p>
                 <small>
                   {selected.reference} · {when(selected.created)}
@@ -1137,7 +1156,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               {order && (
                 <p>
                   {tr(channelName[order.channel])} · {order.code} ·{" "}
-                  {paymentStatus(order)}
+                  {tr(paymentStatus(order))}
                 </p>
               )}
               {selected.reason && <p>{selected.reason}</p>}
@@ -1160,9 +1179,12 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                         ? "Autorizar excepción"
                         : "Confirmar cobro",
                     )}
-                  {["confirmed", "sent", "waiting", "pending"].includes(
-                    selected.status,
-                  ) &&
+                  {(order?.channel !== "stripe_live_sepa" ||
+                    !order.debit_phase ||
+                    order.debit_phase === "paid") &&
+                    ["confirmed", "sent", "waiting", "pending"].includes(
+                      selected.status,
+                    ) &&
                     action(
                       "return",
                       selected.status === "confirmed"
@@ -1170,6 +1192,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                         : "Anular recibo",
                     )}
                   {selected.method === "Domiciliación" &&
+                    selected.provider !== "stripe_live_sepa" &&
                     ["returned", "cancelled"].includes(selected.status) &&
                     action("retry")}
                 </>
@@ -1603,6 +1626,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                         .filter(
                           (r) =>
                             r.method !== "Efectivo" &&
+                            r.provider !== "stripe_live_sepa" &&
                             r.cents === Math.abs(line[3]) &&
                             [
                               "sent",
