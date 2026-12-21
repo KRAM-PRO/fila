@@ -113,6 +113,12 @@ La marca persistente `/etc/fila-mantenimiento` cierra la entrada de Nginx. El la
 
 Únicamente una copia completa habilita la sustitución atómica del enlace. Si el primer arranque pudo iniciar migraciones, la recuperación requiere la intervención del operador y el conjunto consistente de clave, datos y versión. No se repiten cobros ni envíos desde el actualizador.
 
+El [temporizador opcional](linux.md#programar-la-copia-completa) invoca la misma operación de copia con bloqueo exclusivo. En el formato 2, `indice.age` reúne las sumas del perfil cifrado, el volcado cifrado si existe y `version.json`. La huella que el operador guarda fuera del servidor es el SHA-256 de `SHA256SUMS`, que también incluye el índice cifrado. El cifrado del índice no sustituye la autenticación del origen.
+
+En el perfil Linux estándar, el proceso de mantenimiento publica `intento.json` y `ultima.json` por sustitución atómica individual en `/var/lib/fila-respaldo`. La API solo muestra a superadministración los campos de los informes válidos de root, sin acceso a los archivos de copia. Los intentos fallidos no sustituyen el último resultado correcto. Los estados de creación, arranque y disponibilidad de la copia en el almacén son independientes.
+
+La [recuperación](linux.md#recuperar-en-un-equipo-aislado) trabaja sin privilegios en un árbol privado y exige un destino nuevo. Acepta directorios y archivos regulares de las rutas previstas. Guarda permisos de referencia sin aplicarlos. SQLite se abre con esquema no confiable y consultas de solo lectura para comprobar integridad, relaciones y modo. El identificador se compara cuando se proporciona. La importación PostgreSQL solo se habilita con socket local explícito, huella e instancia. Crea una base distinta, restringe el acceso público antes de aceptar conexiones y evita usar la URL y credenciales del perfil recuperado.
+
 ## Despliegue de prueba
 
 Consulta [el procedimiento de distribución](distribucion.md) y [el informe de validación](validacion.md). Antes de usar datos reales quedan por revisar el aprovisionamiento inicial, la protección de los puestos, la conservación de datos y copias, la zona horaria por entidad, el acceso público, la carga concurrente y la recuperación ante pérdida del equipo. Las pruebas de integración locales utilizan datos ficticios.

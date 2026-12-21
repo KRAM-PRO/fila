@@ -1,4 +1,4 @@
-# Construcción de Filà 0.15.32 Beta
+# Construcción de Filà 0.15.33 Beta
 
 Para instalar y administrar el servidor utiliza la [guía de producción de Linux](linux.md). Este documento describe el entorno de desarrollo y la construcción de los paquetes.
 
@@ -35,7 +35,7 @@ python3 packaging/linux/build.py --rust "${CARGO_TARGET_DIR:-target}/x86_64-unkn
 
 El ensamblador copia la web autónoma de Next.js y excluye sus complementos opcionales nativos de procesamiento de imágenes. La aplicación normaliza los escudos en Rust. El cargador musl y las bibliotecas de ejecución de Node están dentro del programa. La API y el agente de tickets se enlazan estáticamente. El archivo comprimido incluye una copia de la licencia de Filà y avisos de terceros.
 
-El modo opcional `--actualizar` necesita el [entorno de mantenimiento del servidor](linux.md#actualizar-con-copia-cifrada). El paquete incorpora `desplegar.py`. Python, GNU tar, age y el cliente de PostgreSQL, si procede, provienen de la distribución. El archivo `packaging/linux/test_desplegar.py` contiene casos aislados del cambio de versión, fallos antes y después del arranque, avisos en curso y copia de PostgreSQL.
+El modo opcional `--actualizar` necesita el [entorno de mantenimiento del servidor](linux.md#actualizar-con-copia-cifrada). El paquete incorpora `desplegar.py`, las plantillas opcionales `fila-copia.service` y `fila-copia.timer`, y la [herramienta de recuperación](linux.md#recuperar-en-un-equipo-aislado) `recuperar.py` para otro equipo Linux. Python, GNU tar, age y el cliente de PostgreSQL, si procede, provienen de la distribución. El archivo `packaging/linux/test_desplegar.py` contiene casos aislados del cambio de versión, fallos antes y después del arranque, avisos en curso y copia de PostgreSQL. `packaging/linux/test_recuperar.py` contiene casos de recuperación con datos temporales, rechazos de índices y rutas, compatibilidad del formato anterior y aislamiento del volcado.
 
 El mismo binario `fila-device` permite procesar un trabajo local o [atender una cola](produccion.md#impresión-directa-con-el-agente-local) por HTTPS. El paquete lleva la plantilla opcional de systemd para el terminal. Las credenciales y los destinos físicos se configuran después de instalarlo.
 
@@ -47,7 +47,7 @@ Usa imágenes oficiales ya descargadas en arquitectura amd64. El comando siguien
 docker run --rm --platform linux/amd64 --network none --user 65534:65534 \
   --cap-drop=ALL --security-opt=no-new-privileges -e HOME=/tmp/user -w /tmp \
   -v "$PWD/target/distribucion:/release:ro" -v "$PWD/packaging:/tests:ro" \
-  python:3.13-slim-bookworm python3 -u /tests/linux/smoke.py /release/Fila-0.15.32-Linux-x86_64.run
+  python:3.13-slim-bookworm python3 -u /tests/linux/smoke.py /release/Fila-0.15.33-Linux-x86_64.run
 ```
 
 ## Construcción para Mac

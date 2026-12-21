@@ -18,10 +18,22 @@
 :root[data-fila-motion="billing"] .bill-cursor {
   view-transition-name: fila-active;
 }
+:root[data-fila-motion="backup"] dialog[open] .p-fingerprint {
+  view-transition-name: fila-fingerprint;
+}
+:root[data-fila-motion="product"] dialog[open] .product-full img {
+  view-transition-name: fila-product;
+}
+::view-transition-group(fila-product),
+::view-transition-group(fila-fingerprint),
 ::view-transition-group(fila-amount) {
   animation-duration: 285ms;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+::view-transition-old(fila-product),
+::view-transition-new(fila-product),
+::view-transition-old(fila-fingerprint),
+::view-transition-new(fila-fingerprint),
 ::view-transition-old(fila-amount),
 ::view-transition-new(fila-amount) {
   height: 100%;
@@ -209,10 +221,12 @@ button.qr-full {
   }
 }
 @media screen and (prefers-reduced-motion: no-preference) {
-  dialog[open]:has(.receipt-amount) {
+  dialog[open]:has(.receipt-amount, .p-fingerprint, .product-full) {
     animation: fila-fade-in 175ms ease-out;
   }
-  dialog[open]:not(.qr-popup):not(:has(.receipt-amount)) {
+  dialog[open]:not(.qr-popup):not(
+      :has(.receipt-amount, .p-fingerprint, .product-full)
+    ) {
     animation: fila-focus 175ms cubic-bezier(0.2, 0.76, 0.23, 1);
   }
   dialog[open]::backdrop,
@@ -221,12 +235,14 @@ button.qr-full {
   }
   @media (hover: hover) and (pointer: fine) {
     .qr-wrap .qr,
+    .product-zoom,
     button.qr-tap {
       transition:
         transform 165ms ease,
         box-shadow 165ms ease;
     }
     .qr-wrap .qr:hover:enabled,
+    .product-zoom:hover:enabled,
     button.qr-tap:hover:enabled {
       transform: scale(1.045);
       box-shadow: 0 6px 16px #08161633;

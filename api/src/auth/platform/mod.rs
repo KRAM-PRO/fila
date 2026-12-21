@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 pub mod backup;
 pub mod monitor;
 mod operations;
+mod service_backup;
 #[derive(Clone)]
 pub struct Runtime {
     pub monitor: monitor::Monitor,
@@ -221,6 +222,11 @@ pub(super) async fn dashboard(
     let pilot = local(&mut conn).await?;
     let instance = backup::instance(&mut conn).await?;
     drop(conn);
+    let summary = if pilot {
+        service_backup::overview(&runtime.data, &engine)
+    } else {
+        Value::Null
+    };
     let supported = engine == "SQLite" && !runtime.data.as_os_str().is_empty();
     let backups = if supported {
         backup::inventory(&runtime, &instance)?
@@ -232,7 +238,7 @@ pub(super) async fn dashboard(
     Ok(Json(
         json!({"local":pilot,"orgs":orgs,"year":yr,"members":members,"fees":fees,"settled":settled,"items":items,"sales":sales,
         "sync":sync,"events":events,"messages":messages,"engine":engine,"started":runtime.started,"errors":errors,"tasks":tasks,
-        "backups":backups,"backupEnabled":supported,"instance":instance}),
+        "serviceBackup":summary,"backups":backups,"backupEnabled":supported,"instance":instance}),
     ))
 }
 

@@ -24,6 +24,7 @@ CURRENT = Path("/opt/fila")
 CONFIG = Path("/etc/fila")
 DATA = Path("/var/lib/fila")
 STORE = Path("/var/backups/fila")
+REPORT = Path("/var/lib/fila-respaldo")
 MARKER = Path("/etc/fila-mantenimiento")
 UNITS = Path("/etc/systemd/system")
 SERVER = "fila.service"
@@ -135,6 +136,7 @@ def units(old, new):
                 "Revisa la unidad de systemd y sus personalizaciones en " + name)
         for file in (path, old / name, new / name):
             trusted(file)
+        require(path.lstat().st_nlink == 1, "Usa una unidad sin enlaces en " + name)
         require(path.read_bytes() == (old / name).read_bytes() == (new / name).read_bytes(),
                 "La unidad " + name + " ha cambiado. Sigue la actualización manual.")
         selected.append(name)
@@ -236,6 +238,10 @@ def encrypted(path, key, command, env=SYSTEM, **options):
         target.flush()
         os.fsync(target.fileno())
     require(path.stat().st_size > 0, "Falta el contenido de la copia.")
+    return checksum(path)
+
+
+def checksum(path):
     digest = hashlib.sha256()
     with path.open("rb") as file:
         for chunk in iter(lambda: file.read(1024 * 1024), b""):
@@ -243,17 +249,53 @@ def encrypted(path, key, command, env=SYSTEM, **options):
     return digest.hexdigest() + "  " + path.name + "\n"
 
 
+def encrypted_index(path, key, checksums):
+    # Link the two payloads and version metadata to a single encrypted index.
+    with path.open("xb") as target:
+        result = subprocess.run(["age", "-r", key], input=checksums.encode("ascii"),
+                                stdout=target, stderr=NULL, env=SYSTEM, timeout=60)
+        require(not result.returncode, "No se pudo cifrar el índice de la copia.")
+        target.flush()
+        os.fsync(target.fileno())
+    return checksum(path)
+
+
+def progress(gid, name, data):
+    # The service only has read access to these summaries, never to STORE.
+    # A reporting error must not prevent a backup or block the restart.
+    try:
+        trusted(REPORT.parent, True)
+        REPORT.mkdir(mode=0o700, exist_ok=True)
+        trusted(REPORT, True)
+        os.chown(REPORT, 0, gid, follow_symlinks=False)
+        REPORT.chmod(0o750)
+        with tempfile.TemporaryDirectory(dir=REPORT) as folder:
+            temp = Path(folder) / "estado"
+            save(temp, json.dumps(data) + "\n")
+            os.chown(temp, 0, gid)
+            temp.chmod(0o640)
+            os.replace(temp, REPORT / name)
+            sync_dir(REPORT)
+    except (OSError, Refused):
+        print("No se pudo publicar el estado local de la copia.", file=sys.stderr)
+
+
 def profile(pg):
     for base in (CONFIG, DATA):
         for folder, dirs, files in os.walk(base, onerror=raise_io):
             for name in dirs + files:
                 child = Path(folder) / name
-                mode = child.lstat().st_mode
-                require(stat.S_ISREG(mode) or stat.S_ISDIR(mode),
+                require(len(str(child)) <= 4096 and len(child.parts) <= 100
+                        and name.isprintable() and "\\" not in name,
+                        "Hay una ruta incompatible con la recuperación automática.")
+                item = child.lstat()
+                mode = item.st_mode
+                require((stat.S_ISREG(mode) and item.st_nlink == 1) or stat.S_ISDIR(mode),
                         "Hay enlaces o archivos especiales en el perfil. Sigue la copia manual.")
     for name in (["fila.key"] if pg else ["fila.key", "fila.sqlite"]):
         item = DATA / "local" / name
         require(item.is_file() and item.stat().st_size > 0, "Revisa los datos de " + name)
+    require((DATA / "local/fila.key").stat().st_size == 32, "Revisa la clave local de Filà.")
 
 
 def snapshot(folder, key, selected, pg, user, metadata):
@@ -270,10 +312,16 @@ def snapshot(folder, key, selected, pg, user, metadata):
                                   ["pg_dump", "--format=custom", "--no-password"], env,
                                   user=user.pw_uid, group=user.pw_gid, extra_groups=[])
         save(stage / "version.json", metadata)
+        sums += checksum(stage / "version.json")
+        sums += encrypted_index(stage / "indice.age", key, sums)
         save(stage / "SHA256SUMS", sums)
+        size = sum(item.stat().st_size for item in stage.iterdir())
         stage.rename(folder / "completa")
         sync_dir(folder)
+    fingerprint = hashlib.sha256(sums.encode("ascii")).hexdigest()
     print("Copia cifrada guardada en", folder / "completa", flush=True)
+    print("Huella del índice SHA-256", fingerprint, flush=True)
+    return size, fingerprint
 
 
 def healthy(port):
@@ -383,13 +431,29 @@ def deploy(action):
     folder.mkdir(mode=0o700)
     sync_dir(STORE)
     metadata = json.dumps({
+        "formato": 2,
         "anterior": str(old), "destino": str(new), "copia": str(folder / "completa"),
         "motor": "PostgreSQL" if pg else "SQLite", "temporizador_activo": timer == "active",
         "unidades": selected,
     }, indent=2) + "\n"
     print("Ventana de mantenimiento. Copia en", folder, flush=True)
-    change(old, new, selected, timer == "active", metadata,
-           lambda: snapshot(folder, key, selected, pg, user, metadata))
+    attempt = {"at": int(time.time()), "state": "running"}
+    progress(user.pw_gid, "intento.json", attempt)
+
+    def backup():
+        size, fingerprint = snapshot(folder, key, selected, pg, user, metadata)
+        progress(user.pw_gid, "ultima.json", {
+            "at": int(time.time()), "engine": "PostgreSQL" if pg else "SQLite",
+            "version": old.name.removeprefix("fila-"), "bytes": size, "fingerprint": fingerprint,
+        })
+        attempt["state"] = "complete"
+        progress(user.pw_gid, "intento.json", attempt)
+    try:
+        change(old, new, selected, timer == "active", metadata, backup)
+    except BaseException:
+        if attempt["state"] != "complete":
+            progress(user.pw_gid, "intento.json", {**attempt, "state": "failed"})
+        raise
     print("Servicio disponible en", new)
 
 

@@ -1,5 +1,6 @@
 import { LanguageButton } from "./language-editor";
-import { original } from "./language";
+import { original, useText } from "./language";
+import { ServiceBackup, type ServiceReport } from "./service-backup";
 import type { LanguageOption } from "./model";
 import { navigate } from "./motion";
 import { useEffect, useState, FormEvent } from "react";
@@ -160,6 +161,7 @@ type Board = {
   messages: [string, string, string, string, number][];
   backups: Backup[];
   backupEnabled: boolean;
+  serviceBackup?: ServiceReport | null;
 };
 type Dialog =
   | "create"
@@ -483,6 +485,7 @@ export function Platform({ who }: { who: Who }) {
         (status === "demo" && t.sample)),
   );
   const rate = data?.fees ? Math.round((100 * data.settled) / data.fees) : 0;
+  const tr = useText(true);
   function go(i: number) {
     navigate(() => {
       change(i);
@@ -765,7 +768,7 @@ export function Platform({ who }: { who: Who }) {
             {page === 3 && data?.backupEnabled && (
               <button className="primary" onClick={() => dialog("backup")}>
                 <Plus size={18} />
-                Crear copia
+                {tr("Crear copia de SQLite")}
               </button>
             )}
           </div>
@@ -1016,65 +1019,78 @@ export function Platform({ who }: { who: Who }) {
             </div>
           )}
           {data && page === 3 && (
-            <section className="card padding stack">
-              <h2 className="row">
-                <LockKeyhole size={19} />
-                Copias locales cifradas
-              </h2>
-              {data.backupEnabled ? (
-                <>
-                  <p className="hint">
-                    La copia abarca todas las cábilas, cuentas y movimientos.
-                    Conserva la clave de esta instalación por separado. Las
-                    restauraciones generan un archivo SQLite nuevo.
-                  </p>
-                  <code className="p-path">copias/{data.instance}/</code>
-                  {!data.backups.length && (
-                    <div className="p-empty">
-                      <Archive size={34} />
-                      <h2>Aún no hay copias en esta instalación</h2>
-                    </div>
-                  )}
-                  {data.backups.map((b) => (
-                    <div className="p-backup" key={b.id}>
-                      <div>
-                        <strong>{date(b.instant)}</strong>
-                        <small>
-                          {b.id.slice(0, 8)} ·{" "}
-                          {number(Math.ceil(b.size / 1024))} KiB
-                        </small>
-                      </div>
-                      <div className="row">
-                        <button
-                          disabled={busy}
-                          className="link"
-                          onClick={() =>
-                            save(
-                              { action: "verify", id: b.id },
-                              "Copia verificada. Integridad y relaciones correctas.",
-                              panel + "/backup",
-                            )
-                          }
-                        >
-                          Verificar
-                        </button>
-                        <button
-                          disabled={busy}
-                          className="secondary"
-                          onClick={() => dialog("restore", "", b.id)}
-                        >
-                          Restaurar
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </>
-              ) : (
-                <p>
-                  Esta herramienta requiere la instalación local con SQLite.
-                </p>
+            <div className="stack">
+              {data.serviceBackup && (
+                <ServiceBackup
+                  report={data.serviceBackup}
+                  engine={data.engine}
+                  instance={data.instance}
+                  date={date}
+                />
               )}
-            </section>
+              {(data.backupEnabled || !data.serviceBackup) && (
+                <section className="card padding stack">
+                  <h2 className="row">
+                    <LockKeyhole size={19} />
+                    {tr("Copias cifradas de SQLite")}
+                  </h2>
+                  {data.backupEnabled ? (
+                    <>
+                      <p className="hint">
+                        La copia abarca todas las cábilas, cuentas y
+                        movimientos. Conserva la clave de esta instalación por
+                        separado. Las restauraciones generan un archivo SQLite
+                        nuevo.
+                      </p>
+                      <code className="p-path">copias/{data.instance}/</code>
+                      {!data.backups.length && (
+                        <div className="p-empty">
+                          <Archive size={34} />
+                          <h2>Aún no hay copias en esta instalación</h2>
+                        </div>
+                      )}
+                      {data.backups.map((b) => (
+                        <div className="p-backup" key={b.id}>
+                          <div>
+                            <strong>{date(b.instant)}</strong>
+                            <small>
+                              {b.id.slice(0, 8)} ·{" "}
+                              {number(Math.ceil(b.size / 1024))} KiB
+                            </small>
+                          </div>
+                          <div className="row">
+                            <button
+                              disabled={busy}
+                              className="link"
+                              onClick={() =>
+                                save(
+                                  { action: "verify", id: b.id },
+                                  "Copia verificada. Integridad y relaciones correctas.",
+                                  panel + "/backup",
+                                )
+                              }
+                            >
+                              Verificar
+                            </button>
+                            <button
+                              disabled={busy}
+                              className="secondary"
+                              onClick={() => dialog("restore", "", b.id)}
+                            >
+                              Restaurar
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </>
+                  ) : (
+                    <p>
+                      Esta herramienta requiere la instalación local con SQLite.
+                    </p>
+                  )}
+                </section>
+              )}
+            </div>
           )}
           {data && page === 4 && (
             <div className="stack">

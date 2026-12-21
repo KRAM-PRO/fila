@@ -1,0 +1,11 @@
+[Unit]
+Description=Filà · Ventana diaria para copia cifrada
+
+[Timer]
+OnCalendar=*-*-* 04:15:00
+AccuracySec=1min
+Persistent=false
+Unit=fila-copia.service
+
+[Install]
+WantedBy=timers.target

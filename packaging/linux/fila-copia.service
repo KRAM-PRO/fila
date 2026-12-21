@@ -1,0 +1,13 @@
+[Unit]
+Description=Filà · Copia cifrada con parada programada del servicio
+ConditionPathExists=/etc/fila/respaldo.age.pub
+ConditionPathExists=!/etc/fila-mantenimiento
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/fila
+ExecStart=/usr/bin/python3 -I -B /opt/fila/desplegar.py copia
+UMask=0077
+TimeoutStartSec=infinity
+Restart=no

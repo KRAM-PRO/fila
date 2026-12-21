@@ -1,14 +1,14 @@
-# Filà 0.15.32 Beta · Despliegue en producción
+# Filà 0.15.33 Beta · Despliegue en producción
 
 Instala Filà en un servidor **Linux x86-64** (amd64). La aplicación se entrega con la web, el servidor Rust, SQLite, Node y el agente de tickets. Los socios acceden desde el navegador por HTTPS. El primer acceso se hace en privado para que solo el responsable del servidor pueda crear la cuenta administradora.
 
-[Descargar el instalador](https://github.com/KRAM-PRO/fila/releases/download/v0.15.32/Fila-0.15.32-Linux-x86_64.run) · [SHA-256](https://github.com/KRAM-PRO/fila/releases/download/v0.15.32/Fila-0.15.32-Linux-x86_64.run.sha256) · [Configurar los servicios externos](produccion.md) · [Caja Rural y otros bancos](bancos.md)
+[Descargar el instalador](https://github.com/KRAM-PRO/fila/releases/download/v0.15.33/Fila-0.15.33-Linux-x86_64.run) · [SHA-256](https://github.com/KRAM-PRO/fila/releases/download/v0.15.33/Fila-0.15.33-Linux-x86_64.run.sha256) · [Configurar los servicios externos](produccion.md) · [Caja Rural y otros bancos](bancos.md)
 
 | Componente | Ubicación |
 |---|---|
 | Web y API | `127.0.0.1:3275` y `127.0.0.1:4275` |
 | Acceso de los usuarios | `https://fila.ejemplo.es`, sustituido por tu dominio |
-| Programa | `/opt/fila` apunta a `/opt/fila-0.15.32` |
+| Programa | `/opt/fila` apunta a `/opt/fila-0.15.33` |
 | Configuración privada | `/etc/fila/fila.env` |
 | Datos y clave de cifrado | `/var/lib/fila/local/` |
 | Arranque automático | `fila.service` |
@@ -37,15 +37,15 @@ Usa un directorio de trabajo privado. La suma comprueba la integridad del archiv
 
 ```sh
 umask 077
-base=https://github.com/KRAM-PRO/fila/releases/download/v0.15.32
-pkg=Fila-0.15.32-Linux-x86_64.run
+base=https://github.com/KRAM-PRO/fila/releases/download/v0.15.33
+pkg=Fila-0.15.33-Linux-x86_64.run
 curl -fLO "$base/$pkg"
 curl -fLO "$base/$pkg.sha256"
 sha256sum -c "$pkg.sha256" &&
-  sudo sh "$pkg" --destino /opt/fila-0.15.32
-sudo chown -R root:fila /opt/fila-0.15.32
-sudo chmod -R g+rX,o-rwx /opt/fila-0.15.32
-sudo ln -sT /opt/fila-0.15.32 /opt/fila
+  sudo sh "$pkg" --destino /opt/fila-0.15.33
+sudo chown -R root:fila /opt/fila-0.15.33
+sudo chmod -R g+rX,o-rwx /opt/fila-0.15.33
+sudo ln -sT /opt/fila-0.15.33 /opt/fila
 sudo install -m 0644 /opt/fila/fila.service /etc/systemd/system/fila.service
 sudo systemctl daemon-reload
 ```
@@ -171,13 +171,13 @@ En un servidor con la instalación de esta guía, `--actualizar` instala una **v
 Descarga los dos archivos del paso 2 en una carpeta privada y usa este comando en lugar de la instalación inicial. Reserva espacio para ambas versiones y la copia completa. Si utilizas unidades personalizadas, enlaces dentro del perfil, otra ruta de SQLite o una conexión PostgreSQL distinta, sigue el [procedimiento manual](#actualización-manual).
 
 ```sh
-sha256sum -c Fila-0.15.32-Linux-x86_64.run.sha256 &&
-  sudo sh Fila-0.15.32-Linux-x86_64.run --actualizar
+sha256sum -c Fila-0.15.33-Linux-x86_64.run.sha256 &&
+  sudo sh Fila-0.15.33-Linux-x86_64.run --actualizar
 ```
 
 El actualizador suspende el temporizador si estaba en marcha. Si hay envíos en curso, espera a que terminen y vuelve a intentarlo. Con el servidor parado, el proceso cifra el perfil, la configuración y las unidades. Si hay PostgreSQL, cifra también el volcado. Solo después sustituye el enlace y arranca la aplicación. La API y la web deben responder en sus puertos locales antes de reabrir el acceso. El temporizador vuelve a su estado anterior.
 
-Si el instalador ya extrajo la versión y se detuvo **antes de activarla**, corrige la causa y usa `sudo /usr/bin/python3 -I -B /opt/fila-0.15.32/desplegar.py activar`. Si aparece `/etc/fila-mantenimiento`, revisa antes [cómo recuperar el servicio](#recuperar-el-servicio). Nunca borres una carpeta de programa para repetir la extracción encima.
+Si el instalador ya extrajo la versión y se detuvo **antes de activarla**, corrige la causa y usa `sudo /usr/bin/python3 -I -B /opt/fila-0.15.33/desplegar.py activar`. Si aparece `/etc/fila-mantenimiento`, revisa antes [cómo recuperar el servicio](#recuperar-el-servicio). Nunca borres una carpeta de programa para repetir la extracción encima.
 
 **Hacer una copia sin cambiar de versión**
 
@@ -185,12 +185,71 @@ Con esta versión activa y los mismos requisitos, utiliza `sudo /usr/bin/python3
 
 Cada operación finalizada crea `/var/backups/fila/<fecha-e-identificador>/completa/`. Traslada esta carpeta a almacenamiento privado independiente. Conserva también el instalador original y una copia de las claves y archivos externos a `/etc/fila` y `/var/lib/fila`, como el sitio Nginx, los certificados TLS y posibles directorios de recepción bancaria. Define una retención según tu actividad y revisa el espacio libre. Filà no elimina copias antiguas.
 
+Desde la versión 0.15.33, la carpeta incluye `perfil.tar.age`, `version.json`, `indice.age` y `SHA256SUMS`. Para PostgreSQL se añade `postgres.dump.age`. El perfil completo y el volcado se cifran por separado. El índice cifrado reúne sus sumas y la del manifiesto. El manifiesto de versión y las sumas se conservan en claro dentro de la carpeta restringida.
+
+En **Plataforma → Copias de seguridad**, consulta el intento más reciente y la última copia completa. Pulsa **Ampliar huella** y guarda la huella SHA-256 de `SHA256SUMS`, la fecha, la versión y el UUID de origen fuera del servidor por un canal de confianza. También se imprime la huella al terminar la copia. El cifrado con una clave pública no identifica al autor. Conserva una referencia independiente.
+
+La consola muestra el informe de creación y el identificador de la instalación actual. Si has cambiado de base, utiliza el identificador conservado al hacer la copia. El informe puede seguir visible después de mover o borrar los archivos. Un fallo durante la preparación puede impedir que se genere un informe. Revisa también los registros del sistema. **Crear copia de SQLite** genera una instantánea de la base desde la web. Para recuperar documentos, configuración y clave necesitas la copia completa del servidor.
+
+### Programar la copia completa
+
+El [temporizador de systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html) es opcional. **Cada copia detiene Filà y reanuda el servicio al terminar.** Actívalo solo si puedes reservar una ventana diaria sin caja, pagos, avisos ni escritores externos. En una cábila con actividad nocturna, mantén la programación desactivada durante las fiestas o ajusta la hora en `OnCalendar` antes de activar la unidad. La plantilla usa las **04:15 de la hora local del servidor**. Omite las ejecuciones perdidas mientras el servidor estaba apagado.
+
+1. Prepara la clave pública, las herramientas y el entorno de la [copia cifrada](#actualizar-con-copia-cifrada). Revisa la hora local y el espacio disponible.
+2. Instala las dos unidades de copia y activa solo su temporizador.
+
+   ```sh
+   sudo install -o root -g root -m 0644 /opt/fila/fila-copia.service /opt/fila/fila-copia.timer /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now fila-copia.timer
+   sudo systemctl list-timers fila-copia.timer
+   ```
+
+3. Revisa `sudo journalctl -u fila-copia.service -n 60 --no-pager` y traslada las copias a almacenamiento independiente. El temporizador no envía archivos ni aplica una política de borrado.
+4. Antes de actualizar, recuperar o suspender la programación, ejecuta `sudo systemctl disable --now fila-copia.timer`. Si hay una copia en marcha, espera a que termine. Las unidades de copia son independientes de `fila-canales.timer`. Vuelve a instalarlas y actívalas por separado en un servidor recuperado.
+
+### Recuperar en un equipo aislado
+
+Trabaja en **otro equipo Linux**, sin acceso a los servicios externos ni a la base activa. Necesitas una cuenta sin privilegios, Python 3.10 o posterior, SQLite 3.31 o posterior para perfiles SQLite y [age](https://manpages.debian.org/bookworm/age/age.1.en.html). Utiliza solo material de procedencia conocida. Un [volcado de PostgreSQL](https://www.postgresql.org/docs/current/app-pgrestore.html) puede ejecutar instrucciones elegidas por el origen.
+
+- Obtén `recuperar.py` de un instalador de confianza de Filà 0.15.33 o posterior. En el equipo aislado, el administrador puede instalar la herramienta con `sudo install -o root -g root -m 0755 /opt/fila-0.15.33/recuperar.py /usr/local/bin/fila-recuperar.py`.
+- Prepara un volumen privado con espacio para el perfil descifrado y, si usas PostgreSQL, también para el volcado y la base nueva. En el ejemplo, la cuenta de recuperación es propietaria de `/srv/recuperacion` y de la copia `/srv/recuperacion/completa`, ambas con permisos `0700`. Conserva solo los archivos originales en `completa` y usa permisos `0600`. La identidad privada de age debe pertenecer a esa cuenta, con permisos `0600`, en otra carpeta segura. Evita enlaces.
+- Usa la huella externa y el UUID guardados en el momento de la copia. Los siguientes comandos solicitan esos valores. Ejecuta las operaciones como la cuenta de recuperación, sin sudo.
+
+```sh
+umask 077
+cd /srv/recuperacion
+read -r -p 'SHA-256 de SHA256SUMS guardado por separado: ' huella
+read -r -p 'UUID de la instalación de origen: ' instancia
+/usr/bin/python3 -I -B /usr/local/bin/fila-recuperar.py completa \
+  --destino lote-01 --identidad /ruta/segura/fila-recuperacion.agekey \
+  --huella "$huella" --instancia "$instancia"
+```
+
+El programa exige un destino nuevo. Contrasta las sumas y el índice cifrado, rechaza enlaces y rutas ajenas al perfil, y solo publica `lote-01/recuperada/` al terminar. Para una copia creada antes de 0.15.33 añade `--formato-anterior`. En ese formato las sumas no incluyen `version.json` y falta el índice cifrado. Confirma los datos del manifiesto por separado.
+
+- **Con SQLite** se recupera el directorio con los archivos auxiliares de la base. Se comprueban [integridad y claves foráneas](https://www.sqlite.org/pragma.html), el modo local y el identificador esperado. Conserva juntos los archivos del perfil recuperado.
+- **Con PostgreSQL** el comando anterior deja `postgres.dump` con estado `volcado_pendiente`. La base, el modo y el identificador quedan pendientes de comprobar hasta importar el volcado. Si quieres crear una base durante la recuperación, usa el siguiente comando en lugar del anterior, o elige otro destino nuevo.
+
+Prepara un clúster **exclusivo para recuperación** con un servidor y clientes compatibles. Configura acceso local por socket y autenticación de la cuenta del sistema con un rol del mismo nombre. Necesita acceso a `postgres` y permiso `CREATEDB` sin ser superusuario. Indica el directorio real del socket, sin enlaces, y el puerto. Se requieren la huella y el UUID.
+
+```sh
+/usr/bin/python3 -I -B /usr/local/bin/fila-recuperar.py completa \
+  --destino lote-02 --identidad /ruta/segura/fila-recuperacion.agekey \
+  --huella "$huella" --instancia "$instancia" \
+  --postgres-local /run/postgresql --puerto 5432
+```
+
+Se crea una base `fila_recuperada_…` con acceso público revocado. La herramienta llama a `pg_restore` en una sola transacción, sin aplicar propietarios ni permisos del origen, y contrasta el modo y la instalación. Si falla después de crear la base, conserva el nombre que muestra la consola y mantenla aislada. El operador decide qué hacer con ella.
+
+En `recuperada/` encontrarás `recuperacion.json` con los datos del lote y `permisos.json` con los propietarios y permisos originales. Al extraer, los archivos pertenecen a la cuenta de recuperación. Revisa los permisos antes de transferirlos. La herramienta no activa unidades ni cambia la configuración del servidor.
+
 ### Recuperar el servicio
 
 Ante un fallo anterior al primer arranque, el actualizador intenta recuperar el servicio anterior. Si la nueva versión pudo iniciar migraciones, mantiene la ventana de mantenimiento y solicita intervención. El archivo `/etc/fila-mantenimiento` identifica la copia, las versiones, el motor y el estado del temporizador. Consúltalo con `sudo cat /etc/fila-mantenimiento` y revisa `sudo journalctl -u fila -n 80 --no-pager`. Una carpeta sin `completa` es una copia inacabada.
 
 1. Mantén cerrado el acceso. Confirma que el actualizador ya ha salido. Detén el temporizador si existe y espera a que termine cualquier envío antes de detener Filà. Conserva el estado actual por separado para investigar posibles movimientos posteriores.
-2. En un equipo de recuperación aislado, dentro de la copia de confianza, usa un directorio privado vacío. Comprueba las sumas y descifra con [age](https://manpages.debian.org/bookworm/age/age.1.en.html). No extraigas sobre un perfil existente. Detente ante cualquier error.
+2. Utiliza el [equipo de recuperación aislado](#recuperar-en-un-equipo-aislado). Si sigues un procedimiento manual, trabaja en una copia de confianza y un directorio vacío, comprueba la huella externa y las sumas, y descifra con [age](https://manpages.debian.org/bookworm/age/age.1.en.html). No extraigas sobre un perfil existente. Detente ante cualquier error.
 
    ```sh
    umask 077
@@ -200,14 +259,13 @@ Ante un fallo anterior al primer arranque, el actualizador intenta recuperar el 
      tar -tf restauracion/perfil.tar
    ```
 
-3. Recupera las rutas `var/lib/fila` y `etc/fila` del archivo junto a las unidades de `etc/systemd/system` en un directorio vacío, conserva propietarios y permisos y revisa que los identificadores de usuario y grupo del sistema destino correspondan a `fila`. Protege los archivos descifrados y transfiérelos solo por un canal privado. Para SQLite recupera el directorio entero en conjunto. Para PostgreSQL, con los roles necesarios ya creados y una base **nueva y vacía**, utiliza [pg_restore](https://www.postgresql.org/docs/current/app-pgrestore.html) y ajusta la URL de Filà al destino restaurado.
+3. Transfiere el perfil recuperado por un canal privado, con Filà detenido y un destino vacío. Revisa los permisos originales y sus equivalencias en destino. En la instalación estándar, `/var/lib/fila` pertenece a `fila:fila` con directorios `0700` y archivos `0600`. Conserva `/etc/fila` con `root:fila` y `0750`, los archivos de entorno con `root:root` y `0600` y las credenciales de los proveedores con los permisos mínimos descritos en sus guías. Instala las unidades desde la versión de confianza. Para SQLite conserva el perfil completo. Para PostgreSQL provisiona los roles, importa el volcado de confianza en una base **nueva y vacía** del destino y ajusta la URL. Este ejemplo presupone que `postgres.dump` ya se ha descifrado en el equipo aislado y que se ha elegido el usuario del destino.
 
    ```sh
-   age -d -i /ruta/segura/fila-recuperacion.agekey -o restauracion/postgres.dump postgres.dump.age &&
-     pg_restore --exit-on-error --single-transaction --no-owner --no-acl --dbname=fila_recuperada restauracion/postgres.dump
+   pg_restore --exit-on-error --single-transaction --no-owner --no-acl --dbname=fila_recuperada postgres.dump
    ```
 
-4. Restablece el enlace al programa que figura como `anterior` en `version.json`, con su base y su `fila.key` del mismo instante. Revisa los permisos y las credenciales de los servicios externos. Ejecuta `sudo systemctl daemon-reload` y `sudo systemctl start fila`. Comprueba que `http://127.0.0.1:4275/api/health` y `http://127.0.0.1:3275/api/health` muestran `status=ok` y `mode=local`.
+4. Restablece el enlace al programa que figura como `anterior` en `version.json`, con su base y su `fila.key` del mismo instante. Revisa la validez de credenciales, sesiones, accesos de soporte, códigos temporales y colas que puedan haber recuperado un estado antiguo. Mantén bloqueadas las salidas a proveedores y el acceso público. Ejecuta `sudo systemctl daemon-reload` y `sudo systemctl start fila`. Comprueba que `http://127.0.0.1:4275/api/health` y `http://127.0.0.1:3275/api/health` muestran `status=ok` y `mode=local`.
 5. Concilia las operaciones externas que hayan podido completarse durante el corte. Cuando sea seguro reabrir el acceso y reanudar las tareas, retira la marca con `sudo unlink /etc/fila-mantenimiento` si existe. Activa `sudo systemctl start fila-canales.timer` solo si estaba en marcha. Reanuda las entradas externas y guarda el material de recuperación con acceso restringido.
 
 ### Actualización manual
@@ -215,9 +273,9 @@ Ante un fallo anterior al primer arranque, el actualizador intenta recuperar el 
 1. Planifica una ventana de mantenimiento. Si el relé está activo, detén `fila-canales.timer` y espera a que termine `fila-canales.service`. Detén Filà con `sudo systemctl stop fila`.
 2. Conserva una copia cifrada de `/var/lib/fila` y `/etc/fila`, con permisos y propietarios. Incluye la base SQLite, los archivos auxiliares que existan y **`fila.key`**. Protege una copia separada de la clave. Para PostgreSQL conserva también una copia coherente hecha con las herramientas del motor. Guarda las copias fuera del servidor y mantén una política de recuperación.
 3. Para migrar desde una instalación por usuario, conserva el perfil de producción completo. La ruta habitual es `~/.local/share/fila/local/`. Con el servicio detenido copia ese directorio al destino vacío `/var/lib/fila/local/`, conserva su clave y asigna `fila:fila` con directorios `0700` y archivos `0600`. Configura el mismo motor y crea el administrador en privado solo si la base está vacía.
-4. Instala la nueva versión en una carpeta distinta de `/opt`, con los permisos del paso 2. Cambia el enlace `/opt/fila` con `sudo ln -sfnT /opt/fila-0.15.32 /opt/fila` para esta versión. Actualiza la unidad de systemd, revisa los cambios de Nginx y conserva la configuración privada.
+4. Instala la nueva versión en una carpeta distinta de `/opt`, con los permisos del paso 2. Cambia el enlace `/opt/fila` con `sudo ln -sfnT /opt/fila-0.15.33 /opt/fila` para esta versión. Actualiza la unidad de systemd, revisa los cambios de Nginx y conserva la configuración privada.
 5. Ejecuta `sudo systemctl daemon-reload` y `sudo systemctl start fila`. El arranque aplica las migraciones. Reactiva el temporizador si procede. Para retroceder, recupera juntos el programa, la base y la clave de la misma copia antes de reabrir el acceso.
 
 ## Otros supervisores de Linux
 
-Puedes usar un supervisor que ejecute `/opt/fila/fila servicio` en primer plano como usuario `fila`, con `FILA_HOME=/var/lib/fila`, máscara `0077` y las variables privadas de los pasos 3 y 4. Configura el reinicio automático y la entrega de SIGTERM al detenerlo. El programa no lee por sí solo el archivo de systemd. El supervisor debe inyectar el entorno. En una instalación sin privilegios, `sh Fila-0.15.32-Linux-x86_64.run` extrae el programa en `~/.local/opt/fila-0.15.32` y `fila iniciar` arranca en la interfaz local.
+Puedes usar un supervisor que ejecute `/opt/fila/fila servicio` en primer plano como usuario `fila`, con `FILA_HOME=/var/lib/fila`, máscara `0077` y las variables privadas de los pasos 3 y 4. Configura el reinicio automático y la entrega de SIGTERM al detenerlo. El programa no lee por sí solo el archivo de systemd. El supervisor debe inyectar el entorno. En una instalación sin privilegios, `sh Fila-0.15.33-Linux-x86_64.run` extrae el programa en `~/.local/opt/fila-0.15.33` y `fila iniciar` arranca en la interfaz local.

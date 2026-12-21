@@ -509,3 +509,32 @@
     font-size: 11px;
   }
 }
+
+.p-full,
+.p-full .p-backup {
+  min-width: 0;
+}
+.p-full .p-backup,
+.p-full .p-backup button {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.p-full .p-backup code {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.p-full .p-mode svg {
+  flex-shrink: 0;
+}
+.p-fingerprint {
+  display: block;
+  width: min(100%, 16ch);
+  margin: 0 auto;
+  font-size: clamp(16px, 5vw, 26px);
+  font-weight: 650;
+  line-height: 1.65;
+  color: var(--ink-accent);
+  overflow-wrap: anywhere;
+  font-variant-ligatures: none;
+  user-select: all;
+}

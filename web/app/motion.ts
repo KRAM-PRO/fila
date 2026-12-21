@@ -1,5 +1,11 @@
 import { flushSync } from "react-dom";
 
+const shared = {
+  pass: "fila-holder",
+  receipt: "fila-amount",
+  backup: "fila-fingerprint",
+  product: "fila-product",
+};
 let running: ViewTransition | undefined;
 let sequence = 0;
 
@@ -8,7 +14,7 @@ let sequence = 0;
 export function navigate(
   change: () => void,
   source?: HTMLElement | null,
-  target: "section" | "pass" | "receipt" | "billing" = source
+  target: "section" | "billing" | keyof typeof shared = source
     ? "pass"
     : "section",
 ) {
@@ -27,10 +33,9 @@ export function navigate(
     return;
   }
   root.dataset.filaMotion = target;
-  if (source) {
+  if (source && target !== "section" && target !== "billing") {
     source.dataset.filaSource = String(id);
-    source.style.viewTransitionName =
-      target === "receipt" ? "fila-amount" : "fila-holder";
+    source.style.viewTransitionName = shared[target];
   }
   const release = () => {
     if (source?.dataset.filaSource === String(id)) {

@@ -1,5 +1,6 @@
 import { useText } from "./language";
-import { useState, FormEvent } from "react";
+import { useState, FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { PassCode, PointTools, Ops } from "./points";
 import type { Data } from "./model";
 import {
@@ -21,6 +22,7 @@ import {
   Coffee,
   Utensils,
   IceCreamBowl,
+  ZoomIn,
 } from "lucide-react";
 import {
   Member,
@@ -36,7 +38,8 @@ import {
 } from "./model";
 import { identity, logoUrl } from "./branding";
 import { Scene } from "./scene";
-import { Emblem, History, Select } from "./common";
+import { Emblem, History, Modal, Select } from "./common";
+import { navigate } from "./motion";
 import { PlanChoice } from "./payment-plans";
 import { Schedule } from "./billing";
 import type { BillingData, Quote } from "./billing-model";
@@ -647,6 +650,58 @@ export function Wallet({
     </>
   );
 }
+function ProductPhoto({
+  label,
+  src,
+  children,
+}: {
+  label: string;
+  src: string;
+  children: ReactNode;
+}) {
+  const tr = useText();
+  const [preview, show] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className="product-zoom"
+        aria-label={tr("Ampliar foto") + " · " + label}
+        aria-haspopup="dialog"
+        onClick={(e) =>
+          navigate(
+            () => show(true),
+            e.currentTarget.querySelector("img"),
+            "product",
+          )
+        }
+      >
+        <img className="item-image" src={src} alt="" />
+        <span className="qr-expand" aria-hidden>
+          <ZoomIn size={15} />
+        </span>
+      </button>
+      {preview &&
+        createPortal(
+          <Modal title={label} close={() => show(false)}>
+            <div className="product-detail">
+              <button
+                type="button"
+                className="product-full"
+                aria-label={tr("Reducir foto")}
+                onClick={() => show(false)}
+              >
+                <img src={src} alt={label} />
+              </button>
+              {children}
+            </div>
+          </Modal>,
+          document.body,
+        )}
+    </>
+  );
+}
+
 export function Items({
   data,
   guest = false,
@@ -679,32 +734,16 @@ export function Items({
             vino: Wine,
             cola: IceCreamBowl,
           }[i.id] || (i.category === "Comida" ? Utensils : Package);
-        return (
-          <button
-            key={i.id}
-            disabled={!edit || (!!cart && (cart[i.id] || 0) >= i.stock)}
-            className="card item"
-            onClick={() => edit?.(i)}
-          >
-            <div className="line">
-              <span className={"itemIcon " + i.category}>
-                {data?.pos?.photos[i.id] ? (
-                  <img
-                    className="item-image"
-                    src={"data:image/png;base64," + data.pos.photos[i.id]}
-                    alt=""
-                  />
-                ) : (
-                  <Icon size={25} />
-                )}
-              </span>
-              {cart ? (
-                <span className="add">{cart[i.id] || <Plus size={16} />}</span>
-              ) : edit ? (
-                <PenLine size={16} />
-              ) : null}
-            </div>
-            <strong>{i.label}</strong>
+        const photo = data?.pos?.photos[i.id];
+        const src = photo ? "data:image/png;base64," + photo : undefined;
+        const disabled = !edit || (!!cart && (cart[i.id] || 0) >= i.stock);
+        const marker = cart ? (
+          <span className="add">{cart[i.id] || <Plus size={16} />}</span>
+        ) : edit ? (
+          <PenLine size={16} />
+        ) : null;
+        const info = (
+          <>
             <small>
               {i.category} ·{" "}
               {guest
@@ -721,6 +760,50 @@ export function Items({
             <b>
               {i.cost} pt {price ? " · " + money(price) : ""}
             </b>
+          </>
+        );
+        // Retain a single tap target at the staffed till. Catalogue and mobile
+        // customers can inspect a photo independently of the order action.
+        if (src && (!cart || guest))
+          return (
+            <article className="card item product-preview" key={i.id}>
+              <div className="line">
+                <ProductPhoto label={i.label} src={src}>
+                  {info}
+                </ProductPhoto>
+                {marker}
+              </div>
+              <button
+                type="button"
+                className="product-action"
+                disabled={disabled}
+                onClick={() => edit?.(i)}
+              >
+                <strong>{i.label}</strong>
+                {info}
+              </button>
+            </article>
+          );
+        return (
+          <button
+            type="button"
+            key={i.id}
+            disabled={disabled}
+            className="card item"
+            onClick={() => edit?.(i)}
+          >
+            <span className="line">
+              <span className={"itemIcon " + i.category}>
+                {src ? (
+                  <img className="item-image" src={src} alt="" />
+                ) : (
+                  <Icon size={25} />
+                )}
+              </span>
+              {marker}
+            </span>
+            <strong>{i.label}</strong>
+            {info}
           </button>
         );
       })}
