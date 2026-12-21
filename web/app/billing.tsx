@@ -15,6 +15,7 @@ import {
   Check,
 } from "lucide-react";
 import { Terminal } from "./checkout";
+import { TopupAdmin } from "./topups";
 import { channelName, paymentStatus } from "./billing-model";
 import { BankXml } from "./bank-xml";
 import {
@@ -661,6 +662,14 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                 </div>
               )}
             </div>
+            {b.production && (
+              <TopupAdmin
+                billing={b}
+                busy={busy}
+                archived={archived}
+                change={change}
+              />
+            )}
             {filtered.slice(0, limit).map((r) => (
               <button
                 className="bill-receipt"

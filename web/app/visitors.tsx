@@ -12,9 +12,18 @@ import {
   LockKeyhole,
 } from "lucide-react";
 import { api, id, money, when } from "./model";
+import {
+  TopupPanel,
+  topupPath,
+  topupMethods,
+  privateKey,
+  type Recovery,
+} from "./topups";
+import type { TopupResult } from "./billing-model";
 import type { GuestCard } from "./visitor-model";
 import {
   PanelProps,
+  download,
   fields,
   input,
   pick,
@@ -51,10 +60,12 @@ function paper(card: GuestCard, name: string, org: string) {
   );
 }
 function GuestPass({
+  ticket = false,
   card,
   name,
   org,
 }: {
+  ticket?: boolean;
   card: GuestCard;
   name: string;
   org: string;
@@ -91,11 +102,52 @@ function GuestPass({
           <option value={58}>58 mm</option>
           <option value={80}>80 mm</option>
         </select>
+        {ticket && (
+          <button
+            className="secondary"
+            type="button"
+            onClick={() => {
+              const link =
+                location.origin + "/invitado?cabila=" + org + "#" + card.pass;
+              const lines = [
+                name,
+                event ? "Entrada - " + card.name : "Monedero de invitado",
+                event
+                  ? card.label || "Acceso"
+                  : card.balance + " pt " + (card.code || ""),
+                "Uso interno · QR privado",
+              ];
+              const job = {
+                kind: "ticket",
+                width,
+                lines: lines.map((v) =>
+                  v.replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 90),
+                ),
+                qr: card.pass,
+                ...(!event && link.startsWith("https://") && link.length <= 180
+                  ? { wallet_url: link }
+                  : {}),
+              };
+              download(
+                new Blob([JSON.stringify(job)], { type: "application/json" }),
+                event ? "entrada.json" : "monedero.json",
+              );
+            }}
+          >
+            Exportar ESC/POS
+          </button>
+        )}
         <button className="secondary" onClick={() => window.print()}>
           <Printer size={16} />
           Imprimir
         </button>
       </div>
+      {ticket && (
+        <small>
+          El archivo de impresión incluye el QR privado. Entrégalo solo al
+          agente local y retíralo después de imprimir.
+        </small>
+      )}
       {!event && (
         <p className="hint">
           El primer QR sirve para consumir. El segundo abre este mismo saldo.
@@ -124,7 +176,51 @@ export function GuestShop() {
     [data, set] = useState<GuestCard>(),
     [error, err] = useState(""),
     [busy, wait] = useState(false),
-    [key, renew] = useState(id);
+    [key, renew] = useState(id),
+    [recovery, selectOrder] = useState<Recovery>(),
+    [secret, rotate] = useState(privateKey),
+    [previous, remember] = useState(""),
+    [returning, showReturn] = useState(false),
+    [amount, setAmount] = useState(10);
+  async function order(e: FormEvent<HTMLFormElement>) {
+    const { c, v } = fields(e);
+    if (!data || busy) return;
+    if (!data.online) return load(org, data.pass, c("amount"), v("contact"));
+    wait(true);
+    err("");
+    try {
+      const result = await api<TopupResult>(topupPath(org), {
+        action: "guest",
+        pass: data.pass || "",
+        cents: c("amount"),
+        rate: data.rate,
+        yr: data.online.yr,
+        contact: v("contact"),
+        channel: v("channel"),
+        key: secret,
+      });
+      const code = result.receipt.order_code;
+      const hash = new URLSearchParams({ pedido: code, clave: secret });
+      if (data.pass) hash.set("monedero", data.pass);
+      history.replaceState(null, "", "#" + hash.toString());
+      selectOrder({ order: code, key: secret, initial: result });
+      rotate(privateKey());
+    } catch (e) {
+      err((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  async function clearOrder() {
+    const pass = data?.pass || previous;
+    selectOrder(undefined);
+    history.replaceState(
+      null,
+      "",
+      location.pathname + location.search + (pass ? "#" + pass : ""),
+    );
+    await load(org, pass);
+  }
   async function load(o: string, pass: string, cents = 0, contact = "") {
     if (busy) return;
     wait(true);
@@ -136,7 +232,8 @@ export function GuestShop() {
       );
       const code = result.pass || pass;
       set({ ...result, pass: code });
-      if (code) history.replaceState(null, "", "#" + code);
+      if (code && !location.hash.startsWith("#pedido="))
+        history.replaceState(null, "", "#" + code);
       renew(id());
     } catch (e) {
       err((e as Error).message);
@@ -147,8 +244,27 @@ export function GuestShop() {
   useEffect(() => {
     const o = new URLSearchParams(location.search).get("cabila") || "";
     choose(o);
-    if (o) load(o, location.hash.slice(1));
-    else err("Abre el enlace de tu cábila.");
+    if (!o) {
+      err("Abre el enlace de tu cábila.");
+      return;
+    }
+    if (new URLSearchParams(location.search).has("retorno")) {
+      showReturn(true);
+      return;
+    }
+    const hash = location.hash.slice(1);
+    if (hash.startsWith("pedido=")) {
+      const params = new URLSearchParams(hash);
+      const order = params.get("pedido") || "",
+        key = params.get("clave") || "";
+      if (!/^[a-zA-Z0-9]{11}$/.test(order) || !/^[a-f0-9]{64}$/.test(key)) {
+        err("Enlace de pedido incompleto. Abre tu enlace privado original.");
+        return;
+      }
+      selectOrder({ order, key });
+      const old = params.get("monedero") || "";
+      remember(/^G-[a-zA-Z0-9_-]{43}$/.test(old) ? old : "");
+    } else load(o, hash);
   }, []);
   return (
     <main className="guest-shop">
@@ -158,8 +274,29 @@ export function GuestShop() {
           <h1>Filà</h1>
         </div>
         <h2>{data?.name || "Invitados"}</h2>
+        {returning && (
+          <p className="note">
+            Vuelve a la pestaña del pedido o abre tu enlace privado. Allí verás
+            el estado del pago y el QR cuando el comercio confirme el cobro.
+          </p>
+        )}
+        {recovery && (
+          <TopupPanel
+            key={recovery.order}
+            org={org}
+            access={recovery}
+            done={(r) => {
+              if (r.pass) {
+                history.replaceState(null, "", "#" + r.pass);
+                selectOrder(undefined);
+                void load(org, r.pass);
+              }
+            }}
+            close={clearOrder}
+          />
+        )}
         {error && <p className="error">{error}</p>}
-        {data && (
+        {data && !recovery && (
           <>
             {data.pass ? (
               <>
@@ -176,29 +313,52 @@ export function GuestShop() {
               <p>Compra puntos de invitado y utiliza tu QR en la barra.</p>
             )}
             {data.web ? (
-              <form
-                className="stack"
-                onSubmit={(e) => {
-                  const { c, v } = fields(e);
-                  load(org, data.pass, c("amount"), v("contact"));
-                }}
-              >
-                {input(
-                  "Importe (€) · " + data.rate + " puntos por euro",
-                  "amount",
-                  10,
-                  "number",
-                  false,
-                  1,
+              <form className="stack" onSubmit={order}>
+                <label>
+                  Importe (€) · {data.rate} pt por euro
+                  <input
+                    type="number"
+                    min={1}
+                    max={10000}
+                    step={1}
+                    name="amount"
+                    required
+                    defaultValue="10"
+                    onChange={(e) => setAmount(Number(e.currentTarget.value))}
+                  />
+                </label>
+                {data.online && (
+                  <>
+                    {pick(
+                      "Método de pago",
+                      "channel",
+                      topupMethods(data.online),
+                    )}
+                    {Number.isInteger(amount) &&
+                      amount > 0 &&
+                      amount <= 10000 && (
+                        <div className="note">
+                          <strong>
+                            {amount * (data.rate || 0)} puntos ·{" "}
+                            {money(amount * 100)}
+                          </strong>
+                        </div>
+                      )}
+                  </>
                 )}
                 {!data.pass &&
                   input("Correo opcional", "contact", "", "email", true)}
                 <p className="hint">
-                  TPV simulado. No se realizará ningún cargo. Conserva el enlace
-                  de esta página después de comprar.
+                  {data.online
+                    ? "Revisarás el importe y guardarás tu enlace privado antes de ir al proveedor de pago."
+                    : "TPV simulado. No se realizará ningún cargo. Conserva el enlace de esta página después de comprar."}
                 </p>
                 <button className="primary" disabled={busy}>
-                  {data.pass ? "Recargar" : "Comprar puntos"}
+                  {data.online
+                    ? "Preparar pago"
+                    : data.pass
+                      ? "Recargar"
+                      : "Comprar puntos"}
                 </button>
               </form>
             ) : (
@@ -478,7 +638,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
               </div>
               <p className="hint">
                 Un euro equivale a {p.rate} pt.{" "}
-                {p.web && r.tpv
+                {v.online || (p.web && r.tpv)
                   ? "Compra web habilitada."
                   : "Compra web desactivada."}{" "}
                 {data.local
@@ -511,16 +671,27 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                   >
                     Ver QR
                   </button>
+                  {v.online && (
+                    <a
+                      className="link"
+                      href={external + "#" + a.pass}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Recargar por TPV
+                    </a>
+                  )}
                 </div>
               ))}
-              {p.web && r.tpv && (
+              {(v.online || (p.web && r.tpv)) && (
                 <div className="guest-link">
                   <QRCodeSVG size={110} value={external} />
                   <div>
                     <strong>Compra sin cuenta</strong>
                     <p className="hint">
-                      Este QR abre la tienda de la cábila. La demo local solo es
-                      accesible en este equipo.
+                      {v.online
+                        ? "Comparte este QR para comprar puntos. Cada invitado recibirá su propio enlace privado."
+                        : "Este QR abre la tienda en el equipo de la demostración."}
                     </p>
                     <a
                       className="link"
@@ -598,7 +769,12 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
           }
           close={() => set(undefined)}
         >
-          <GuestPass card={card} name={org.label} org={org.org} />
+          <GuestPass
+            card={card}
+            name={org.label}
+            org={org.org}
+            ticket={r.cash || r.admin}
+          />
         </Modal>
       )}
       {modal(
@@ -628,6 +804,12 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
               )}
               {r.tpv &&
                 check("Admitir compra web por TPV simulado", "web", p.web)}
+              {data.local && (
+                <p className="hint">
+                  La venta de puntos por Internet se autoriza en Cobros y banco
+                  → Recibos → Recargas por TPV.
+                </p>
+              )}
             </>
           )}
           {mode === "door" && (

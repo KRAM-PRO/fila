@@ -84,6 +84,9 @@ impl Ledger<'_> {
         let rules = self.policy().await?;
         let mut response = json!({"quotes":quotes,"rules":rules});
         self.checkouts(&mut response, rights, vault, uid).await?;
+        if response["production"] == true {
+            self.topup_history(&mut response, admin, uid).await?;
+        }
         if admin {
             let receipts: Vec<Receipt> = sqlx::query_as(
                 "SELECT * FROM receipt WHERE org=$1 AND yr=$2 ORDER BY created DESC,ref",
@@ -149,6 +152,7 @@ impl Ledger<'_> {
     }
 }
 pub async fn settle(pool: &AnyPool) -> Result<()> {
+    gateway::topups::expire(pool).await?;
     let ready:Vec<(String,i64,String)>=sqlx::query_as("SELECT r.org,r.yr,r.ref FROM receipt r JOIN org_policy p ON p.org=r.org JOIN club c ON c.org=r.org AND c.active=r.yr WHERE p.paused=0 AND r.status='waiting' AND r.release_at<=$1 LIMIT 500").bind(now()).fetch_all(pool).await?;
     for (org, yr, id) in ready {
         let mut tx = pool.begin().await?;
@@ -190,6 +194,15 @@ pub struct Command {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Action {
+    TopupAccess {
+        version: String,
+        members: bool,
+        guests: bool,
+    },
+    CloseTopup {
+        order: String,
+        reason: String,
+    },
     LiveTerminal {
         version: String,
         enable: bool,
@@ -305,7 +318,11 @@ pub async fn change(
         ));
     }
     ensure(
-        club::active(&mut tx, &org).await? == yr || matches!(input.change, Action::Download { .. }),
+        club::active(&mut tx, &org).await? == yr
+            || matches!(
+                input.change,
+                Action::Download { .. } | Action::CloseTopup { .. }
+            ),
         "Selecciona la temporada activa.",
     )?;
     let mut l = Ledger {
@@ -315,6 +332,15 @@ pub async fn change(
     };
     let mut result = json!({"ok":true});
     let msg = match input.change {
+        Action::TopupAccess {
+            version,
+            members,
+            guests,
+        } => {
+            l.topup_permissions(&vault, &version, members, guests)
+                .await?
+        }
+        Action::CloseTopup { order, reason } => l.close_topup(&order, note(&reason)?).await?,
         Action::LiveTerminal { version, enable } => {
             l.live_terminal(&vault, &version, enable).await?
         }

@@ -69,12 +69,12 @@ Las migraciones 0003 y 0004 añaden cuentas y permisos sin regenerar las tablas 
 |---|---|
 | Superadministrador | Alta inicial con segundo factor obligatorio. Crea, suspende y reactiva cábilas. Gestiona las que todavía no tienen administrador propio. |
 | Administrador | Resumen, equipo, configuración, cuotas, catálogo, carnets y operaciones. |
-| Socio | Cuota y movimientos familiares. QR propio y de menores a cargo del titular. El adulto puede simular un pago por TPV desde su ficha. |
+| Socio | Cuota y movimientos familiares. QR propio y de menores a cargo del titular. El adulto puede abrir un pedido de cuota o de recarga autorizado por la cábila. |
 | Cajero | Consultar las cuotas y registrar cobros. Este rol por sí solo no da acceso a los QR. |
 | Camarero | Ver productos, leer el QR y cobrar en puntos. Sin listado de socios. |
 | Control de acceso | Validar nombre, minoría de edad y estado de la cuota por QR. |
 | Cocina | Consultar y actualizar comandas por zona y revisar disponibilidad y alérgenos. |
-| Invitado | Consultar la carta y disponibilidad. Las recargas y tickets corresponden a otra fase. |
+| Invitado | Comprar y recargar puntos, consultar el saldo y la carta, guardar o imprimir el QR y vincularlo a una cuenta. |
 
 Se pueden combinar roles y delegar la edición de productos, los ajustes de la cábila y el alta de socios desde caja. Las sesiones de PIN están limitadas al terminal bloqueado y a los roles expresos de caja o barra. Los permisos adicionales y la administración quedan excluidos. La disponibilidad, los relevos y los fichajes se gestionan por temporada.
 
@@ -88,7 +88,7 @@ Las migraciones 0005 y 0006 separan los ajustes de plataforma de los datos de la
 
 El servidor comprueba la pertenencia y la suspensión antes de servir los datos locales. Cada política tiene una versión que impide que una edición antigua sobrescriba cambios posteriores. Al suspender una organización se invalidan sus invitaciones, soporte y turnos de terminal. El estado de la sesión incorpora la versión de sus políticas. El servidor aplica las restricciones desde la siguiente solicitud aunque la pestaña aún muestre datos anteriores.
 
-Los módulos regulan el acceso a caja, barra, carnets, cocina, invitados y control de acceso. La domiciliación y el TPV se simulan inicialmente. En la demo se puede activar el [TPV de pruebas de Redsys o Stripe para cuotas](tpv.md). El servidor limita los métodos de cada temporada a los habilitados en la plataforma, protege la última opción disponible y conserva las preferencias locales. La cábila puede seguir contabilizando sus ingresos sin pagar una suscripción a Filà.
+Los módulos regulan el acceso a caja, barra, carnets, cocina, invitados y control de acceso. El operador provisiona el comercio y los administradores habilitan cuotas y recargas según la [guía del servidor](produccion.md). En la demo se puede activar el [TPV de pruebas de Redsys o Stripe para cuotas](tpv.md). El servidor limita los métodos de cada temporada a los habilitados en la plataforma, protege la última opción disponible y conserva las preferencias locales. La cábila puede seguir contabilizando sus ingresos sin pagar una suscripción a Filà.
 
 La cuenta central puede pedir un diagnóstico durante 24 horas. Otro usuario con administración en la entidad debe aprobarlo. Autoriza 30 minutos de lectura de parámetros y recuentos concretos. Se comprueba el identificador de solicitud en cada operación, se impide la autoaprobación y se invalida el acceso al retirar los permisos del aprobador. La auditoría registra el actor, la entidad, la fecha y la acción. La sesión de soporte no permite suplantar usuarios ni leer fichas, QR o movimientos.
 
@@ -142,7 +142,17 @@ La acción de venta de `POST /api/demo/{org}/{yr}` verifica el importe esperado 
 
 La migración 0012 incorpora monederos de invitado, movimientos, compras web, entradas y accesos. Las claves de presentación son aleatorias. Se localizan por huella y se cifran para su recuperación autorizada. El enlace de recarga lleva el secreto en el fragmento y se trata como un título al portador. El contacto opcional se cifra. El registro de edad guarda el resultado y la hora. El terminal móvil exige un monedero vinculado a la propia cuenta y no puede dar por hecha una comprobación presencial.
 
-La compra pública de demostración en `/api/visitor/{org}` exige habilitar invitados y TPV y deduplica la clave de petición. En producción necesitará confirmación del proveedor antes de acreditar puntos. El resto de acciones de caja y puerta usa `/api/visitors/{org}/{yr}` y la revisión de la cábila. Un QR de entrada y un monedero son credenciales distintas. La validación en puerta registra el paso y comprueba horario, aforo y reutilización en una misma transacción. La impresión está preparada en CSS, pendiente de comprobar en impresoras físicas.
+La compra pública de demostración en `/api/visitor/{org}` exige habilitar invitados y TPV y deduplica la clave de petición. En producción esa ruta solo permite la consulta. La compra se crea en `/api/topups/{org}` y se acredita tras la confirmación firmada. El resto de acciones de caja y puerta usa `/api/visitors/{org}/{yr}` y la revisión de la cábila. Un QR de entrada y un monedero son credenciales distintas. La validación en puerta registra el paso y comprueba horario, aforo y reutilización en una misma transacción. Los cajeros pueden imprimir por navegador o exportar el trabajo de ticket ESC/POS con los dos QR.
+
+## Pedidos de recarga
+
+La migración 0024 separa la venta de puntos de `receipt` y de los pagos de cuota. `topup_access` vincula los permisos de venta a una cábila, al ejercicio activo y a la versión inmutable del comercio. El campo privado `config.topups` autoriza al operador a ofrecer esta posibilidad. Su valor por omisión es falso. La activación o sustitución de un TPV borra los permisos de recarga anteriores.
+
+Los pedidos de `POST /api/topups/{org}` admiten las acciones `guest`, `member`, `status` y `stripe`. En una solicitud de compra se vincula la huella de la clave privada del navegador al contenido de la solicitud. Una repetición con el mismo contenido recupera el estado del pedido. El servidor calcula los puntos, el precio de los paquetes y sus límites. Una recarga abierta reserva capacidad para evitar que un cobro simultáneo en caja rebase los límites. Los pedidos de invitado se recuperan mediante una clave privada en el fragmento del enlace. El navegador la envía en el cuerpo de la solicitud. La consulta del pedido de un socio requiere la sesión de su comprador y sus permisos.
+
+Las referencias de recarga poseen once caracteres y las de cuota doce. Redsys identifica la operación con la URL única del pedido. Stripe usa el identificador de versión del comercio y la sesión cifrada guardada en `topup_stripe`. El servidor no retiene bloqueos de base de datos durante la llamada a Checkout. Una autorización firmada se resuelve bajo el bloqueo de la cábila. La acreditación y el movimiento contable de origen se guardan en la misma transacción. En caso de firma inválida, incoherencia de importe o discrepancia de comercio, se rechaza la notificación. Las respuestas tardías o contradictorias pasan a revisión, sin segunda acreditación.
+
+La referencia de pago y los puntos acreditados quedan ligados al diario del invitado o a los lotes de compra y promoción del socio. El importe de las cuotas se mantiene separado. Un cambio de ejercicio exige resolver los pedidos abiertos o en revisión. Las operaciones de cierre manual registran el motivo, sin ordenar devoluciones al proveedor.
 
 ## Permisos por horario
 
@@ -174,7 +184,7 @@ El límite de riesgo se verifica al guardar y en el servidor al sincronizar. Dos
 
 ## Separación de entornos, privacidad y preferencias
 
-La migración 0017 identifica el modo de cada base. La actualización trata los datos previos como demostración. La API comprueba la modalidad antes de crear datos de prueba. En el piloto bloquea la carga de muestras, limita el listado general de QR y fuerza la desactivación del TPV. El alta inicial de una cuenta central solo se admite desde el equipo local con doble factor. La API no es un servicio público. Mantén tanto Rust como la interfaz en una máquina de confianza.
+La migración 0017 identifica el modo de cada base. La actualización trata los datos previos como demostración. La API comprueba la modalidad antes de crear datos de prueba. En producción bloquea la carga de muestras, limita el listado general de QR y mantiene desactivados los métodos de pago simulados. El alta inicial de una cuenta central solo se admite desde el equipo local con doble factor. Tras el alta se configura `FILA_PUBLIC_ORIGIN` y se publica el dominio mediante un proxy HTTPS. Rust y la web escuchan en la interfaz de bucle local.
 
 La migración 0018 separa las definiciones de campo, las respuestas cifradas y las solicitudes de supresión. La ruta `POST /api/privacy/{org}` exige pertenencia y sesión personal. Los terminales con PIN no pueden usarla. La consulta de un registro comprueba propietario o permiso del campo y vencimiento, y queda auditada. La persona responsable de un menor debe ser titular adulta activa de su misma cuota. Los PDF tienen un límite de 512 KiB y se descargan sin ejecutarse en la aplicación. La cabecera de un PDF no permite descartar contenido peligroso. El servidor admite hasta 8 MiB de contenido cifrado por cuenta y cábila.
 

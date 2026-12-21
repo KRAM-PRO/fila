@@ -159,6 +159,98 @@ async fn summary(c: &mut AnyConnection, v: &Visitor) -> Result<Value> {
     let rows:Vec<(i64,i64,i64,String)>=sqlx::query_as("SELECT instant,points,cents,method FROM visitor_move WHERE guest=$1 ORDER BY instant DESC LIMIT 100").bind(&v.id).fetch_all(c).await?;
     Ok(json!({"balance":v.balance,"history":rows,"code":&v.id[..8]}))
 }
+async fn check_cap(c: &mut AnyConnection, id: &str, cents: i64, cap: i64) -> Result<()> {
+    let used: i64 = sqlx::query_scalar(
+        "SELECT CAST(COALESCE(SUM(cents),0) AS BIGINT) FROM visitor_move WHERE guest=$1",
+    )
+    .bind(id)
+    .fetch_one(&mut *c)
+    .await?;
+    let held:i64=sqlx::query_scalar("SELECT CAST(COALESCE(SUM(cents),0) AS BIGINT) FROM topup_order WHERE guest=$1 AND credited=0 AND status IN ('open','review')")
+        .bind(id).fetch_one(c).await?;
+    ensure(
+        cap == 0 || used + held + cents <= cap,
+        "Se supera el límite de recargas del invitado.",
+    )
+}
+pub(crate) async fn online_quote(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    pass: &str,
+    cents: i64,
+    rate: i64,
+) -> Result<Option<String>> {
+    let cfg: Config = read(c, o, y, "visitors").await?;
+    ensure(
+        cfg.guests.rate == rate && rate > 0,
+        "Ha cambiado la equivalencia de puntos. Actualiza la página.",
+    )?;
+    ensure(
+        (100..=1000000).contains(&cents) && cents % 100 == 0,
+        "Escribe un importe en euros enteros.",
+    )?;
+    if pass.is_empty() {
+        ensure(
+            cfg.guests.cap == 0 || cents <= cfg.guests.cap,
+            "Se supera el límite del monedero.",
+        )?;
+        return Ok(None);
+    }
+    let v = lookup(c, o, y, pass).await?;
+    check_cap(c, &v.id, cents, cfg.guests.cap).await?;
+    Ok(Some(v.id))
+}
+
+pub(crate) struct WebCredit<'a> {
+    pub guest: Option<String>,
+    pub contact: &'a str,
+    pub cents: i64,
+    pub points: i64,
+    pub code: &'a str,
+}
+pub(crate) async fn credit_online(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    vault: &Vault,
+    tx: WebCredit<'_>,
+) -> Result<Option<String>> {
+    let guest = if let Some(v) = tx.guest {
+        v
+    } else {
+        let pass = format!("G-{}", token());
+        let v = id();
+        sqlx::query("INSERT INTO visitor(org,yr,id,fingerprint,secret,contact,balance,created) VALUES($1,$2,$3,$4,$5,$6,0,$7)")
+           .bind(o).bind(y).bind(&v).bind(digest(&pass)).bind(vault.seal(pass.as_bytes())?).bind(tx.contact).bind(now()).execute(&mut *c).await?;
+        v
+    };
+    let n = sqlx::query(
+        "UPDATE visitor SET balance=balance+$4 WHERE org=$1 AND yr=$2 AND id=$3 AND blocked=0",
+    )
+    .bind(o)
+    .bind(y)
+    .bind(&guest)
+    .bind(tx.points)
+    .execute(&mut *c)
+    .await?
+    .rows_affected();
+    if n == 0 {
+        return Ok(None);
+    }
+    sqlx::query("INSERT INTO visitor_move VALUES($1,$2,$3,$4,$5,$6,$7,'TPV')")
+        .bind(o)
+        .bind(y)
+        .bind(tx.code)
+        .bind(&guest)
+        .bind(now())
+        .bind(tx.points)
+        .bind(tx.cents)
+        .execute(c)
+        .await?;
+    Ok(Some(guest))
+}
+
 struct Purchase<'a> {
     pass: String,
     cents: i64,
@@ -197,16 +289,7 @@ async fn purchase(
         sqlx::query("INSERT INTO visitor(org,yr,id,fingerprint,secret,contact,owner,balance,created) VALUES($1,$2,$3,$4,$5,$6,$7,0,$8)").bind(o).bind(y).bind(id()).bind(digest(&pass)).bind(vault.seal(pass.as_bytes())?).bind(contact).bind(owner).bind(now()).execute(&mut *c).await?;
     }
     let mut v = lookup(c, o, y, &pass).await?;
-    let total: i64 = sqlx::query_scalar(
-        "SELECT CAST(COALESCE(SUM(cents),0) AS BIGINT) FROM visitor_move WHERE guest=$1",
-    )
-    .bind(&v.id)
-    .fetch_one(&mut *c)
-    .await?;
-    ensure(
-        p.cap == 0 || total + cents <= p.cap,
-        "Se supera el límite de recargas del invitado.",
-    )?;
+    check_cap(c, &v.id, cents, p.cap).await?;
     sqlx::query("UPDATE visitor SET balance=balance+$2 WHERE id=$1")
         .bind(&v.id)
         .bind(points)
@@ -290,7 +373,9 @@ pub async fn web(
         json!({})
     };
     data["name"] = json!(name);
-    data["web"] = json!(web);
+    let terminal = billing::gateway::topups::shop(&mut c, &vault, &o, y).await?;
+    data["web"] = json!(web || !terminal.is_null());
+    data["online"] = terminal;
     data["rate"] = json!(p.guests.rate);
     c.commit().await?;
     Ok(Json(data))
@@ -430,7 +515,7 @@ pub(crate) async fn change(
                 },
             )
             .await?;
-            format!("Compra simulada de invitado · {cents} céntimos")
+            format!("Compra de invitado · {cents} céntimos")
         }
         Change::Link { pass } => {
             require(r.guest)?;
@@ -614,7 +699,12 @@ pub(crate) async fn overview(
             visitors.push(json!({"pass":String::from_utf8(vault.open(&secret)?).map_err(fail)?,"balance":balance}))
         }
     }
+    let shop = if enabled(&disabled, "guest") {
+        billing::gateway::topups::shop(c, vault, o, y).await?
+    } else {
+        Value::Null
+    };
     Ok(
-        json!({"config":cfg,"events":events,"tickets":tickets,"visitors":visitors,"guest_enabled":enabled(&disabled,"guest"),"entry_enabled":enabled(&disabled,"gate")}),
+        json!({"online":shop,"config":cfg,"events":events,"tickets":tickets,"visitors":visitors,"guest_enabled":enabled(&disabled,"guest"),"entry_enabled":enabled(&disabled,"gate")}),
     )
 }

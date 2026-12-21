@@ -154,6 +154,11 @@ function Workspace() {
     [search, setSearch] = useState(""),
     [max, setMax] = useState(25);
   const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    const update = () => setRefresh((n) => n + 1);
+    window.addEventListener("fila-topup", update);
+    return () => window.removeEventListener("fila-topup", update);
+  }, []);
   const [familyId, selectFamily] = useState(0),
     [mode, filterPeople] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);

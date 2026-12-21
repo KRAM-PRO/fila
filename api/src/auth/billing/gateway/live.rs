@@ -104,7 +104,7 @@ pub(super) async fn preview(org: &str) -> Value {
     let Some(c) = provision(org).await else {
         return Value::Null;
     };
-    json!({"id":c.endpoint,"adapter":c.adapter,"bizum":c.bizum,"origin":c.origin,"fuc":c.fuc,"terminal":c.terminal})
+    json!({"id":c.endpoint,"adapter":c.adapter,"bizum":c.bizum,"topups":c.topups,"origin":c.origin,"fuc":c.fuc,"terminal":c.terminal})
 }
 
 impl Ledger<'_> {
@@ -115,6 +115,11 @@ impl Ledger<'_> {
         enable: bool,
     ) -> Result<String> {
         require(local(self.c).await?)?;
+        // Never carry a previous approval across disconnects or changes of merchant.
+        sqlx::query("DELETE FROM topup_access WHERE org=$1")
+            .bind(self.org)
+            .execute(&mut *self.c)
+            .await?;
         if enable {
             let config = provision(self.org)
                 .await

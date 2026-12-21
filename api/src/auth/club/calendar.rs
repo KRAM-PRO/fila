@@ -177,6 +177,17 @@ pub(super) async fn activate(
         unfinished == 0,
         "Resuelve los recibos pendientes antes del cierre.",
     )?;
+    let topups: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM topup_order WHERE org=$1 AND yr=$2 AND status IN ('open','review')",
+    )
+    .bind(org)
+    .bind(old)
+    .fetch_one(&mut *c)
+    .await?;
+    ensure(
+        topups == 0,
+        "Resuelve los pedidos de recarga pendientes o en revisión antes del cierre.",
+    )?;
     ensure(old + 1 == yr, "Solo se puede abrir la siguiente temporada.")?;
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM admission WHERE org=$1 AND yr=$2")
         .bind(org)

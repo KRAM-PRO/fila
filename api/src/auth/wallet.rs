@@ -250,6 +250,87 @@ pub async fn temporary(
     Ok(Json(json!({"pass":key,"seconds":60})))
 }
 
+#[derive(Serialize, Deserialize)]
+pub(crate) struct ReloadTerms {
+    pub points: i64,
+    pub bonus: i64,
+    pub event: String,
+    expiry: i64,
+    days: i64,
+    promo_days: i64,
+    household: i64,
+}
+
+pub(crate) async fn may_reload(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    rights: &team::Rights,
+    member: i64,
+) -> Result<Member> {
+    let m = person(c, o, y, member).await?;
+    require(rights.cash || can_manage(rights, &m) && !(rights.member == member && m.minor == 1))?;
+    Ok(m)
+}
+pub(crate) async fn online_quote(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    actor: &User,
+    member: i64,
+    cents: i64,
+    package: i64,
+) -> Result<ReloadTerms> {
+    let rights = team::scope(c, actor, o).await?;
+    require(rights.fee_tpv)?;
+    let m = may_reload(c, o, y, &rights, member).await?;
+    let p = policy(c, o, y).await?;
+    Book { c, o, y, p }
+        .quote_reload(&m, cents, package, "TPV")
+        .await
+}
+
+pub(crate) async fn credit_online(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    member: i64,
+    cents: i64,
+    terms: ReloadTerms,
+    code: &str,
+) -> Result<bool> {
+    let m = match person(c, o, y, member).await {
+        Ok(m) => m,
+        Err(e) if e.0 == StatusCode::UNPROCESSABLE_ENTITY => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    if m.household != terms.household || !valid(terms.expiry) {
+        return Ok(false);
+    }
+    if !terms.event.is_empty() {
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM meeting WHERE org=$1 AND yr=$2 AND id=$3 AND cancelled=0",
+        )
+        .bind(o)
+        .bind(y)
+        .bind(&terms.event)
+        .fetch_one(&mut *c)
+        .await?;
+        if n != 1 {
+            return Ok(false);
+        }
+    }
+    let p = policy(c, o, y).await?;
+    let mut b = Book { c, o, y, p };
+    let (fee, recovery) = b.fee(m.household).await?;
+    if recovery == "debt" || (fee.paid != fee.due && b.p.pending == "block") {
+        return Ok(false);
+    }
+    b.issue_reload(&m, cents, "TPV", terms, code.to_owned())
+        .await?;
+    Ok(true)
+}
+
 struct Book<'a> {
     c: &'a mut AnyConnection,
     o: &'a str,
@@ -333,6 +414,16 @@ impl Book<'_> {
         Ok(sqlx::query_scalar("SELECT CAST(COALESCE(SUM(p.reserved),0) AS BIGINT) FROM purse_person p JOIN roster r ON r.org=p.org AND r.yr=p.yr AND r.id=p.member WHERE p.org=$1 AND p.yr=$2 AND r.household=$3").bind(self.o).bind(self.y).bind(h).fetch_one(&mut *self.c).await?)
     }
     async fn reload(&mut self, m: &Member, cents: i64, package: i64, method: String) -> Result<()> {
+        let terms = self.quote_reload(m, cents, package, &method).await?;
+        self.issue_reload(m, cents, &method, terms, id()).await
+    }
+    async fn quote_reload(
+        &mut self,
+        m: &Member,
+        cents: i64,
+        package: i64,
+        method: &str,
+    ) -> Result<ReloadTerms> {
         let (f, rec) = self.fee(m.household).await?;
         let p = &self.p;
         ensure(
@@ -346,8 +437,7 @@ impl Book<'_> {
                 .fetch_one(&mut *self.c)
                 .await?;
         ensure(
-            matches!(method.as_str(), "Efectivo" | "TPV")
-                && methods.split(',').any(|v| v == method),
+            matches!(method, "Efectivo" | "TPV") && methods.split(',').any(|v| v == method),
             "Método no habilitado.",
         )?;
         let guest = f.paid != f.due && p.pending == "guest";
@@ -387,13 +477,46 @@ impl Book<'_> {
             )
         };
         let (total,partial):(i64,i64)=sqlx::query_as("SELECT CAST(COALESCE(sum(cents),0) AS BIGINT),CAST(COALESCE(sum(CASE WHEN meeting=$4 THEN cents ELSE 0 END),0) AS BIGINT) FROM point_movement WHERE org=$1 AND yr=$2 AND member=$3 AND kind='Recarga'").bind(self.o).bind(self.y).bind(m.id).bind(&event).fetch_one(&mut *self.c).await?;
+        // A checkout already reserves part of the limit, including for cash sales.
+        let (held,at_event):(i64,i64)=sqlx::query_as(
+            "SELECT CAST(COALESCE(SUM(cents),0) AS BIGINT),CAST(COALESCE(SUM(CASE WHEN meeting=$4 THEN cents ELSE 0 END),0) AS BIGINT)
+             FROM topup_order WHERE org=$1 AND yr=$2 AND member=$3 AND credited=0 AND status IN ('open','review')"
+        ).bind(self.o).bind(self.y).bind(m.id).bind(&event).fetch_one(&mut *self.c).await?;
         ensure(
-            (p.cap == 0 || total + cents <= p.cap) && (limit == 0 || partial + cents <= limit),
+            (p.cap == 0 || total + held + cents <= p.cap)
+                && (limit == 0 || partial + at_event + cents <= limit),
             "La recarga excede el límite de la temporada o del evento.",
         )?;
-        let key = id();
+        Ok(ReloadTerms {
+            points,
+            bonus,
+            event,
+            expiry,
+            days: p.days,
+            promo_days: p.promo_days,
+            household: m.household,
+        })
+    }
+
+    async fn issue_reload(
+        &mut self,
+        m: &Member,
+        cents: i64,
+        method: &str,
+        terms: ReloadTerms,
+        key: String,
+    ) -> Result<()> {
+        let ReloadTerms {
+            points,
+            bonus,
+            event,
+            expiry,
+            days,
+            promo_days,
+            ..
+        } = terms;
         let mut parts = vec![];
-        for (origin, n, days) in [("purchase", points, p.days), ("bonus", bonus, p.promo_days)] {
+        for (origin, n, days) in [("purchase", points, days), ("bonus", bonus, promo_days)] {
             if n > 0 {
                 let until = new_expiry(days);
                 let expires = if expiry != 0 && (until == 0 || expiry < until) {
@@ -418,7 +541,7 @@ impl Book<'_> {
             delta: points + bonus,
             kind: "Recarga",
             cents,
-            method: &method,
+            method,
             meeting: &event,
             other: 0,
             operation: &key,
@@ -690,7 +813,7 @@ pub(crate) async fn change(
                             && !(r.member == member && m.minor == 1)),
             )?;
             b.reload(&m, cents, package, method).await?;
-            format!("Recarga simulada · #{member} · {cents} céntimos")
+            format!("Recarga de puntos · #{member} · {cents} céntimos")
         }
         Change::Offer {
             member,

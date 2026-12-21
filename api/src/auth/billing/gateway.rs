@@ -3,6 +3,7 @@
 use super::*;
 pub(crate) mod live;
 pub(crate) mod stripe;
+pub(crate) mod topups;
 use rand::Rng;
 use redsys::{Decision, Merchant, Method, Payment};
 
@@ -26,6 +27,8 @@ pub(super) struct Config {
     origin: String,
     #[serde(default)]
     bizum: bool,
+    #[serde(default)]
+    topups: bool,
 }
 fn default_adapter() -> String {
     ADAPTER.into()
@@ -117,6 +120,7 @@ pub(crate) struct Terminal {
 
 #[derive(FromRow)]
 struct Order {
+    purpose: String,
     org: String,
     yr: i64,
     owner: String,
@@ -132,7 +136,7 @@ struct Order {
     created: i64,
     member: i64,
 }
-const ORDER:&str="SELECT p.org,p.yr,p.owner,p.ref AS ref_id,p.order_code,p.channel,p.callback,t.settings,r.cents,p.status,t.enabled,t.adapter,p.created,r.member
+const ORDER:&str="SELECT 'fee' AS purpose,p.org,p.yr,p.owner,p.ref AS ref_id,p.order_code,p.channel,p.callback,t.settings,r.cents,p.status,t.enabled,t.adapter,p.created,r.member
     FROM payment_order p JOIN payment_terminal t ON t.org=p.org AND t.id=p.terminal
     JOIN receipt r ON p.org=r.org AND p.yr=r.yr AND p.ref=r.ref
     WHERE t.adapter IN ('redsys-test','stripe-test','redsys-live','stripe-live')";
@@ -249,6 +253,7 @@ impl Ledger<'_> {
                         json!(format!("{}/api/payments/stripe/{}", t.config.origin, t.id));
                 }
                 if production {
+                    details["topups"] = json!(t.config.topups);
                     details["version"] = json!(t.id);
                 }
                 details["terminal"] = json!(t.config.terminal);
@@ -397,11 +402,18 @@ pub(crate) async fn notify(
     axum::Form(form): axum::Form<redsys::Form>,
 ) -> Result<&'static str> {
     require(Uuid::parse_str(&callback).is_ok())?;
-    let order: Order = sqlx::query_as(&format!("{ORDER} AND p.callback=$1"))
+    let order: Order = match sqlx::query_as(&format!("{ORDER} AND p.callback=$1"))
         .bind(&callback)
         .fetch_optional(&pool)
         .await?
-        .ok_or_else(denied)?;
+    {
+        Some(order) => order,
+        None => sqlx::query_as(&format!("{} AND p.callback=$1", topups::ORDER))
+            .bind(&callback)
+            .fetch_optional(&pool)
+            .await?
+            .ok_or_else(denied)?,
+    };
     let config = Config::open(&vault, &order.settings)?;
     require(config.adapter == order.adapter)?;
     let p = Payment {
@@ -413,6 +425,9 @@ pub(crate) async fn notify(
         .merchant(&config.notify(&callback))
         .check(&p, &form)
         .map_err(|_| denied())?;
+    if order.purpose != "fee" {
+        return topups::settle(&pool, &vault, &order, decision, None).await;
+    }
     settle(&pool, &order, decision, None).await
 }
 

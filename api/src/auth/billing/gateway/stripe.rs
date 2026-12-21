@@ -44,7 +44,14 @@ fn request(c: &Config, order: &Order) -> Result<reqwest::RequestBuilder> {
         .timeout(Duration::from_secs(12))
         .build()
         .map_err(fail)?;
-    let home = format!("{}/", c.origin);
+    let (home, label) = match order.purpose.as_str() {
+        "guest" => (
+            format!("{}/invitado?cabila={}&retorno=1", c.origin, order.org),
+            "Puntos de invitado · Filà",
+        ),
+        "member" => (format!("{}/", c.origin), "Recarga de puntos · Filà"),
+        _ => (format!("{}/", c.origin), "Cuota Filà"),
+    };
     let params = [
         ("mode", "payment"),
         ("payment_method_types[0]", "card"),
@@ -54,19 +61,26 @@ fn request(c: &Config, order: &Order) -> Result<reqwest::RequestBuilder> {
             "line_items[0][price_data][unit_amount]",
             &order.cents.to_string(),
         ),
-        (
-            "line_items[0][price_data][product_data][name]",
-            "Cuota Filà",
-        ),
+        ("line_items[0][price_data][product_data][name]", label),
         ("line_items[0][quantity]", "1"),
         ("success_url", &home),
         ("cancel_url", &home),
     ];
+    let mut fields = params.to_vec();
+    let value;
+    if order.purpose != "fee" {
+        // Keep retry parameters stable and close the hosted page before the
+        // reservation expires. Stripe allows 30 minutes to 24 hours.
+        let expiry = order.created + 24 * 3600 - 300;
+        ensure(expiry >= now() + 31 * 60, EXPIRED)?;
+        value = expiry.to_string();
+        fields.push(("expires_at", &value));
+    }
     Ok(client
         .post(API)
         .basic_auth(&c.key, Some(""))
         .header("Idempotency-Key", &order.callback)
-        .form(&params))
+        .form(&fields))
 }
 
 fn trusted(link: &str, id: &str, production: bool) -> bool {
@@ -78,7 +92,7 @@ fn trusted(link: &str, id: &str, production: bool) -> bool {
 }
 
 #[derive(Deserialize)]
-struct Session {
+pub(super) struct Session {
     object: String,
     id: String,
     mode: String,
@@ -154,15 +168,18 @@ async fn permitted(
     Ok(o)
 }
 
-async fn existing(
+pub(super) async fn existing(
     c: &mut AnyConnection,
     vault: &Vault,
     code: &str,
     production: bool,
+    topup: bool,
 ) -> Result<Option<String>> {
-    let row: Option<(String, String, i64)> = sqlx::query_as(
-        "SELECT session_id,sealed_url,expires FROM stripe_session WHERE order_code=$1",
-    )
+    let row: Option<(String, String, i64)> = sqlx::query_as(if topup {
+        "SELECT session_id,sealed_url,expires FROM topup_stripe WHERE order_code=$1"
+    } else {
+        "SELECT session_id,sealed_url,expires FROM stripe_session WHERE order_code=$1"
+    })
     .bind(code)
     .fetch_optional(c)
     .await?;
@@ -175,18 +192,25 @@ async fn existing(
     Ok(Some(link))
 }
 
-async fn store_session(
+pub(super) async fn store_session(
     c: &mut AnyConnection,
     vault: &Vault,
     order: &Order,
     s: &Session,
 ) -> Result<String> {
     let link = s.link(order)?;
-    sqlx::query("INSERT INTO stripe_session(order_code,session_id,sealed_url,expires) VALUES($1,$2,$3,$4) ON CONFLICT(order_code) DO NOTHING")
+    let topup = order.purpose != "fee";
+    sqlx::query(if topup {"INSERT INTO topup_stripe(order_code,session_id,sealed_url,expires) VALUES($1,$2,$3,$4) ON CONFLICT(order_code) DO NOTHING"} else {"INSERT INTO stripe_session(order_code,session_id,sealed_url,expires) VALUES($1,$2,$3,$4) ON CONFLICT(order_code) DO NOTHING"})
         .bind(&order.order_code).bind(&s.id).bind(vault.seal(link.as_bytes())?).bind(s.expires_at).execute(&mut *c).await?;
-    let saved = existing(c, vault, &order.order_code, order.adapter == live::STRIPE)
-        .await?
-        .ok_or_else(|| invalid(UNAVAILABLE))?;
+    let saved = existing(
+        c,
+        vault,
+        &order.order_code,
+        order.adapter == live::STRIPE,
+        topup,
+    )
+    .await?
+    .ok_or_else(|| invalid(UNAVAILABLE))?;
     ensure(saved == link, UNAVAILABLE)?;
     Ok(saved)
 }
@@ -198,6 +222,17 @@ pub(crate) async fn launch(
     h: HeaderMap,
 ) -> Output {
     process(pool, vault, (org, yr, code), h, send).await
+}
+
+pub(super) async fn for_topup(config: &Config, order: &Order) -> Result<Session> {
+    require(
+        config.topups
+            && config.adapter == live::STRIPE
+            && order.channel == LIVE_CHANNEL
+            && order.purpose != "fee",
+    )?;
+    config.validate()?;
+    send(request(config, order)?).await
 }
 
 async fn send(req: reqwest::RequestBuilder) -> Result<Session> {
@@ -220,7 +255,7 @@ async fn process<F: Future<Output = Result<Session>>>(
         let config = Config::open(&vault, &o.settings)?;
         require(config.adapter == o.adapter)?;
         live::require_current(&org, &config).await?;
-        if let Some(link) = existing(&mut c, &vault, &code, config.live()).await? {
+        if let Some(link) = existing(&mut c, &vault, &code, config.live(), false).await? {
             return Ok(Json(json!({"url":link})));
         }
         o
@@ -302,7 +337,14 @@ pub(crate) async fn notify(
     }
     let s: Session =
         serde_json::from_value(event["data"]["object"].clone()).map_err(|_| denied())?;
-    let order:Order=sqlx::query_as(&format!("{ORDER} AND p.terminal=$1 AND p.order_code=$2 AND p.channel=$4 AND EXISTS (SELECT 1 FROM stripe_session s WHERE s.order_code=p.order_code AND s.session_id=$3)"))
+    // Top-up references have 11 positions. Dues use 12. Each is bound to
+    // the exact session previously created by this installation.
+    let (select, sessions) = if s.client_reference_id.len() == 11 {
+        (topups::ORDER, "topup_stripe")
+    } else {
+        (ORDER, "stripe_session")
+    };
+    let order:Order=sqlx::query_as(&format!("{select} AND p.terminal=$1 AND p.order_code=$2 AND p.channel=$4 AND EXISTS (SELECT 1 FROM {sessions} s WHERE s.order_code=p.order_code AND s.session_id=$3)"))
         .bind(&id).bind(&s.client_reference_id).bind(&s.id).bind(config.stripe_channel()).fetch_optional(&pool).await?.ok_or_else(denied)?;
     require(config.stripe() && config.adapter == order.adapter && s.matches(&order))?;
     let decision = match (kind, s.status.as_str(), s.payment_status.as_str()) {
@@ -316,6 +358,9 @@ pub(crate) async fn notify(
         | ("checkout.session.expired", "expired", "unpaid") => Decision::Declined,
         _ => return Err(denied()),
     };
+    if order.purpose != "fee" {
+        return topups::settle(&pool, &vault, &order, decision, Some(eid)).await;
+    }
     settle(&pool, &order, decision, Some(eid)).await
 }
 

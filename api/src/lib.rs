@@ -159,6 +159,11 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
             "/api/privacy/{org}",
             axum::routing::post(auth::privacy::change),
         )
+        .route(
+            "/api/topups/{org}",
+            axum::routing::post(auth::billing::gateway::topups::handle)
+                .layer(axum::extract::DefaultBodyLimit::max(8 * 1024)),
+        )
         .route("/api/relay", axum::routing::post(auth::messages::relay))
         .route(
             "/api/messages/{org}/{yr}",

@@ -9,6 +9,8 @@ struct Job {
     lines: Vec<String>,
     #[serde(default)]
     qr: String,
+    #[serde(default)]
+    wallet_url: String,
 }
 fn encode(j: &Job, allow_drawer: bool) -> Result<Vec<u8>, &'static str> {
     if !matches!(j.width, 58 | 80)
@@ -62,52 +64,80 @@ fn encode(j: &Job, allow_drawer: bool) -> Result<Vec<u8>, &'static str> {
         }
     }
     if !j.qr.is_empty() {
-        if j.qr.len() > 180 || !j.qr.bytes().all(|v| v.is_ascii_graphic()) {
-            return Err("QR no válido.");
+        append_qr(&mut out, &j.qr)?;
+    }
+    if !j.wallet_url.is_empty() {
+        let url = url::Url::parse(&j.wallet_url).map_err(|_| "Enlace de monedero no válido.")?;
+        if j.kind != "ticket"
+            || !j.qr.starts_with("G-")
+            || j.qr.len() != 45
+            || url.scheme() != "https"
+            || url.host_str().is_none()
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.path() != "/invitado"
+            || url.fragment() != Some(&j.qr)
+            || !url.query().is_some_and(|q| {
+                q.strip_prefix("cabila=").is_some_and(|v| {
+                    (3..=40).contains(&v.len())
+                        && v.bytes()
+                            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                })
+            })
+        {
+            return Err("El enlace de consulta no corresponde al monedero.");
         }
-        out.extend_from_slice(&[
-            27,
-            97,
-            1,
-            29,
-            40,
-            107,
-            4,
-            0,
-            49,
-            65,
-            50,
-            0,
-            29,
-            40,
-            107,
-            3,
-            0,
-            49,
-            67,
-            4,
-            29,
-            40,
-            107,
-            3,
-            0,
-            49,
-            69,
-            49,
-            29,
-            40,
-            107,
-            (j.qr.len() + 3) as u8,
-            0,
-            49,
-            80,
-            48,
-        ]);
-        out.extend_from_slice(j.qr.as_bytes());
-        out.extend_from_slice(&[29, 40, 107, 3, 0, 49, 81, 48, 27, 97, 0]);
+        out.extend_from_slice(b"\nConsulta y recarga\n");
+        append_qr(&mut out, &j.wallet_url)?;
     }
     out.extend_from_slice(&[10, 10, 10, 29, 86, 1]);
     Ok(out)
+}
+fn append_qr(out: &mut Vec<u8>, code: &str) -> Result<(), &'static str> {
+    if code.len() > 180 || !code.bytes().all(|v| v.is_ascii_graphic()) {
+        return Err("QR no válido.");
+    }
+    out.extend_from_slice(&[
+        27,
+        97,
+        1,
+        29,
+        40,
+        107,
+        4,
+        0,
+        49,
+        65,
+        50,
+        0,
+        29,
+        40,
+        107,
+        3,
+        0,
+        49,
+        67,
+        4,
+        29,
+        40,
+        107,
+        3,
+        0,
+        49,
+        69,
+        49,
+        29,
+        40,
+        107,
+        (code.len() + 3) as u8,
+        0,
+        49,
+        80,
+        48,
+    ]);
+    out.extend_from_slice(code.as_bytes());
+    out.extend_from_slice(&[29, 40, 107, 3, 0, 49, 81, 48, 27, 97, 0]);
+    Ok(())
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut raw = Vec::new();
@@ -167,6 +197,7 @@ mod tests {
             width: 58,
             lines: vec!["Café".into()],
             qr: "G-demo".into(),
+            wallet_url: String::new(),
         };
         let bytes = encode(&j, false).unwrap();
         assert!(bytes.windows(4).any(|s| s == b"Cafe"));

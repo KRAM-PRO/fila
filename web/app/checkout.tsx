@@ -96,8 +96,10 @@ function LiveTerminal({
           </label>
           <p className="hint">
             Este comercio admite cargos reales. Tras conectarlo, selecciona TPV
-            en los métodos de pago de la temporada. La conexión solo se utiliza
-            en cuotas.
+            en los métodos de pago de la temporada.{" "}
+            {m.topups
+              ? "Las recargas requieren autorización adicional en Recibos."
+              : "El operador ha limitado el comercio a las cuotas."}
           </p>
         </div>
       ) : (
@@ -373,10 +375,12 @@ export function Terminal({
 }
 
 function StripeSession({
+  body,
   path,
   production,
 }: {
   path: string;
+  body?: object;
   production: boolean;
 }) {
   const [link, setLink] = useState("");
@@ -386,7 +390,7 @@ function StripeSession({
     setBusy(true);
     setError("");
     try {
-      const result = await api<{ url: string }>(path, {});
+      const result = await api<{ url: string }>(path, body ?? {});
       if (!stripeLink(result.url, production))
         throw Error("No se pudo verificar el enlace de Stripe.");
       setLink(result.url);
@@ -441,11 +445,13 @@ function StripeSession({
 }
 
 export function CheckoutDialog({
+  topup,
   checkout,
   path,
   close,
 }: {
   checkout: Checkout;
+  topup?: { key?: string; points: number };
   path: string;
   close: () => void;
 }) {
@@ -455,7 +461,7 @@ export function CheckoutDialog({
   const target = production ? redsysLive : sandbox;
   // Only a fixed provider endpoint may receive the three signed fields.
   return (
-    <Modal title="Pago de cuota" close={close}>
+    <Modal title={topup ? "Recarga de puntos" : "Pago de cuota"} close={close}>
       <div className="stack">
         <div className="note">
           <strong>
@@ -471,14 +477,27 @@ export function CheckoutDialog({
           </p>
         </div>
         <p>
-          El importe queda reservado hasta que llegue la respuesta del TPV.
+          {topup
+            ? "Se añadirán " +
+              topup.points +
+              " puntos cuando el TPV confirme el pago."
+            : "El importe queda reservado hasta que llegue la respuesta del TPV."}
           Vuelve aquí para consultar el resultado.{" "}
           {production
             ? "Comprueba el importe antes de autorizar el cargo."
             : "Utiliza únicamente datos de prueba."}
         </p>
         {stripe ? (
-          <StripeSession key={path} path={path} production={production} />
+          <StripeSession
+            key={path + checkout.order}
+            path={path}
+            production={production}
+            body={
+              topup
+                ? { action: "stripe", order: checkout.order, key: topup.key }
+                : undefined
+            }
+          />
         ) : checkout.action === target &&
           fields?.Ds_SignatureVersion === "HMAC_SHA512_V2" ? (
           <form

@@ -1,4 +1,10 @@
+type Shop = {
+  adapter: "stripe-live" | "redsys-live";
+  bizum: boolean;
+  yr: number;
+};
 export type GuestCard = {
+  online?: Shop;
   pass: string;
   balance: number;
   history: [number, number, number, string][];
@@ -10,6 +16,7 @@ export type GuestCard = {
   cents?: number;
 };
 export type Visitors = {
+  online?: Shop;
   guest_enabled: boolean;
   entry_enabled: boolean;
   config: {

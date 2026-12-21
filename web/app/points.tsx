@@ -25,6 +25,14 @@ import {
   when,
   money,
 } from "./model";
+import {
+  TopupPanel,
+  topupPath,
+  topupMethods,
+  privateKey,
+  type Recovery,
+} from "./topups";
+import type { TopupResult } from "./billing-model";
 import type { Pack, PointRules } from "./purse";
 import { Modal } from "./common";
 import { Scanner } from "./forms";
@@ -340,6 +348,9 @@ export function PointTools({
   const [mode, show] = useState(""),
     [error, err] = useState(""),
     [info, tell] = useState(""),
+    [purchase, selectPurchase] = useState<Recovery>(),
+    [requestKey, renewKey] = useState(privateKey),
+    [submitting, submittingNow] = useState(false),
     [which, pick] = useState(0),
     [packs, set] = useState(p.packs),
     [camera, scan] = useState(false),
@@ -355,11 +366,27 @@ export function PointTools({
     bundle = p.reload === "packs" && !guest;
   const canTransfer = r.member === m.id || r.admin,
     manage = r.admin || m.household === r.member;
-  const methods = data.season.methods
-    .split(",")
-    .filter((v) => v === "TPV" || (r.cash && v === "Efectivo"));
+  const available = data.season.methods.split(",");
+  const online =
+    data.local &&
+    data.billing.topups?.members &&
+    available.includes("TPV") &&
+    r.fee_tpv;
+  const methods: Record<string, string> = {
+    ...(r.cash && available.includes("Efectivo")
+      ? { Efectivo: "Efectivo" }
+      : {}),
+    ...(!data.local && r.tpv && available.includes("TPV")
+      ? { TPV: "TPV" }
+      : {}),
+    ...(online ? topupMethods(data.billing.terminal) : {}),
+  };
+  const existing = data.billing.topups?.orders.find(
+    (item) => item.member === person && item.status === "open",
+  );
+  const methodNames = Object.keys(methods);
   const canReload =
-    !!methods.length &&
+    !!methodNames.length &&
     p.reload !== "off" &&
     (r.cash || m.minor === 0 || m.id !== r.member);
   const pending = requests.filter(
@@ -453,6 +480,32 @@ export function PointTools({
             request: v("type") === "request",
           });
         case "reload":
+          if (bundle && !pack) throw Error("Elige un paquete disponible.");
+          if (online && v("method") !== "Efectivo") {
+            if (submitting) return;
+            submittingNow(true);
+            try {
+              const result = await api<TopupResult>(topupPath(org), {
+                action: "member",
+                member: person,
+                cents: bundle ? pack.cents : c("amount"),
+                package: which,
+                channel: v("method"),
+                key: requestKey,
+                yr: data.season.yr,
+              });
+              renewKey(privateKey());
+              toggleMode("");
+              selectPurchase({
+                order: result.receipt.order_code,
+                initial: result,
+              });
+              window.dispatchEvent(new Event("fila-topup"));
+            } finally {
+              submittingNow(false);
+            }
+            return;
+          }
           return send({
             action,
             member: person,
@@ -503,6 +556,24 @@ export function PointTools({
   return (
     <>
       {!mode && errorText}
+      {purchase && (
+        <TopupPanel
+          org={org}
+          key={purchase.order}
+          access={purchase}
+          close={() => selectPurchase(undefined)}
+          done={() => window.dispatchEvent(new Event("fila-topup"))}
+        />
+      )}
+      {existing && !purchase && !archived && (
+        <button
+          className="link"
+          type="button"
+          onClick={() => selectPurchase({ order: existing.order_code })}
+        >
+          Consultar recarga de {money(existing.cents)} · {existing.order_code}
+        </button>
+      )}
       {info && (
         <p className="hint" role="status">
           {info}
@@ -539,7 +610,10 @@ export function PointTools({
       )}
       {!archived && (
         <div className="club-actions purse-buttons">
-          {canReload && button("reload", "Recargar", <Plus size={16} />)}
+          {canReload &&
+            !purchase &&
+            (!existing || r.cash) &&
+            button("reload", "Recargar", <Plus size={16} />)}
           {!counter && (
             <>
               {p.transfer !== "off" &&
@@ -907,23 +981,21 @@ export function PointTools({
                       1,
                     )
                   )}
-                  {options(
-                    "Método",
-                    "method",
-                    methods[0],
-                    Object.fromEntries(methods.map((v) => [v, v])),
-                  )}
+                  {options("Método", "method", methodNames[0], methods)}
                   <p className="hint">
-                    Recarga simulada con confirmación inmediata. Los puntos son
-                    personales.
+                    {data.local
+                      ? "Los puntos de recarga son personales. El efectivo se registra al confirmar y el TPV requiere la autorización del proveedor."
+                      : "Recarga simulada con confirmación inmediata. Los puntos son personales."}
                   </p>
                 </>
               )}
-              <button disabled={busy} className="primary">
+              <button disabled={busy || submitting} className="primary">
                 {mode === "offer"
                   ? "Enviar solicitud"
                   : mode === "reload"
-                    ? "Simular recarga"
+                    ? data.local
+                      ? "Continuar con la recarga"
+                      : "Simular recarga"
                     : mode === "block" || mode === "renew"
                       ? labels[mode]
                       : "Guardar"}

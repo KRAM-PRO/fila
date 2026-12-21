@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.5 Beta
+# Servicios de producción · Filà 0.15.6 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -6,7 +6,7 @@ Los servicios son opcionales. Empieza con el dominio HTTPS activo. Cada cábila 
 
 ## TPV de cuotas
 
-El operador instala las credenciales del comercio. La administración de la cábila autoriza su uso y elige cuándo ofrecer TPV. Un comercio activo cubre **cuotas de esa cábila**, incluidos pagos parciales. Los cobros de barra, las recargas de invitados y el datáfono físico siguen circuitos separados.
+El operador instala las credenciales del comercio. La administración de la cábila autoriza su uso y elige cuándo ofrecer TPV. El comercio admite el pago completo o parcial de cuotas. También puede autorizarse para [recargas de puntos](#recargas-por-tpv). Los pedidos de barra y el datáfono físico siguen circuitos separados.
 
 ### Preparar el comercio
 
@@ -37,6 +37,7 @@ Para un TPV de redirección compatible con [Redsys](https://pagosonline.redsys.e
     "adapter": "redsys-live",
     "endpoint": "<uuid-v4>",
     "origin": "https://fila.ejemplo.es",
+    "topups": false,
     "fuc": "<codigo-de-comercio>",
     "terminal": "001",
     "key": "<clave-de-firma>",
@@ -58,6 +59,7 @@ Registra en la cuenta del comercio el destino `https://fila.ejemplo.es/api/payme
     "adapter": "stripe-live",
     "endpoint": "<uuid-v4>",
     "origin": "https://fila.ejemplo.es",
+    "topups": false,
     "key": "<clave-rk_live_o_sk_live>",
     "webhook": "<secreto-whsec>"
   }
@@ -77,6 +79,39 @@ sudo systemctl restart fila
 2. En **Configuración** activa **TPV** entre los métodos de pago de la temporada. Conserva una alternativa disponible. En **Recibos → Reglas** elige la confirmación inmediata o la revisión manual tras la autorización del proveedor.
 3. Al pagar, el pedido reserva el importe. La confirmación depende del aviso firmado del proveedor. Volver al navegador no acredita el pago. Si queda pendiente, revisa el pedido en el comercio antes de cobrar de nuevo. Los puntos de la cuota se liberan al completarla.
 4. Para desconectar, deja activo otro método y usa **Desconectar el comercio**. Para rotar credenciales prepara otro UUID y, en Stripe, su nuevo destino de notificación. Conserva los avisos pendientes del anterior hasta conciliarlos. Filà conserva la configuración cifrada asociada a cada pedido. Las devoluciones de dinero se tramitan con el proveedor y se registran en Filà.
+
+## Recargas por TPV
+
+La venta de puntos por Internet se habilita expresamente. La actualización conserva los comercios de cuotas y mantiene las ventas de puntos desactivadas hasta que las autorices.
+
+### Autorizar las ventas
+
+1. Confirma con el proveedor que el contrato del comercio cubre las recargas. En su JSON privado cambia `"topups": false` a `"topups": true` dentro de `config`. Si el comercio ya se había activado, asígnale un **UUID nuevo**. En Stripe registra el nuevo destino con su secreto y conserva el anterior para pedidos pendientes.
+2. En **Cobros y banco → Recibos → TPV de cuotas** activa la versión correspondiente al comercio. La cábila puede habilitar solo cuotas. La autorización del servidor por sí sola no abre la tienda.
+3. En **Recibos → Recargas por TPV**, marca **Socios**, **Invitados** o ambos y guarda los permisos. Se aplican a la temporada activa y a esa versión del comercio. Al cambiar de comercio o temporada se deberán conceder de nuevo.
+4. Si necesitas parar la venta, desmarca los permisos y guarda. Revisa los pedidos ya iniciados en el comercio antes de cerrar o sustituir un terminal. Los enlaces emitidos por el proveedor pueden seguir siendo válidos hasta que caduquen.
+
+### Socios
+
+Habilita el módulo de monedero, selecciona TPV en los métodos de la temporada y configura **Reglas de puntos**. Puedes elegir una equivalencia fija o paquetes con bonificación, fecha final y límite por evento. El socio abre su monedero, elige **Recargar** y revisa el pedido antes de autorizar el pago. Si lo cierra, puede consultar la recarga pendiente desde su ficha. Las recargas en efectivo se registran en caja.
+
+Los puntos comprados y promocionales se guardan por separado y mantienen sus propios vencimientos. Una recarga no reduce la deuda familiar ni libera los puntos incluidos en una cuota pendiente. Las reglas de la cábila determinan si se admiten recargas con deuda, si se aplica la tarifa de invitado y qué saldo puede consumirse.
+
+### Invitados sin cuenta
+
+En **Invitados → Reglas** fija los puntos por euro, el límite de recarga y la comprobación de edad. Habilita el módulo de invitados y comparte únicamente el QR de **Compra sin cuenta**. La dirección pública tiene la forma `https://fila.ejemplo.es/invitado?cabila=la-estrella`.
+
+1. El invitado elige euros enteros y el método ofrecido por el comercio. El correo es opcional. Para ampliar un saldo existente debe abrir el enlace de ese monedero o el segundo QR de su ticket.
+2. Al preparar el pago aparece el número de pedido y la opción **Copiar enlace de recuperación**. Guarda ese enlace en privado. Quien tenga el enlace podrá acceder al saldo. La página de retorno del proveedor no sustituye al enlace privado.
+3. Tras el aviso firmado se crea el nuevo monedero o se abonan los puntos en el existente. El primer QR permite consumir y el segundo consultar el saldo y volver a recargar. Se puede vincular el monedero a una cuenta desde **Invitados**. La compra no acredita la mayoría de edad.
+
+### Seguimiento y cierre
+
+En **Recibos → Recargas por TPV** se muestran hasta 100 pedidos, con prioridad para incidencias y pendientes. El número, importe y fecha permiten contrastarlos con la ficha del proveedor. Durante el pago se reserva el importe dentro de los límites de recarga. Una denegación o caducidad libera la reserva. El pedido permanece abierto como máximo 24 horas.
+
+- Si el pago ya aparece en el banco, revisa el pedido antes de repetirlo. La confirmación válida se aplica una sola vez. Una autorización tardía o contradictoria, o un destinatario bloqueado, requieren revisión.
+- Para cerrar una incidencia, contrasta el estado del comercio y los movimientos del monedero. Resuelve primero con el proveedor cualquier cobro pendiente de devolución. **Revisar cierre** exige una justificación y conserva el saldo. El cierre administrativo no ejecuta una devolución ni desactiva el enlace externo.
+- Resuelve los pedidos abiertos o en revisión antes de cambiar de temporada. En el diario se contabilizan las recargas acreditadas, separadas de las cuotas.
 
 ## Carnets en Apple Wallet y Google Wallet
 
@@ -120,6 +155,8 @@ sudo systemctl enable --now fila-canales.timer
 El trabajador consulta hasta 100 mensajes por ejecución. El temporizador programa otra ejecución un minuto después de terminar. Para detener los envíos usa `sudo systemctl stop fila-canales.timer fila-canales.service`. Para retirarlo de forma persistente, deshabilita también el temporizador.
 
 ## Lectores, tickets y justificantes
+
+En la pantalla del monedero de invitado, el cajero o administrador puede seleccionar el ancho y pulsar **Imprimir** o **Exportar ESC/POS**. El archivo `monedero.json` contiene el código privado de consumo. En un dominio HTTPS, el agente incluye también el QR de consulta si el enlace cabe en 180 caracteres. Elige una impresora con soporte nativo de QR. Custodia el archivo y retíralo después de utilizarlo.
 
 Los lectores que emulan teclado escriben en el campo QR. Para impresión ESC/POS exporta el JSON de **Terminales** en 58 u 80 mm y usa el agente en un equipo autorizado con acceso a la impresora. Por ejemplo, para enviar un trabajo a una impresora de red privada sustituye la IP y el puerto.
 

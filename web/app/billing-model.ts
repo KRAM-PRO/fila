@@ -122,10 +122,36 @@ export const channelName: Record<Channel, string> = {
   redsys_card: "Tarjeta",
   redsys_bizum: "Bizum",
 };
+export type Topup = {
+  order_code: string;
+  channel: Channel;
+  purpose: "guest" | "member";
+  status:
+    | "open"
+    | "authorized"
+    | "declined"
+    | "expired"
+    | "review"
+    | "closed"
+    | "reviewed";
+  member: number;
+  points: number;
+  bonus: number;
+  cents: number;
+  credited: number;
+  created: number;
+};
+export type TopupResult = {
+  receipt: Topup;
+  checkout?: Checkout;
+  pass?: string;
+};
 export type BillingData = {
+  topups?: { members: boolean; guests: boolean; orders: Topup[] };
   submissions?: Record<string, { reference: string; recorded: number }>;
   production?: boolean;
   merchant?: {
+    topups?: boolean;
     id: string;
     adapter: "redsys-live" | "stripe-live";
     origin: string;
@@ -134,6 +160,7 @@ export type BillingData = {
     fuc: string;
   } | null;
   terminal?: {
+    topups?: boolean;
     version?: string;
     adapter: "redsys-test" | "stripe-test" | "redsys-live" | "stripe-live";
     webhookUrl?: string;
