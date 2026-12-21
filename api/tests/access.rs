@@ -373,5 +373,7 @@ mod billing;
 mod inventory;
 #[path = "access/pos.rs"]
 mod pos;
+#[path = "access/visitors.rs"]
+mod visitors;
 #[path = "access/wallet.rs"]
 mod wallet;

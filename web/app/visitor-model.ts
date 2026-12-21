@@ -1,0 +1,54 @@
+export type GuestCard = {
+  pass: string;
+  balance: number;
+  history: [number, number, number, string][];
+  code: string;
+  name?: string;
+  web?: boolean;
+  rate?: number;
+  label?: string;
+  cents?: number;
+};
+export type Visitors = {
+  guest_enabled: boolean;
+  entry_enabled: boolean;
+  config: {
+    guests: {
+      rate: number;
+      cap: number;
+      age: string;
+      web: boolean;
+      verify_hours: number;
+    };
+    rules: Record<
+      string,
+      {
+        price: number;
+        paid: boolean;
+        pass_only: boolean;
+        reentry: boolean;
+        advance: boolean;
+      }
+    >;
+  };
+  events: {
+    id: string;
+    title: string;
+    begins: string;
+    finishes: string;
+    capacity: number;
+    inside: number;
+    visits: number;
+    issued: number;
+  }[];
+  tickets: {
+    id: string;
+    meeting: string;
+    label: string;
+    cents: number;
+    method: string;
+    pass: string;
+    revoked: number;
+  }[];
+  visitors: { pass: string; balance: number }[];
+};

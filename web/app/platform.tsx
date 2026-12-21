@@ -53,6 +53,7 @@ const keys = [
   "counter",
   "kitchen",
   "orders",
+  "visitors",
 ];
 const nav: Record<string, string[]> = {
   es: [
@@ -73,6 +74,7 @@ const nav: Record<string, string[]> = {
     "Caja y tickets",
     "Cocina",
     "Pedir desde el móvil",
+    "Invitados y entradas",
   ],
   va: [
     "Resum",
@@ -92,6 +94,7 @@ const nav: Record<string, string[]> = {
     "Caixa i tiquets",
     "Cuina",
     "Demanar des del mòbil",
+    "Convidats i entrades",
   ],
   en: [
     "Overview",
@@ -111,6 +114,7 @@ const nav: Record<string, string[]> = {
     "Till and receipts",
     "Kitchen",
     "Mobile orders",
+    "Guests and tickets",
   ],
 };
 export function screenTitle(r: Rights, i: number, fallback: string) {

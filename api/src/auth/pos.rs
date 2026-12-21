@@ -73,6 +73,8 @@ pub(crate) struct Options {
     pub mobile: bool,
     pub place: String,
     pub note: String,
+    #[serde(default)]
+    pub checked: bool,
 }
 #[derive(FromRow, Serialize)]
 struct Till {
@@ -226,12 +228,33 @@ pub(crate) async fn checkout(c: &mut AnyConnection, input: Checkout<'_>) -> Resu
             && opt.applied.keys().all(|k| cart.contains_key(k)),
         "Revisa la cesta y las notas.",
     )?;
-    let m = wallet::resolve(c, o, y, pass).await?;
+    let guest = if pass.starts_with("G-") {
+        Some(visitors::lookup(c, o, y, pass).await?)
+    } else {
+        None
+    };
+    let person = if guest.is_none() {
+        Some(wallet::resolve(c, o, y, pass).await?)
+    } else {
+        None
+    };
+    let member = person.as_ref().map_or(0, |m| m.id);
+    let minor = person.as_ref().is_some_and(|m| m.minor != 0);
+    let guest_id = guest.as_ref().map_or("", |v| v.id.as_str());
     if opt.mobile {
-        require(r.wallet && r.member == m.id)?
+        require(if let Some(v) = &guest {
+            r.guest && v.owner == u.uid
+        } else {
+            r.wallet && r.member == member
+        })?
     } else {
         require(r.bar)?
     }
+    let adult = if let Some(v) = &guest {
+        visitors::age_ok(c, o, y, v, opt.checked && !opt.mobile).await?
+    } else {
+        !minor
+    };
     let cfg: Config = read(c, o, y, "pos").await?;
     let rule = cfg.active(site, &opt.meeting);
     let stamp = club::calendar::stamp()?;
@@ -260,7 +283,7 @@ pub(crate) async fn checkout(c: &mut AnyConnection, input: Checkout<'_>) -> Resu
         match method {
             "Puntos" => rule.points,
             "Efectivo" => rule.cash && !opt.mobile,
-            "TPV" => rule.card && r.tpv && (!opt.mobile || m.minor == 0),
+            "TPV" => rule.card && r.tpv && (!opt.mobile || !minor),
             _ => false,
         },
         "Medio de cobro desactivado.",
@@ -279,8 +302,8 @@ pub(crate) async fn checkout(c: &mut AnyConnection, input: Checkout<'_>) -> Resu
             .await?;
         let spec = &inventory.skus[k];
         ensure(
-            m.minor == 0 || !inventory.alcohol(k),
-            "No se puede vender alcohol a menores.",
+            adult || !inventory.alcohol(k),
+            "Alcohol bloqueado por edad o verificación pendiente.",
         )?;
         let category = if inventory.alcohol(k) {
             "Alcohol"
@@ -294,8 +317,12 @@ pub(crate) async fn checkout(c: &mut AnyConnection, input: Checkout<'_>) -> Resu
                 inventory.skus[ingredient].category.clone(),
             ));
         }
-        let unit_points = a.cost;
-        let unit_price = spec.price;
+        let standard = (a.cost, spec.price);
+        let (unit_points, unit_price) = if guest.is_some() {
+            cfg.guest.get(k).copied().unwrap_or(standard)
+        } else {
+            standard
+        };
         let paid = if method == "Puntos" {
             q * unit_points
         } else {
@@ -360,20 +387,37 @@ pub(crate) async fn checkout(c: &mut AnyConnection, input: Checkout<'_>) -> Resu
         )?;
     }
     inventory.sell(c, o, y, key, site, &cart).await?;
-    wallet::spend(
-        c,
-        o,
-        y,
-        &m,
-        wallet::Debit {
-            operation: key,
-            points,
-            target: 0,
-            items: &products,
-            pin,
-        },
-    )
-    .await?;
+    if let Some(m) = person {
+        wallet::spend(
+            c,
+            o,
+            y,
+            &m,
+            wallet::Debit {
+                operation: key,
+                points,
+                target: 0,
+                items: &products,
+                pin,
+            },
+        )
+        .await?;
+    } else {
+        visitors::adjust(
+            c,
+            o,
+            y,
+            guest_id,
+            -points,
+            key,
+            if opt.checked && !opt.mobile && adult {
+                "Barra · Edad verificada"
+            } else {
+                "Barra"
+            },
+        )
+        .await?;
+    }
     let number: i64 = sqlx::query_scalar(
         "SELECT COALESCE(MAX(number),0)+1 FROM sale_ticket WHERE org=$1 AND yr=$2",
     )
@@ -381,31 +425,33 @@ pub(crate) async fn checkout(c: &mut AnyConnection, input: Checkout<'_>) -> Resu
     .bind(y)
     .fetch_one(&mut *c)
     .await?;
-    sqlx::query("INSERT INTO sale_ticket(org,yr,id,number,member,operator,site,till,meeting,instant,channel,place,detail,note,points,cents,method,payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)")
- .bind(o).bind(y).bind(key).bind(number).bind(m.id).bind(&u.uid).bind(site).bind(&till).bind(&opt.meeting).bind(now()).bind(if opt.mobile{"mobile"}else{"bar"}).bind(&opt.place).bind(encode(&lines)?).bind(&opt.note).bind(points).bind(cents).bind(method).bind(digest).execute(&mut *c).await?;
+    sqlx::query("INSERT INTO sale_ticket(org,yr,id,number,member,operator,site,till,meeting,instant,channel,place,detail,note,points,cents,method,payload,guest) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)")
+ .bind(o).bind(y).bind(key).bind(number).bind(member).bind(&u.uid).bind(site).bind(&till).bind(&opt.meeting).bind(now()).bind(if opt.mobile{"mobile"}else{"bar"}).bind(&opt.place).bind(encode(&lines)?).bind(&opt.note).bind(points).bind(cents).bind(method).bind(digest).bind(guest_id).execute(&mut *c).await?;
     if kitchen {
         for line in &lines {
             sqlx::query("INSERT INTO kitchen(org,yr,ticket,zone,status,changed,changes) VALUES($1,$2,$3,$4,'queued',$5,'[]') ON CONFLICT DO NOTHING").bind(o).bind(y).bind(key).bind(&line.zone).bind(now()).execute(&mut *c).await?;
         }
     }
-    let detail = lines
-        .iter()
-        .map(|l| format!("{} × {}", l.quantity, l.label))
-        .collect::<Vec<_>>()
-        .join(", ");
-    sqlx::query("INSERT INTO demo_entry VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)")
-        .bind(o)
-        .bind(y)
-        .bind(key)
-        .bind(m.id)
-        .bind(now())
-        .bind(cents)
-        .bind(-points)
-        .bind(if points > 0 { "Puntos" } else { method })
-        .bind(detail)
-        .bind(digest)
-        .execute(&mut *c)
-        .await?;
+    if guest.is_none() {
+        let detail = lines
+            .iter()
+            .map(|l| format!("{} × {}", l.quantity, l.label))
+            .collect::<Vec<_>>()
+            .join(", ");
+        sqlx::query("INSERT INTO demo_entry VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)")
+            .bind(o)
+            .bind(y)
+            .bind(key)
+            .bind(member)
+            .bind(now())
+            .bind(cents)
+            .bind(-points)
+            .bind(if points > 0 { "Puntos" } else { method })
+            .bind(detail)
+            .bind(digest)
+            .execute(&mut *c)
+            .await?;
+    }
     Ok(json!({"ok":true,"ticket":number,"points":points,"cents":cents}))
 }
 #[derive(Deserialize)]
@@ -616,7 +662,10 @@ pub(crate) async fn change(
                     "La caja de esta venta se ha cerrado.",
                 )?
             }
-            if v.points > 0 {
+            if !v.guest.is_empty() {
+                visitors::adjust(&mut c, &o, y, &v.guest, v.points, &ops::id(), "Devolución")
+                    .await?;
+            } else if v.points > 0 {
                 wallet::refund(&mut c, &o, y, &id, v.member).await?;
             }
             if restock {
@@ -633,7 +682,10 @@ pub(crate) async fn change(
             .execute(&mut *c)
             .await?;
             sqlx::query("UPDATE kitchen SET status='cancelled',changed=$4 WHERE org=$1 AND yr=$2 AND ticket=$3").bind(&o).bind(y).bind(&id).bind(now()).execute(&mut *c).await?;
-            sqlx::query("INSERT INTO demo_entry VALUES($1,$2,$3,$4,$5,$6,$7,'Devolución',$8,'')")
+            if v.guest.is_empty() {
+                sqlx::query(
+                    "INSERT INTO demo_entry VALUES($1,$2,$3,$4,$5,$6,$7,'Devolución',$8,'')",
+                )
                 .bind(&o)
                 .bind(y)
                 .bind(ops::id())
@@ -644,6 +696,7 @@ pub(crate) async fn change(
                 .bind(format!("Ticket #{} · {reason}", v.number))
                 .execute(&mut *c)
                 .await?;
+            }
             format!("Devolución del ticket #{}", v.number)
         }
     };
@@ -682,7 +735,7 @@ pub(crate) async fn overview(
         }
     }
     let general = r.admin || r.cash || r.bar || r.kitchen;
-    let mut tickets:Vec<Ticket>=sqlx::query_as("SELECT * FROM sale_ticket WHERE org=$1 AND yr=$2 AND ($3=1 OR (member=$4 AND member>0)) ORDER BY number DESC").bind(o).bind(y).bind(i64::from(general)).bind(if r.wallet{r.member}else{0}).fetch_all(&mut *c).await?;
+    let mut tickets:Vec<Ticket>=sqlx::query_as("SELECT * FROM sale_ticket WHERE org=$1 AND yr=$2 AND ($3=1 OR (member=$4 AND member>0) OR guest IN (SELECT id FROM visitor WHERE org=$1 AND yr=$2 AND owner=$5)) ORDER BY number DESC").bind(o).bind(y).bind(i64::from(general)).bind(if r.wallet{r.member}else{0}).bind(if r.guest{&u.uid[..]}else{"-"}).fetch_all(&mut *c).await?;
     let mut jobs: Vec<Job> =
         sqlx::query_as("SELECT * FROM kitchen WHERE org=$1 AND yr=$2 ORDER BY changed,zone")
             .bind(o)

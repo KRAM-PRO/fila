@@ -121,7 +121,7 @@ pub(crate) async fn change(
         }
         Action::Sale { options, .. } => {
             auth::require(if options.as_ref().is_some_and(|v| v.mobile) {
-                rights.wallet
+                rights.wallet || rights.guest
             } else {
                 rights.bar
             })?;
@@ -158,7 +158,7 @@ pub(crate) async fn change(
             "Identificador de operación no válido.",
         )?;
         let previous = sqlx::query_scalar::<_, String>(
-            "SELECT payload FROM demo_entry WHERE org=$1 AND yr=$2 AND request_id=$3",
+            "SELECT payload FROM demo_entry WHERE org=$1 AND yr=$2 AND request_id=$3 UNION ALL SELECT payload FROM sale_ticket WHERE org=$1 AND yr=$2 AND id=$3 LIMIT 1",
         )
         .bind(&org)
         .bind(yr)

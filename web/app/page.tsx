@@ -1,6 +1,8 @@
 "use client";
+import { VisitorsPanel } from "./visitors";
 import { useState, useEffect, useRef } from "react";
 import {
+  Ticket,
   LayoutDashboard,
   Users,
   ArrowLeftRight,
@@ -103,6 +105,7 @@ const screens = [
   ["Caja y tickets", ReceiptText],
   ["Cocina", ChefHat],
   ["Pedir desde el móvil", Smartphone],
+  ["Invitados y entradas", Ticket],
 ] as const;
 type Form = "payment" | "enrol" | "product" | null;
 const blankItem: Item = {
@@ -279,9 +282,14 @@ function Workspace() {
     r.catalog,
     r.cash || r.admin || r.bar,
     r.kitchen || r.admin || r.bar,
-    r.wallet &&
+    (r.wallet &&
       !!r.member &&
-      members.some((m) => m.id === r.member && !!m.pass),
+      members.some((m) => m.id === r.member && !!m.pass)) ||
+      (r.guest && !!data.visitors?.visitors.length),
+    !!data.visitors &&
+      ((data.visitors.guest_enabled && (r.cash || r.guest || r.admin)) ||
+        (data.visitors.entry_enabled &&
+          (r.wallet || r.guest || r.cash || r.admin))),
   ];
   const defaultScreen =
     pages[16] && new URLSearchParams(location.search).has("mesa")
@@ -298,11 +306,13 @@ function Workspace() {
                 ? 5
                 : r.gate
                   ? 10
-                  : pages[3]
-                    ? 3
-                    : pages[11]
-                      ? 11
-                      : 8;
+                  : r.guest && pages[17]
+                    ? 17
+                    : pages[3]
+                      ? 3
+                      : pages[11]
+                        ? 11
+                        : 8;
   const screen = pages[selected] ? selected : defaultScreen;
   const member =
     members.find((m) => m.id === person && (screen !== 5 || m.pass)) ||
@@ -561,7 +571,7 @@ function Workspace() {
           {(pages[5] || pages[6] || pages[10] || pages[14] || pages[15]) && (
             <small>Operaciones</small>
           )}
-          {[5, 16, 6, 14, 15, 10].map(group)}
+          {[5, 16, 6, 14, 15, 10, 17].map(group)}
         </nav>
         <nav className="bottom">
           {group(4)}
@@ -1049,7 +1059,30 @@ function Workspace() {
               pay={pay}
             />
           )}
-          {screen === 10 && <Entrance org={current} />}
+          {screen === 10 && (
+            <>
+              <Entrance org={current} />
+              {data.visitors?.entry_enabled && (
+                <VisitorsPanel
+                  gate
+                  data={data}
+                  busy={busy}
+                  submit={operate}
+                  archived={archived}
+                  org={current}
+                />
+              )}
+            </>
+          )}
+          {screen === 17 && (
+            <VisitorsPanel
+              data={data}
+              busy={busy}
+              submit={operate}
+              archived={archived}
+              org={current}
+            />
+          )}
         </div>
       </main>
       {form &&

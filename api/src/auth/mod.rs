@@ -30,6 +30,7 @@ pub mod ops;
 pub mod platform;
 pub mod pos;
 pub mod team;
+pub mod visitors;
 pub mod wallet;
 pub type Result<T> = std::result::Result<T, Problem>;
 pub fn now() -> i64 {

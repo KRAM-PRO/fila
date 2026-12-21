@@ -59,6 +59,12 @@ El terminal admite puntos, efectivo, tarjeta simulada y pagos mixtos, con equiva
 
 Los socios pueden consultar la carta y los alérgenos, pedir desde el móvil o abrir el enlace QR de una mesa. La cocina recibe comandas por zona y puede modificar las indicaciones y actualizar el estado de cada preparación. La pantalla de recogida muestra los números de pedido sin identificar a los clientes.
 
+### Invitados y control de accesos
+
+- Venta simulada de puntos en caja y por web, con monedero anónimo, correo opcional o vinculación a una cuenta.
+- Consulta, recarga y consumo con un mismo QR en pantalla o ticket de 58 u 80 mm. Tarifas propias y verificación de edad en caja, con pulsera o antes de cada venta.
+- Entradas gratuitas, de pago e invitaciones con venta anticipada. Control de aforo, horarios, cuota, salidas y reentradas por evento.
+
 ### Administración de la plataforma
 
 - Alta, suspensión y reactivación de cábilas, con módulos configurables por entidad.

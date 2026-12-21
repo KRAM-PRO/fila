@@ -125,6 +125,8 @@ export function Terminal({
     [note, write] = useState(""),
     [place, seat] = useState(mobile ? params.get("mesa") || "" : ""),
     [filter, category] = useState("");
+  const [checked, verify] = useState(false),
+    [guestPass, chooseGuest] = useState("");
   if (!inv?.sites) return <p className="empty">Todavía no hay productos.</p>;
   const rule = activeRule(pos, site, event);
   const methods = [
@@ -134,10 +136,14 @@ export function Terminal({
   ].filter((v): v is string => !!v);
   const how = methods.includes(method) ? method : methods[0];
   const mobileMember = data.members.find((v) => v.id === r.member);
-  const code = mobile ? mobileMember?.pass || "" : pass;
+  const code = mobile
+    ? guestPass || mobileMember?.pass || data.visitors?.visitors[0]?.pass || ""
+    : pass;
+  const isGuest = code.startsWith("G-");
   const m = data.members.find((v) => v.pass && v.pass === code);
   const items = data.items.map((i) => ({
     ...i,
+    cost: (isGuest ? pos.config.guest[i.id]?.[0] : undefined) ?? i.cost,
     stock:
       mobile && inv.locations[site]?.[i.id]
         ? 999
@@ -159,7 +165,8 @@ export function Terminal({
     linePrice(
       cart[i.id],
       i.cost,
-      inv.products[i.id].price,
+      (isGuest ? pos.config.guest[i.id]?.[1] : undefined) ??
+        inv.products[i.id].price,
       shares[i.id],
       pos.config.overrides["sku:" + i.id] ||
         pos.config.overrides["cat:" + i.category] ||
@@ -184,6 +191,7 @@ export function Terminal({
                 : "";
   function token(v: string) {
     identify(v.trim());
+    verify(false);
     setPin("");
     scan(false);
     renew(id());
@@ -215,6 +223,7 @@ export function Terminal({
           key,
           site,
           options: {
+            checked,
             method: how,
             applied: shares,
             expected: cents,
@@ -284,6 +293,27 @@ export function Terminal({
               ))}
           </div>
         ))}
+      {mobile && !!data.visitors?.visitors.length && (
+        <label>
+          Monedero
+          <select
+            value={code}
+            onChange={(e) => {
+              chooseGuest(e.target.value);
+              clear();
+            }}
+          >
+            {mobileMember?.pass && (
+              <option value={mobileMember.pass}>Mi carnet</option>
+            )}
+            {data.visitors.visitors.map((g, i) => (
+              <option key={g.pass} value={g.pass}>
+                Invitado {i + 1} · {g.balance} pt
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {mobile && !rule.mobile ? (
         <p className="note">
           Los pedidos móviles no están disponibles en esta ubicación y evento.
@@ -305,6 +335,7 @@ export function Terminal({
             <Items
               data={data}
               guest={mobile}
+              visitor={isGuest}
               items={items.filter((i) => !filter || i.category === filter)}
               cart={cart}
               edit={archived || busy ? undefined : (i) => adjust(i, 1)}
@@ -448,7 +479,21 @@ export function Terminal({
                     )}
                   </>
                 )}
-                {code && (
+                {isGuest &&
+                  !mobile &&
+                  data.visitors?.config.guests.age === "each" &&
+                  lines.some((i) => i.category === "Alcohol") && (
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        required
+                        checked={checked}
+                        onChange={(e) => verify(e.target.checked)}
+                      />
+                      He comprobado que es mayor de edad
+                    </label>
+                  )}
+                {code && !isGuest && (
                   <input
                     type="password"
                     autoComplete="new-password"

@@ -1,6 +1,6 @@
 # Arquitectura de Filà
 
-## Versión local de la fase 9
+## Versión local de la fase 10
 
 El navegador utiliza un único origen local. Next.js sirve la interfaz y reenvía las peticiones de `/api` al proceso Axum. El backend controla precios en puntos, estado de la cuota, permisos de venta por edad y disponibilidad. SQLx ejecuta migraciones versionadas. La demo utiliza SQLite con claves foráneas activas y una conexión para serializar escrituras. La ruta de PostgreSQL emplea el mismo esquema, marcadores de parámetros numerados y tipos comunes.
 
@@ -149,3 +149,9 @@ La migración 0011 añade cajas, tickets con las líneas y precios aplicados, fo
 La acción de venta de `POST /api/demo/{org}/{yr}` verifica el importe esperado por el cliente, el QR, las restricciones de consumo, el estado de la caja y la capacidad de cocina. Una sola transacción actualiza stock, puntos, ticket y comanda. El pedido móvil se vincula a la ficha de la sesión. La confirmación de tarjeta es una simulación local. La devolución compensa los puntos en sus lotes originales y permite decidir si se recuperan los ingredientes. La aplicación conserva el ticket original con el motivo de la operación.
 
 `POST /api/pos/{org}/{yr}` administra la caja y los cambios de estado de la cocina. Las transiciones de una zona se registran con usuario y hora. La consulta pública `GET /api/board/{org}` solo devuelve número y estado agregado. El modo de cocina oculta los importes de los tickets. No se puede cerrar una temporada con una caja abierta o una comanda pendiente.
+
+## Invitados y acceso por evento
+
+La migración 0012 incorpora monederos de invitado, movimientos, compras web, entradas y accesos. Las claves de presentación son aleatorias. Se localizan por huella y se cifran para su recuperación autorizada. El enlace de recarga lleva el secreto en el fragmento y se trata como un título al portador. El contacto opcional se cifra. El registro de edad guarda el resultado y la hora. El terminal móvil exige un monedero vinculado a la propia cuenta y no puede dar por hecha una comprobación presencial.
+
+La compra pública de demostración en `/api/visitor/{org}` exige habilitar invitados y TPV y deduplica la clave de petición. En producción necesitará confirmación del proveedor antes de acreditar puntos. El resto de acciones de caja y puerta usa `/api/visitors/{org}/{yr}` y la revisión de la cábila. Un QR de entrada y un monedero son credenciales distintas. La validación en puerta registra el paso y comprueba horario, aforo y reutilización en una misma transacción. La impresión está preparada en CSS, pendiente de comprobar en impresoras físicas.

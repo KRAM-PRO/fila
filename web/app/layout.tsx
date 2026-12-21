@@ -8,6 +8,7 @@ import "./billing.css";
 import "./points.css";
 import "./operations.css";
 import "./pos.css";
+import "./visitors.css";
 import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Filà · Gestión de cábilas",

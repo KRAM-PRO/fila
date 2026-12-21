@@ -161,3 +161,11 @@ Para habilitar el reconocimiento desde el código fuente en macOS, con las herra
 4. Si activas los pedidos móviles, el socio puede abrir **Pedir desde el móvil** o utilizar el enlace generado en **QR de mesa**. Elige recogida o mesa según las opciones habilitadas. El servicio local se limita al equipo de la demo. Los pedidos por móvil siempre generan comanda. Las fotos y los horarios son opcionales.
 5. En **Cocina**, filtra por zona, revisa las notas o imprímelas y cambia el estado de recibida a preparación, lista y entregada. La **Pantalla de recogida** agrupa las zonas de un pedido y se actualiza cada cinco segundos. Una sola zona pendiente mantiene el pedido en preparación.
 6. La pestaña **Tickets** permite imprimir copias. Solo administración puede devolver un ticket completo y decidir si se repone stock. Las ventas en euros se devuelven antes de cerrar su caja. Para el arqueo, cuenta el efectivo de barra, incluido el fondo. Si hay descuadre explica el motivo. El arqueo de barra no incluye las recargas de monedero ni los recibos de cuota.
+
+## Invitados y entradas
+
+En **Invitados y entradas → Reglas** elige la equivalencia, el límite acumulado de recargas por monedero y la política de alcohol. Activa la tienda para probar la compra web sin cuenta. Pulsa **Abrir tienda de invitados** en el mismo ordenador y usa cantidades en euros enteros. Todos los cobros son simulados. Para la venta en caja deja vacío el campo de código si quieres un monedero nuevo. Pega el código para recargar.
+
+Guarda el enlace privado después de comprar. El primer QR del ticket identifica el monedero en la barra y el segundo permite ver y recargar su saldo. Cualquiera con el código puede usarlo. Puedes bloquearlo y vincularlo una vez desde una cuenta con el rol de invitado. Si eliges comprobación presencial de edad, indica el resultado en caja sin guardar el documento. Una marca de menor impide comprar alcohol. Al imprimir, selecciona el ancho y la impresora desde el navegador.
+
+En **Entradas** configura el tipo de pase y la venta anticipada de un evento. Emite una entrada y prueba el QR en **Control de acceso → Control de aforo** dentro del horario. Registra la salida antes de volver a entrar si se admite reentrada. La anulación de una entrada sin usar invalida su QR y no mueve dinero real.

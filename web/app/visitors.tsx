@@ -1,0 +1,704 @@
+import { FormEvent, useState, useEffect } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import {
+  ScanLine,
+  Printer,
+  Copy,
+  WalletCards,
+  Ticket,
+  LogIn,
+  LogOut,
+  Check,
+  LockKeyhole,
+} from "lucide-react";
+import { api, id, money, when } from "./model";
+import type { GuestCard } from "./visitor-model";
+import {
+  PanelProps,
+  fields,
+  input,
+  pick,
+  check,
+  tabs,
+  usePanel,
+} from "./operations";
+import { Modal } from "./common";
+import { Scanner } from "./forms";
+
+function paper(card: GuestCard, name: string, org: string) {
+  const event = card.pass.startsWith("E-");
+  return (
+    <div className="ticket-copy visitor-print">
+      <strong>{name}</strong>
+      <p>{event ? "Entrada · " + card.name : "Monedero de invitado"}</p>
+      <QRCodeSVG value={card.pass} size={146} level="M" />
+      <b>{event ? card.label : card.balance + " pt"}</b>
+      <small>
+        {event ? money(card.cents || 0) : "#" + (card.code || "")} ·
+        Demostración
+      </small>
+      {!event && (
+        <>
+          <small>Consulta y recarga</small>
+          <QRCodeSVG
+            value={
+              location.origin + "/invitado?cabila=" + org + "#" + card.pass
+            }
+            size={88}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+function GuestPass({
+  card,
+  name,
+  org,
+}: {
+  card: GuestCard;
+  name: string;
+  org: string;
+}) {
+  const [width, size] = useState(58),
+    [copied, mark] = useState(false);
+  const event = card.pass.startsWith("E-");
+  return (
+    <div className="stack">
+      <div className={width === 58 ? "thermal-small" : "thermal-wide"}>
+        {paper(card, name, org)}
+      </div>
+      <div className="club-actions">
+        <button
+          className="link"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(card.pass);
+              mark(true);
+            } catch {
+              window.prompt("Código", card.pass);
+            }
+          }}
+        >
+          <Copy size={16} />
+          {copied ? "Copiado" : "Copiar código"}
+        </button>
+        <select
+          aria-label="Ancho del ticket"
+          className="ops-select"
+          value={width}
+          onChange={(e) => size(+e.target.value)}
+        >
+          <option value={58}>58 mm</option>
+          <option value={80}>80 mm</option>
+        </select>
+        <button className="secondary" onClick={() => window.print()}>
+          <Printer size={16} />
+          Imprimir
+        </button>
+      </div>
+      {!event && (
+        <p className="hint">
+          El primer QR sirve para consumir. El segundo abre este mismo saldo.
+          Guarda ambos en privado.
+        </p>
+      )}
+      {card.history?.length > 0 && (
+        <details>
+          <summary>Movimientos</summary>
+          {card.history.map(([time, pt, cents, method], i) => (
+            <div className="point-split" key={i}>
+              <span>
+                {method} {cents ? money(cents) : ""}
+                <small>{when(time)}</small>
+              </span>
+              <b>{pt} pt</b>
+            </div>
+          ))}
+        </details>
+      )}
+    </div>
+  );
+}
+export function GuestShop() {
+  const [org, choose] = useState(""),
+    [data, set] = useState<GuestCard>(),
+    [error, err] = useState(""),
+    [busy, wait] = useState(false),
+    [key, renew] = useState(id);
+  async function load(o: string, pass: string, cents = 0, contact = "") {
+    if (busy) return;
+    wait(true);
+    err("");
+    try {
+      const result = await api<GuestCard>(
+        "/api/visitor/" + encodeURIComponent(o),
+        { pass, cents, contact, key },
+      );
+      const code = result.pass || pass;
+      set({ ...result, pass: code });
+      if (code) history.replaceState(null, "", "#" + code);
+      renew(id());
+    } catch (e) {
+      err((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  useEffect(() => {
+    const o = new URLSearchParams(location.search).get("cabila") || "";
+    choose(o);
+    if (o) load(o, location.hash.slice(1));
+    else err("Abre el enlace de tu cábila.");
+  }, []);
+  return (
+    <main className="guest-shop">
+      <section className="card padding stack">
+        <div className="row">
+          <img alt="" src="/fila.svg" width={34} />
+          <h1>Filà</h1>
+        </div>
+        <h2>{data?.name || "Invitados"}</h2>
+        {error && <p className="error">{error}</p>}
+        {data && (
+          <>
+            {data.pass ? (
+              <>
+                <GuestPass card={data} name={data.name || ""} org={org} />
+                <button
+                  className="link"
+                  onClick={() => load(org, data.pass)}
+                  disabled={busy}
+                >
+                  Actualizar saldo
+                </button>
+              </>
+            ) : (
+              <p>Compra puntos de invitado y utiliza tu QR en la barra.</p>
+            )}
+            {data.web ? (
+              <form
+                className="stack"
+                onSubmit={(e) => {
+                  const { c, v } = fields(e);
+                  load(org, data.pass, c("amount"), v("contact"));
+                }}
+              >
+                {input(
+                  "Importe (€) · " + data.rate + " puntos por euro",
+                  "amount",
+                  10,
+                  "number",
+                  false,
+                  1,
+                )}
+                {!data.pass &&
+                  input(
+                    "Correo opcional de prueba",
+                    "contact",
+                    "",
+                    "email",
+                    true,
+                  )}
+                <p className="hint">
+                  TPV simulado. No se realizará ningún cargo. Conserva el enlace
+                  de esta página después de comprar.
+                </p>
+                <button className="primary" disabled={busy}>
+                  {data.pass ? "Recargar" : "Comprar puntos"}
+                </button>
+              </form>
+            ) : (
+              <p className="hint">
+                Las compras por web están desactivadas. Acude a caja.
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    </main>
+  );
+}
+const titles = {
+  policy: "Reglas de invitados",
+  door: "Reglas de acceso",
+  purchase: "Comprar o recargar",
+  link: "Vincular con mi cuenta",
+  verify: "Verificar edad",
+  lookup: "Consultar monedero",
+  block: "Bloquear monedero",
+  issue: "Emitir entrada",
+  revoke: "Anular entrada",
+};
+type Response = GuestCard & { inside: number };
+export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
+  const { data, org, busy, archived, gate } = props,
+    { visitors: v, rights: r } = data;
+  const {
+    tab,
+    show,
+    mode,
+    key,
+    open,
+    button,
+    modal,
+    notice,
+    send,
+    err,
+    alert,
+  } = usePanel(props, "visitors", titles);
+  const [meeting, choose] = useState(""),
+    [card, set] = useState<GuestCard>(),
+    [pass, identify] = useState(""),
+    [camera, scan] = useState(false),
+    [enter, direction] = useState(true),
+    [feedback, report] = useState("");
+  const selected =
+      v.events.find((a) => a.id === meeting) ||
+      v.events.find((a) => !!v.config.rules[a.id]) ||
+      v.events[0],
+    p = v.config.guests;
+  const door = v.config.rules[selected?.id];
+  const tabsVisible = [
+    ...(v.guest_enabled && (r.cash || r.admin || r.guest) ? ["Invitados"] : []),
+    ...(v.entry_enabled ? ["Entradas"] : []),
+  ];
+  const guests = tabsVisible[tab] === "Invitados";
+  const external = location.origin + "/invitado?cabila=" + org.org;
+  const scanner = (
+    <>
+      <label>
+        Código QR
+        <input
+          value={pass}
+          required={mode !== "purchase"}
+          placeholder={
+            mode === "purchase"
+              ? "Vacío para crear otro monedero"
+              : "Escanea o pega el código"
+          }
+          onChange={(e) => identify(e.target.value.trim())}
+        />
+      </label>
+      <button type="button" className="link" onClick={() => scan(!camera)}>
+        <ScanLine size={17} />
+        {camera ? "Cerrar cámara" : "Usar cámara"}
+      </button>
+      {camera && (
+        <Scanner
+          onRead={(s) => {
+            identify(s);
+            scan(false);
+          }}
+        />
+      )}
+    </>
+  );
+  async function save(e: FormEvent<HTMLFormElement>) {
+    const { v, n, f, c } = fields(e),
+      action = mode;
+    let change: object = { action, pass };
+    switch (mode) {
+      case "policy":
+        change = {
+          action,
+          guests: {
+            rate: n("rate"),
+            cap: c("cap"),
+            age: v("age"),
+            web: f.has("web"),
+            verify_hours: n("hours"),
+          },
+        };
+        break;
+      case "door":
+        change = {
+          action,
+          meeting: selected.id,
+          rule: {
+            price: c("price"),
+            paid: f.has("paid"),
+            pass_only: f.has("pass_only"),
+            reentry: f.has("reentry"),
+            advance: f.has("advance"),
+          },
+        };
+        break;
+      case "purchase":
+        change = {
+          action,
+          pass,
+          cents: c("amount"),
+          method: v("method"),
+          contact: v("contact"),
+          link: r.guest && !r.cash && !pass,
+        };
+        break;
+      case "verify":
+        change = { action, pass, age: v("age") };
+        break;
+      case "issue":
+        change = {
+          action,
+          meeting: selected.id,
+          description: v("description"),
+          method: v("method"),
+        };
+        break;
+      case "revoke":
+        change = { action, id: key };
+        break;
+    }
+    const result = (await send(change)) as Response | null;
+    if (result) {
+      if (result.pass) set(result);
+      identify("");
+      scan(false);
+    }
+  }
+  const eventPicker = selected ? (
+    <div className="stack">
+      <label>
+        Evento
+        <select
+          value={selected.id}
+          onChange={(e) => {
+            choose(e.target.value);
+            report("");
+            err("");
+          }}
+        >
+          {v.events.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.title} · {m.begins.slice(0, 10)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="hint">
+        {selected.begins.replace("T", " ")} —{" "}
+        {selected.finishes.replace("T", " ")}
+      </p>
+      {(gate || r.admin || r.cash) && (
+        <div className="visit-stats">
+          <div>
+            <small>Dentro</small>
+            <b>
+              {selected.inside} / {selected.capacity || "∞"}
+            </b>
+          </div>
+          <div>
+            <small>Accesos</small>
+            <b>{selected.visits}</b>
+          </div>
+          <div>
+            <small>Emitidas</small>
+            <b>{selected.issued}</b>
+          </div>
+        </div>
+      )}
+    </div>
+  ) : (
+    <p className="empty">No hay eventos con acceso disponible.</p>
+  );
+  if (gate)
+    return (
+      <section className="card padding stack gate-visit">
+        <h2>Control de aforo</h2>
+        {eventPicker}
+        {door && !archived && (
+          <form
+            className="stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              report("");
+              err("");
+              const result = (await send({
+                action: "scan",
+                pass,
+                meeting: selected.id,
+                enter,
+              })) as Response | null;
+              if (result)
+                report(
+                  (enter ? "Entrada registrada" : "Salida registrada") +
+                    " · " +
+                    result.label +
+                    " · " +
+                    result.inside +
+                    " dentro",
+                );
+              identify("");
+              scan(false);
+            }}
+          >
+            <div className="pos-methods">
+              {[true, false].map((t) => (
+                <button
+                  type="button"
+                  key={String(t)}
+                  aria-pressed={enter === t}
+                  onClick={() => {
+                    direction(t);
+                    report("");
+                    err("");
+                  }}
+                >
+                  {t ? <LogIn size={16} /> : <LogOut size={16} />}
+                  {t ? "Entrada" : "Salida"}
+                </button>
+              ))}
+            </div>
+            {scanner}
+            <button className="primary" disabled={!pass || busy}>
+              Registrar {enter ? "entrada" : "salida"}
+            </button>
+            {alert}
+            {feedback && (
+              <strong role="status" className="note row">
+                <Check size={18} />
+                {feedback}
+              </strong>
+            )}
+          </form>
+        )}
+        {selected && !door && (
+          <p className="hint">Activa el acceso en Invitados y entradas.</p>
+        )}
+      </section>
+    );
+  return (
+    <div className="billing ops stack">
+      {notice}
+      <section className="card">
+        {tabs(tabsVisible, tab, (i) => {
+          show(i);
+          identify("");
+          scan(false);
+        })}
+        <div className="padding stack">
+          {guests ? (
+            <>
+              <div className="line bill-wrap">
+                <h2>Monederos de invitado</h2>
+                {r.admin && button("policy", "", "Reglas")}
+              </div>
+              <p className="hint">
+                Un euro equivale a {p.rate} pt.{" "}
+                {p.web ? "Compra web habilitada." : "Compra web desactivada."}{" "}
+                Los cobros son simulados.
+              </p>
+              <div className="club-actions">
+                {(r.cash || (r.guest && p.web)) &&
+                  button("purchase", "", "Comprar o recargar", "primary")}
+                {(r.guest || r.cash) && button("lookup", "", "Consultar QR")}
+                {r.guest && button("link", "", "Vincular")}
+                {r.cash && button("verify", "", "Comprobar edad")}
+                {(r.admin || r.guest) &&
+                  button("block", "", "Bloquear", "link")}
+              </div>
+              {v.visitors.map((a, i) => (
+                <div className="bill-record" key={a.pass}>
+                  <strong>
+                    Monedero {i + 1} · {a.balance} pt
+                  </strong>
+                  <button
+                    className="link"
+                    onClick={async () => {
+                      const result = (await send({
+                        action: "lookup",
+                        pass: a.pass,
+                      })) as GuestCard | null;
+                      if (result) set(result);
+                    }}
+                  >
+                    Ver QR
+                  </button>
+                </div>
+              ))}
+              {p.web && (
+                <div className="guest-link">
+                  <QRCodeSVG size={110} value={external} />
+                  <div>
+                    <strong>Compra sin cuenta</strong>
+                    <p className="hint">
+                      Este QR abre la tienda de la cábila. La demo local solo es
+                      accesible en este equipo.
+                    </p>
+                    <a
+                      className="link"
+                      target="_blank"
+                      rel="noreferrer"
+                      href={external}
+                    >
+                      Abrir tienda de invitados
+                    </a>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {eventPicker}
+              {selected && (
+                <div className="club-actions">
+                  {r.admin && r.gate && button("door", "", "Configurar acceso")}
+                  {door &&
+                    (r.cash || r.wallet || r.guest) &&
+                    button("issue", "", "Emitir entrada", "primary")}
+                </div>
+              )}
+              {door && (
+                <p className="hint">
+                  {money(door.price)} ·{" "}
+                  {door.pass_only ? "Exige entrada" : "Admite carnet"} ·{" "}
+                  {door.reentry ? "Con reentrada" : "Un solo acceso"}
+                </p>
+              )}
+              {v.tickets
+                .filter((a) => a.meeting === selected?.id)
+                .map((a) => (
+                  <div key={a.id} className="bill-record">
+                    <div>
+                      <strong>{a.label}</strong>
+                      <small>
+                        {a.method} · {money(a.cents)}
+                      </small>
+                    </div>
+                    {a.revoked ? (
+                      <small>Anulada</small>
+                    ) : (
+                      <div className="club-actions">
+                        {!!a.pass && (
+                          <button
+                            className="link"
+                            onClick={() =>
+                              set({
+                                ...a,
+                                name: selected.title,
+                                history: [],
+                                balance: 0,
+                                code: "",
+                              })
+                            }
+                          >
+                            Ver QR
+                          </button>
+                        )}
+                        {r.admin && button("revoke", a.id, "Anular", "link")}
+                      </div>
+                    )}
+                  </div>
+                ))}
+            </>
+          )}
+        </div>
+      </section>
+      {card && (
+        <Modal
+          title={
+            card.pass.startsWith("E-") ? "Entrada" : "Monedero de invitado"
+          }
+          close={() => set(undefined)}
+        >
+          <GuestPass card={card} name={org.label} org={org.org} />
+        </Modal>
+      )}
+      {modal(
+        save,
+        <>
+          {mode === "policy" && (
+            <>
+              {input("Puntos por euro", "rate", p.rate, "number", false, 1)}
+              {input("Límite (€) · 0 sin límite", "cap", p.cap / 100, "money")}
+              {pick(
+                "Alcohol",
+                "age",
+                {
+                  block: "Bloquear",
+                  each: "Comprobar en cada venta",
+                  desk: "Verificar en caja o con pulsera",
+                },
+                p.age,
+              )}
+              {input(
+                "Vigencia de la comprobación (horas)",
+                "hours",
+                p.verify_hours,
+                "number",
+                false,
+                1,
+              )}
+              {check("Admitir compra web por TPV simulado", "web", p.web)}
+            </>
+          )}
+          {mode === "door" && (
+            <>
+              {input(
+                "Precio (€) · 0 para acceso gratuito",
+                "price",
+                (door?.price || 0) / 100,
+                "money",
+              )}
+              {check("Exigir cuota al día al usar carnet", "paid", door?.paid)}
+              {check("Solo con entrada", "pass_only", door?.pass_only)}
+              {check("Permitir reentrada tras salir", "reentry", door?.reentry)}
+              {check("Venta anticipada", "advance", door?.advance)}
+            </>
+          )}
+          {["lookup", "link", "verify", "block", "purchase"].includes(mode) &&
+            scanner}
+          {mode === "verify" &&
+            pick("Comprobación presencial", "age", {
+              unknown: "Sin verificar",
+              minor: "Menor",
+              adult: "Mayor de edad",
+              band: "Pulsera de mayor de edad",
+            })}
+          {mode === "block" && (
+            <p className="hint">
+              Se bloqueará el consumo y la recarga de este QR.
+            </p>
+          )}
+          {mode === "purchase" && (
+            <>
+              {input("Importe (€)", "amount", 10, "number", false, 1)}
+              {pick("Método simulado", "method", {
+                ...(r.cash ? { Efectivo: "Efectivo" } : {}),
+                ...(r.tpv ? { TPV: "TPV" } : {}),
+              })}
+              {!pass &&
+                input(
+                  "Correo opcional de prueba",
+                  "contact",
+                  "",
+                  "email",
+                  true,
+                )}
+            </>
+          )}
+          {mode === "issue" && door && (
+            <>
+              {input("Nombre o referencia", "description")}
+              {pick("Método simulado", "method", {
+                ...(door.price > 0
+                  ? {
+                      ...(r.cash ? { Efectivo: "Efectivo" } : {}),
+                      ...(r.tpv ? { TPV: "TPV" } : {}),
+                    }
+                  : { Gratis: "Gratis" }),
+                ...(r.admin ? { Invitación: "Invitación" } : {}),
+              })}
+            </>
+          )}
+          {mode === "revoke" && (
+            <p>
+              El QR dejará de permitir el acceso. Solo se pueden anular entradas
+              sin uso.
+            </p>
+          )}
+        </>,
+      )}
+    </div>
+  );
+}

@@ -119,6 +119,14 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
             axum::routing::post(auth::pos::change),
         )
         .route("/api/board/{org}", get(auth::pos::board))
+        .route(
+            "/api/visitors/{org}/{yr}",
+            axum::routing::post(auth::visitors::change),
+        )
+        .route(
+            "/api/visitor/{org}",
+            axum::routing::post(auth::visitors::web),
+        )
         .route("/api/demo", get(auth::team::index))
         .route(
             "/api/demo/icon/preview",
@@ -236,6 +244,7 @@ async fn summary(
         }
     }
     let club = auth::club::read(&mut tx, &org, yr, &r, &members).await?;
+    let visitors = auth::visitors::overview(&mut tx, &org, yr, &r, &u, &vault).await?;
     let pos = auth::pos::overview(&mut tx, &org, yr, &r, &u).await?;
     let mut inventory = Value::Null;
     if r.catalog || r.bar || r.kitchen || r.guest || r.wallet || r.cash {
@@ -272,6 +281,6 @@ async fn summary(
     let notices = auth::platform::notices(&mut tx, &org).await?;
     tx.commit().await?;
     Ok(Json(
-        json!({"pos":pos,"inventory":inventory,"purse":purse,"billing":billing,"club":club,"revision":revision,"supportPending":support_pending,"notices":notices,"season":season,"members":members,"fees":fees,"items":items,"entries":entries,"rights":r}),
+        json!({"visitors":visitors,"pos":pos,"inventory":inventory,"purse":purse,"billing":billing,"club":club,"revision":revision,"supportPending":support_pending,"notices":notices,"season":season,"members":members,"fees":fees,"items":items,"entries":entries,"rights":r}),
     ))
 }

@@ -490,6 +490,7 @@ export function Wallet({
 export function Items({
   data,
   guest = false,
+  visitor = false,
   items,
   edit,
   cart,
@@ -497,12 +498,16 @@ export function Items({
   data?: Data;
   items: Item[];
   guest?: boolean;
+  visitor?: boolean;
   edit?: (i: Item) => void;
   cart?: Record<string, number>;
 }) {
   return (
     <div className="items">
       {items.map((i) => {
+        const price =
+          (visitor ? data?.pos?.config.guest[i.id]?.[1] : undefined) ??
+          data?.inventory?.products[i.id]?.price;
         const Icon =
           {
             agua: GlassWater,
@@ -548,10 +553,7 @@ export function Items({
               </small>
             )}
             <b>
-              {i.cost} pt{" "}
-              {data?.inventory?.products[i.id]?.price
-                ? " · " + money(data.inventory.products[i.id].price)
-                : ""}
+              {i.cost} pt {price ? " · " + money(price) : ""}
             </b>
           </button>
         );

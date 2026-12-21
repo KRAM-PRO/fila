@@ -1,0 +1,66 @@
+.guest-shop {
+  width: min(94%, 480px);
+  margin: clamp(20px, 7vh, 80px) auto;
+  padding: 0;
+  display: block;
+}
+.guest-shop h1 {
+  font-size: 24px;
+  margin: 0;
+}
+.visitor-print {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  background: white;
+  color: #1b2533;
+  border: 1px dashed #c3ccce;
+  border-radius: 12px;
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+.visit-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.visit-stats div {
+  background: var(--soft, #f2f6f7);
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.visit-stats b {
+  font-size: 1.2em;
+}
+.guest-link {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  flex-wrap: wrap;
+}
+.guest-link div {
+  flex: 1;
+  min-width: min(100%, 210px);
+}
+.guest-link svg {
+  background: white;
+  padding: 6px;
+}
+.gate-visit {
+  margin-top: 20px;
+  max-width: 680px;
+}
+@media print {
+  body:has(.ticket-copy) .thermal-small .ticket-copy {
+    width: 55mm;
+  }
+  body:has(.ticket-copy) .thermal-wide .ticket-copy {
+    width: 77mm;
+  }
+}
