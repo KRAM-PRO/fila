@@ -2,7 +2,18 @@
 
 **Solo para datos ficticios.** El servidor comprueba la cuenta, la cábila y los permisos en cada operación. La aplicación escucha en la dirección local de este equipo. Los pagos se simulan y pueden quedar pendientes de confirmación. No se conectan con bancos.
 
-## Abrir la demostración
+## Empezar con el instalador de Mac
+
+1. Necesitas un Mac con Apple Silicon y macOS 14 o posterior. El paquete `Fila-0.15.0-Mac-arm64.pkg` contiene la aplicación, la web y el servidor. No necesitas instalar Rust, Node.js ni una base de datos. La distribución es para pruebas internas. La aplicación lleva firma ad hoc y el paquete carece de firma Developer ID y notarización. macOS puede impedir la apertura. Si ocurre, usa la versión desde código en un entorno de desarrollo de confianza.
+2. Cierra cualquier servidor de Filà que utilice los puertos 3275 o 4275. Abre el paquete y sigue el instalador. Al terminar, abre **Fila** en Aplicaciones. La instalación no inicia servicios permanentes.
+3. Elige **Explorar demo** para recorrer las tres cábilas y los 500 socios ficticios. Elige **Abrir piloto** para crear una cábila desde cero. El piloto no admite datos de ejemplo ni TPV simulado. Registra efectivo y domiciliaciones únicamente como pruebas. Ningún modo mueve dinero real.
+4. Mantén abierta la ventana de Filà mientras trabajas. La aplicación abre el navegador en `http://localhost:3275`. Completa la primera alta como se explica más abajo. Cada entorno necesita su propia alta. No hay cuentas ni contraseñas de fábrica.
+5. Pulsa **Salir** para detener los servicios. Antes de cambiar de entorno, sincroniza cualquier operación pendiente, cierra las pestañas anteriores y vuelve a abrir la aplicación. La primera vez que se inicia cada entorno se crea una base nueva.
+6. **Carpeta de datos** abre `~/Library/Application Support/Filà/`. Dentro de `Demo` y `Piloto` encontrarás por separado la base SQLite, la clave local y el registro `inicio.log`. Las bases se llaman `fila-demo.sqlite` y `fila.sqlite`. Las copias cifradas requieren la clave correspondiente. Protege las claves y guárdalas separadas de las copias. Instalar la aplicación no importa los datos de una demo iniciada desde el código.
+
+La opción **Guía de uso** abre este mismo texto. Los ejemplos de terminal y los enlaces a archivos del proyecto se refieren al directorio del código fuente. Para probar las funciones de cobro con tarjeta, venta de invitado por web y recarga por TPV selecciona la demo. Las integraciones que requieren certificados, claves, red o un agente externo se configuran aparte desde el código.
+
+## Abrir la demostración desde el código
 
 Si los terminales de Filà están activos, abre [el panel local](http://localhost:3275). El servidor de la API tiene un [indicador de estado](http://127.0.0.1:4275/api/health).
 
@@ -26,13 +37,22 @@ Necesitas Rust estable con Cargo y Node.js con npm. La compilación de WebAuthn 
 
 Los permisos adicionales de catálogo, configuración o alta en caja se asignan por cábila. Para un terminal compartido, asigna el rol explícito de cajero o camarero a la cuenta operativa y configura su PIN en **Mi cuenta**. Pulsa **Cambiar turno** en el terminal. Al entrar con correo y PIN solo se habilitan las funciones de caja o barra de esa cábila. Para salir del modo terminal, cierra la sesión. El calendario permite limitar estos permisos al horario asignado.
 
+## Mi cuenta y privacidad
+
+- El **Idioma del menú** se guarda por cuenta y cábila. Puedes elegir castellano, valenciano, inglés o el valor de la organización. La administración de plataforma puede editar los títulos. El cuerpo de las pantallas sigue en castellano.
+- Dentro de una cábila, abre **Mi cuenta → Privacidad y documentos**. En **Administrar**, el administrador puede pedir texto, PDF de hasta 512 KiB, consentimiento o autorización de un menor. Cada campo tiene un plazo de 1 a 3650 días y visibilidad privada o compartida con administración. Cerrar el campo impide nuevas respuestas.
+- En **Mi ficha** responde con datos ficticios. Las declaraciones requieren aceptación y el nombre de la cuenta. Las autorizaciones de menores exigen la ficha del titular adulto de la familia. Esta firma registra la declaración dentro de la sesión. No verifica la identidad civil o la tutela ni usa un prestador de firma electrónica.
+- En **Registros** puedes consultar o retirar una respuesta. Los contenidos se cifran con la clave local. Pasado el plazo dejan de estar disponibles y el servidor los elimina en su revisión horaria. Las copias antiguas siguen teniendo su propio ciclo de conservación. No uses documentos reales ni abras adjuntos de origen desconocido.
+- La descarga JSON incluye datos de la cuenta y la ficha, movimientos del socio y respuestas de esta sección, incluidos los PDF en base64. El archivo queda sin cifrar. La solicitud de supresión se refiere únicamente a los campos y documentos adicionales, incluidos los privados. El administrador puede atenderla sin leerlos. La cuenta, los movimientos y los registros de actividad se mantienen.
+- La configuración de la plataforma incluye un borrador de plan por temporada, evento o socio. Los importes, umbrales, descuentos y comisiones sirven para planificación. El programa no factura por el uso de Filà.
+
 ## Gestión de la plataforma
 
-La cuenta central entra al [panel de plataforma](http://localhost:3275/). Al abrir una cábila verás sus menús locales. Puedes regresar con **Plataforma**. Si creas una cábila vacía solo tendrá una temporada. La casilla de demostración añade 45 socios ficticios, tres temporadas y un catálogo con códigos independientes.
+La cuenta central entra al [panel de plataforma](http://localhost:3275/). Al abrir una cábila verás sus menús locales. Puedes regresar con **Plataforma**. Si creas una cábila vacía solo tendrá una temporada. En la demo, la casilla de demostración añade 45 socios ficticios, tres temporadas y un catálogo con códigos independientes.
 
 - **Delegación**. Cuando se incorpora el primer administrador local, la cuenta central pierde su pertenencia a esa cábila y se cancelan las invitaciones pendientes que emitió. Conviene invitar primero al administrador local para que organice su propio equipo. El cambio también se aplica al actualizar instalaciones con administradores locales existentes.
 - **Soporte**. Elige la cábila delegada y escribe el motivo. El administrador local dispone de 24 horas para aprobar en **Equipo y roles**. Durante 30 minutos, la plataforma puede consultar fechas y métodos de cobro y los totales de cuentas, invitaciones y productos agotados. Ambas partes pueden cancelar el acceso en cualquier momento. Cada operación queda registrada.
-- **Configuración**. El botón de ajustes permite habilitar seis módulos, TPV y domiciliación simulados. También puedes cambiar el idioma de la navegación y seis etiquetas propias de la entidad. Guardar la configuración cierra los turnos con PIN de esa cábila.
+- **Configuración**. El botón de ajustes permite habilitar seis módulos, TPV y domiciliación simulados. También puedes cambiar el idioma de la navegación y las etiquetas propias de la entidad. Guardar la configuración cierra los turnos con PIN de esa cábila.
 - **Suspensión**. Indica un motivo. La suspensión cancela turnos con PIN, soporte e invitaciones pendientes. Se conservan las pertenencias y los datos. Tras reactivar, crea nuevas invitaciones si hacen falta.
 - **Comunicados**. Publica durante 1 a 90 días para una cábila o para todas. Los avisos se muestran dentro de la aplicación al cargar o actualizar la cábila. Puedes retirarlos antes de la fecha de vencimiento.
 - **Estado del sistema**. Consulta los errores de la API desde el último inicio, la actividad por cábila y el estado del servidor. Las sesiones con una versión anterior siguen pendientes hasta que vuelvan a cargar la temporada actual. La sincronización con servidores remotos está pendiente.
@@ -88,7 +108,7 @@ El color y el icono se aplican por cábila. El modo claro u oscuro se elige con 
 
 SQLite persiste en `data/fila-demo.sqlite`, excluido de Git. La carga inicial crea tres cábilas, tres temporadas y 500 socios ficticios en total. Las cuotas familiares comparten saldo por defecto. El inicio de la temporada de muestra es el 1 de septiembre y las fechas de cobro se comparan en UTC.
 
-El directorio de datos se puede separar del código con `FILA_DATA_DIR`. Usa un directorio dedicado a Filà. El servidor limita sus permisos al usuario en sistemas Unix. Si omites la variable se utiliza `data/`. Por ejemplo, para probar una instalación independiente desde la raíz del proyecto puedes usar `FILA_DATA_DIR=data/prueba ./scripts/demo.sh`. Así se mantienen los datos fuera de los archivos que se reemplazarán al actualizar el futuro instalable.
+El directorio de datos se puede separar del código con `FILA_DATA_DIR`. Usa un directorio dedicado a Filà. El servidor limita sus permisos al usuario en sistemas Unix. Si omites la variable se utiliza `data/`. Por ejemplo, para probar una instalación independiente desde la raíz del proyecto puedes usar `FILA_DATA_DIR=data/prueba ./scripts/demo.sh`. Así se mantienen los datos fuera de los archivos que se reemplazarán al actualizar el instalable.
 
 En **Copias de seguridad** la cuenta central puede crear y verificar copias de toda la base SQLite de esta instalación, hasta 128 MiB por base. El listado identifica la carpeta `copias/<instancia>/` dentro del directorio de datos. Son archivos cifrados `.fila`. Para protegerte de averías, guarda otra copia en un medio independiente. El botón **Restaurar** requiere la contraseña y crea `restaurada-<identificador>.sqlite` en la carpeta de datos. La base actual sigue activa. El archivo restaurado es una base SQLite sin cifrado de archivo y contiene los datos de la fecha de la copia. Protege su acceso. Se eliminan sesiones, invitaciones, enlaces de solicitud, códigos de recuperación, autorizaciones de soporte y solicitudes de autenticación pendientes. Conserva el autenticador vinculado a la fecha de la copia y revisa las cuentas y permisos antes de usar esa base. Tras iniciar sesión en la base recuperada, usa **Mi cuenta → Renovar códigos de recuperación** y guarda el nuevo juego en un lugar seguro.
 
@@ -120,9 +140,9 @@ El código original incorpora seis referencias estáticas de procedencia en la c
 ## Verificación y alcance
 
 - Con la web detenida, `./scripts/demo.sh check` ejecuta las pruebas de integración sobre SQLite en memoria y en archivos temporales, prueba la lectura de las importaciones, revisa los tipos y compila Next.js.
-- La API se inicia exclusivamente con `FILA_DEMO=1`. Los scripts lo activan para el proceso local.
+- La API requiere exactamente una modalidad. El script de demostración utiliza `FILA_DEMO=1`. Para el piloto vacío usa `FILA_LOCAL=1 cargo run --locked` y, en otra terminal, `./scripts/demo.sh web`. La carpeta predeterminada del piloto es `data/local`.
 - El controlador PostgreSQL está incluido. Para probarlo utiliza una base nueva y exclusiva de demostración en `FILA_DEMO_DATABASE_URL`. Al arrancar se aplican migraciones y se cargan datos ficticios. No apuntes a información real. Cambiar la conexión no copia los datos de SQLite.
-- La web tiene manifiesto e icono. Quedan pendientes el funcionamiento desconectado, la sincronización entre puestos, los accesos con Google y Apple, el envío de enlaces de inicio de sesión, los proveedores de pagos, la validación en dispositivos Wallet y las comunicaciones externas.
+- La web tiene manifiesto e icono. El canje sin conexión requiere una pantalla previamente cargada y la política correspondiente. Quedan pendientes la replicación entre servidores, los accesos con Google y Apple, el envío de enlaces de inicio de sesión, los proveedores de pagos, la validación en dispositivos Wallet y las comunicaciones externas.
 
 Consulta [las 45 decisiones](requisitos.md) y [el diseño técnico](arquitectura.md) para distinguir la versión ejecutable del alcance completo.
 

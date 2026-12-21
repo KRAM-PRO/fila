@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, FormEvent, ReactNode } from "react";
+import { Privacy } from "./privacy";
 import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowRight,
@@ -42,6 +43,7 @@ const permissions: Record<string, string> = {
 };
 export const roleName = (r: string) => labels[r] || r;
 type Status = {
+  local: boolean;
   first: boolean;
   active: boolean;
   locked: boolean;
@@ -371,7 +373,9 @@ export function Gate({ children }: { children: ReactNode }) {
         )}
         <small className="auth-footer">
           <LockKeyhole size={13} />
-          Entorno local · Datos de demostración
+          {s.local
+            ? "Piloto local · Sin TPV real"
+            : "Entorno local · Datos de demostración"}
         </small>
       </div>
     </div>
@@ -696,6 +700,34 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
       <section className="card padding stack">
         <h2>{who.name}</h2>
         <div className="hint">{who.email}</div>
+        {org && !who.terminal && (
+          <>
+            <label>
+              Idioma del menú
+              <select
+                disabled={busy}
+                defaultValue={org.rights.locale}
+                onChange={async (e) => {
+                  const locale = e.target.value;
+                  wait(true);
+                  try {
+                    await api("/api/menu/" + org.org, { locale });
+                    window.location.reload();
+                  } catch (e) {
+                    err(message(e));
+                    wait(false);
+                  }
+                }}
+              >
+                <option value="">Usar el idioma de la cábila</option>
+                <option value="es">Castellano</option>
+                <option value="va">Valencià</option>
+                <option value="en">English</option>
+              </select>
+            </label>
+            <Privacy key={org.org} org={org} />
+          </>
+        )}
         {data && (
           <div className="note row">
             <Shield size={18} />

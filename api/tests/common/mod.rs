@@ -6,7 +6,7 @@ use axum::{
     middleware::{Next, from_fn},
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as B64};
-use fila_api::{app, auth::now, init};
+use fila_api::{app, auth::now};
 use sha2::{Digest, Sha256};
 use sqlx::AnyPool;
 pub async fn fixture(pool: &AnyPool, id: &str, role: &str, member: Option<i64>) {
@@ -38,4 +38,21 @@ pub async fn demo() -> Router {
             .insert("x-fila-client", HeaderValue::from_static("web"));
         next.run(r).await
     }))
+}
+
+pub async fn init(url: &str) -> Result<AnyPool, Box<dyn std::error::Error>> {
+    if url == "sqlite::memory:"
+        && let Ok(db) = std::env::var("FILA_TEST_DATABASE_URL")
+    {
+        assert!(db.starts_with("postgres://") || db.starts_with("postgresql://"));
+        let schema = format!("fila_test_{}", uuid::Uuid::new_v4().simple());
+        let p = sqlx::PgPool::connect(&db).await?;
+        sqlx::query(&format!("CREATE SCHEMA {schema}"))
+            .execute(&p)
+            .await?;
+        p.close().await;
+        let separator = if db.contains('?') { '&' } else { '?' };
+        return fila_api::init(&format!("{db}{separator}options[search_path]={schema}")).await;
+    }
+    fila_api::init(url).await
 }

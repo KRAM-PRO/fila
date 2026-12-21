@@ -139,10 +139,11 @@ pub(super) async fn dashboard(
             i64,
             i64,
             i64,
+            String,
         ),
     >(
         "SELECT o.org,o.label,o.accent,p.paused,p.sample,p.disabled,p.locale,p.labels,p.version,
-        CAST(CASE WHEN m.uid IS NULL THEN 0 ELSE 1 END AS BIGINT),COALESCE(e.last_at,0)
+        CAST(CASE WHEN m.uid IS NULL THEN 0 ELSE 1 END AS BIGINT),COALESCE(e.last_at,0),p.plan_draft
         FROM demo_org o JOIN org_policy p ON p.org=o.org
         LEFT JOIN membership m ON m.uid=$1 AND o.org=m.org
         LEFT JOIN (SELECT org,MAX(instant) last_at FROM access_event GROUP BY org) e ON o.org=e.org
@@ -152,15 +153,28 @@ pub(super) async fn dashboard(
     .fetch_all(&mut *conn)
     .await?;
     let mut orgs = vec![];
-    for (org, label, accent, paused, sample, disabled, locale, labels, version, managed, last) in
-        rows
+    for (
+        org,
+        label,
+        accent,
+        paused,
+        sample,
+        disabled,
+        locale,
+        labels,
+        version,
+        managed,
+        last,
+        draft,
+    ) in rows
     {
         let support = request(&mut conn, &org).await?;
+        let plan: Value = serde_json::from_str(&draft).map_err(fail)?;
         let labels: Value = serde_json::from_str(&labels).map_err(fail)?;
         orgs.push(
             json!({"org":org,"label":label,"accent":accent,"paused":paused==1,"sample":sample==1,
             "disabled":disabled.split_terminator(',').collect::<Vec<_>>(),"locale":locale,
-            "labels":labels,"version":version,"managed":managed==1,"last":last,"support":support}),
+            "plan":plan,"labels":labels,"version":version,"managed":managed==1,"last":last,"support":support}),
         );
     }
     let yr = crate::seed::current();
@@ -190,6 +204,7 @@ pub(super) async fn dashboard(
     .bind(now() - 43200)
     .fetch_all(&mut *conn)
     .await?;
+    let pilot = local(&mut conn).await?;
     let instance = backup::instance(&mut conn).await?;
     drop(conn);
     let supported = engine == "SQLite" && !runtime.data.as_os_str().is_empty();
@@ -200,10 +215,22 @@ pub(super) async fn dashboard(
     };
     let errors = runtime.errors.lock().map_err(fail)?.clone();
     Ok(Json(
-        json!({"orgs":orgs,"year":yr,"members":members,"fees":fees,"settled":settled,"items":items,"sales":sales,
+        json!({"local":pilot,"orgs":orgs,"year":yr,"members":members,"fees":fees,"settled":settled,"items":items,"sales":sales,
         "sync":sync,"events":events,"messages":messages,"engine":engine,"started":runtime.started,"errors":errors,
         "backups":backups,"backupEnabled":supported,"instance":instance}),
     ))
+}
+
+// Stored only in the platform panel. This model cannot activate billing.
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PlanDraft {
+    name: String,
+    basis: String,
+    threshold: i64,
+    cents: i64,
+    discount: i64,
+    commission: i64,
 }
 
 #[derive(Deserialize)]
@@ -221,6 +248,7 @@ pub(super) enum Action {
         locale: String,
         disabled: Vec<String>,
         labels: BTreeMap<String, String>,
+        plan: Option<PlanDraft>,
     },
     Publish {
         org: String,
@@ -297,6 +325,7 @@ pub(super) async fn change(
             locale,
             mut disabled,
             labels,
+            plan,
         } => {
             if !matches!(locale.as_str(), "es" | "va" | "en")
                 || disabled.iter().any(|k| !FEATURES.contains(&k.as_str()))
@@ -306,11 +335,35 @@ pub(super) async fn change(
             for (key, value) in &labels {
                 if !matches!(
                     key.as_str(),
-                    "members" | "wallet" | "bar" | "products" | "team" | "access"
+                    "members"
+                        | "wallet"
+                        | "bar"
+                        | "products"
+                        | "team"
+                        | "access"
+                        | "summary"
+                        | "history"
+                        | "settings"
+                        | "profile"
+                        | "platform"
+                        | "calendar"
+                        | "billing"
+                        | "inventory"
+                        | "counter"
+                        | "kitchen"
+                        | "orders"
+                        | "visitors"
+                        | "shifts"
+                        | "finance"
+                        | "messages"
+                        | "offline"
                 ) {
                     return Err(invalid("Etiqueta no válida."));
                 }
                 text(value, 1, 32)?;
+            }
+            if local(&mut tx).await? {
+                disabled.push("tpv".into());
             }
             disabled.sort();
             disabled.dedup();
@@ -333,10 +386,21 @@ pub(super) async fn change(
                     ));
                 }
             }
+            if let Some(p) = &plan {
+                text(&p.name, 1, 60)?;
+                if !matches!(p.basis.as_str(), "event" | "member" | "season")
+                    || !(0..=1000000).contains(&p.threshold)
+                    || !(0..=100000000).contains(&p.cents)
+                    || !(0..=10000).contains(&p.discount)
+                    || !(0..=10000).contains(&p.commission)
+                {
+                    return Err(invalid("Revisa el borrador de plan."));
+                }
+            }
             let flags = disabled.join(",");
-            changed(sqlx::query("UPDATE org_policy SET disabled=$1,locale=$2,labels=$3,version=version+1 WHERE org=$4 AND version=$5")
+            changed(sqlx::query("UPDATE org_policy SET disabled=$1,locale=$2,labels=$3,plan_draft=$6,version=version+1 WHERE org=$4 AND version=$5")
                 .bind(&flags).bind(&locale).bind(serde_json::to_string(&labels).map_err(fail)?)
-                .bind(&org).bind(version).execute(&mut *tx).await?.rows_affected())?;
+                .bind(&org).bind(version).bind(serde_json::to_string(&plan).map_err(fail)?).execute(&mut *tx).await?.rows_affected())?;
             sqlx::query("DELETE FROM access_session WHERE terminal=$1")
                 .bind(&org)
                 .execute(&mut *tx)

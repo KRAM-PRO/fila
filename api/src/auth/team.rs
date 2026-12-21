@@ -42,7 +42,7 @@ impl Rights {
 pub async fn scope(db: &mut AnyConnection, u: &User, org: &str) -> Result<Rights> {
     require(u.terminal.is_empty() || u.terminal == org)?;
     let pair: Option<(String, i64, String, String, String, String)> = sqlx::query_as(
-        "SELECT m.roles,coalesce(m.member_id,0),m.grants,p.disabled,p.locale,p.labels
+        "SELECT m.roles,coalesce(m.member_id,0),m.grants,p.disabled,COALESCE(NULLIF(m.menu_locale,''),p.locale),p.labels
          FROM membership m JOIN org_policy p ON p.org=m.org
          WHERE m.org=$1 AND m.uid=$2 AND p.paused=0",
     )
@@ -118,7 +118,7 @@ pub async fn index(State(db): State<AnyPool>, h: HeaderMap) -> Output {
     let paused:i64=sqlx::query_scalar("SELECT COUNT(*) FROM membership m JOIN org_policy p ON p.org=m.org WHERE m.uid=$1 AND p.paused=1").bind(&u.uid).fetch_one(&mut *conn).await?;
     let who = json!({"name":u.name,"email":u.email,"uid":u.uid,"root":u.root==1,"terminal":!u.terminal.is_empty()});
     Ok(Json(
-        json!({"paused":paused,"orgs":orgs,"current":crate::seed::current(),"user":who}),
+        json!({"local":local(&mut conn).await?,"paused":paused,"orgs":orgs,"current":crate::seed::current(),"user":who}),
     ))
 }
 pub async fn list(State(db): State<AnyPool>, h: HeaderMap, Path(org): Path<String>) -> Output {
@@ -380,6 +380,8 @@ pub async fn create(
         return Err(invalid("Fechas no válidas."));
     }
     let mut tx = db.begin().await?;
+    let pilot = local(&mut tx).await?;
+    require(!pilot || !input.sample)?;
     let n = sqlx::query(
         "INSERT INTO demo_org VALUES ($1,$2,'#126653','bandera') ON CONFLICT DO NOTHING",
     )
@@ -391,9 +393,10 @@ pub async fn create(
     if n == 0 {
         return Err(invalid("El identificador ya existe."));
     }
-    sqlx::query("INSERT INTO org_policy(org,sample) VALUES($1,$2)")
+    sqlx::query("INSERT INTO org_policy(org,sample,disabled) VALUES($1,$2,$3)")
         .bind(&org)
         .bind(i64::from(input.sample))
+        .bind(if pilot { "tpv" } else { "" })
         .execute(&mut *tx)
         .await?;
     if input.sample {
@@ -406,11 +409,16 @@ pub async fn create(
             .execute(&mut *tx)
             .await?;
     } else {
-        sqlx::query("INSERT INTO demo_season VALUES ($1,$2,$3,$4,'Efectivo,TPV,Domiciliación')")
+        sqlx::query("INSERT INTO demo_season VALUES ($1,$2,$3,$4,$5)")
             .bind(&org)
             .bind(crate::seed::current())
             .bind(input.starts)
             .bind(input.ends)
+            .bind(if pilot {
+                "Efectivo,Domiciliación"
+            } else {
+                "Efectivo,TPV,Domiciliación"
+            })
             .execute(&mut *tx)
             .await?;
     }
@@ -452,4 +460,32 @@ pub async fn check(
     let m = wallet::resolve(&mut conn, &org, active, &input.pass).await?;
     let (name,minor,paid):(String,i64,i64)=sqlx::query_as("SELECT m.fullname,m.minor,CAST(CASE WHEN f.paid=f.due THEN 1 ELSE 0 END AS BIGINT) FROM roster m JOIN demo_fee f ON f.org=m.org AND f.household=m.household AND m.yr=f.yr JOIN demo_member d ON d.id=m.id AND d.org=m.org JOIN club c ON c.org=m.org AND c.active=m.yr WHERE m.org=$1 AND d.pass=$2 AND m.enabled=1").bind(org).bind(m.pass).fetch_optional(&mut *conn).await?.ok_or(invalid("Carnet no válido."))?;
     Ok(Json(json!({"name":name,"minor":minor!=0,"paid":paid!=0})))
+}
+
+#[derive(Deserialize)]
+pub(super) struct MenuLocale {
+    locale: String,
+}
+pub(super) async fn menu(
+    State(pool): State<AnyPool>,
+    h: HeaderMap,
+    Path(org): Path<String>,
+    Json(body): Json<MenuLocale>,
+) -> Output {
+    let u = user(&pool, &h).await?;
+    require(u.terminal.is_empty())?;
+    if !matches!(body.locale.as_str(), "" | "es" | "va" | "en") {
+        return Err(invalid("Idioma no disponible."));
+    }
+    let mut tx = pool.begin().await?;
+    scope(&mut tx, &u, &org).await?;
+    sqlx::query("UPDATE membership SET menu_locale=$1 WHERE org=$2 AND uid=$3")
+        .bind(body.locale)
+        .bind(&org)
+        .bind(&u.uid)
+        .execute(&mut *tx)
+        .await?;
+    audit(&mut tx, &u.uid, &org, "Idioma personal del menú").await?;
+    tx.commit().await?;
+    Ok(Json(json!({"ok":true})))
 }

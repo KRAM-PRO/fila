@@ -1,0 +1,78 @@
+# Filà 0.15.0 · Informe de validación local
+
+**Resultado** · Existe un instalador de prueba para macOS 14 o posterior en Apple Silicon. Los diez módulos de las fases 6 a 15 pueden probarse en local. Este informe separa las pruebas ejecutadas de las dependencias externas y los requisitos que siguen parcialmente cubiertos. Usa datos ficticios. El piloto comienza vacío y no habilita cobros reales.
+
+## Qué se comprobó
+
+- El paquete se extrajo y se comparó con la aplicación original. Los archivos coincidieron y `codesign --verify --deep --strict` validó la firma ad hoc de la aplicación. El empaquetador mostró avisos de escritura al generar el archivo. Se ejecutaron los dos modos desde el contenido extraído, sin instalar en Aplicaciones. Tras servir las páginas y los iconos y detener los dos procesos, se volvió a verificar la firma con éxito. Falta validar la instalación interactiva y la política de confianza en un Mac distinto. El paquete no lleva firma Developer ID ni notarización.
+- Se ejecutaron 59 pruebas de Rust con SQLite. Se repitió la batería con la ruta de pruebas para PostgreSQL 17.12 en esquemas independientes. Las pruebas específicas de archivos SQLite, arranque local y codificación de equipos mantienen su ámbito. Los resultados corresponden a los mismos casos, sin sumar las repeticiones. Pasaron 9 pruebas web, TypeScript, la compilación optimizada y Clippy sin advertencias.
+- La actualización de la demo conservó 3 cábilas, 9 temporadas, 500 socios, 1.161 cuotas y 1.126 movimientos. Se compararon las filas de las tablas de negocio anteriores en ambas direcciones. Las comprobaciones de integridad y claves foráneas de SQLite pasaron. No se creó ninguna cuenta en esa base.
+- En perfiles desechables se comprobaron el primer acceso con segundo factor, la separación de claves, el piloto vacío y la demo. Se creó una copia cifrada, se verificó y se restauró como archivo independiente. Se comprobó el cierre de los dos servicios. En la web se revisaron las pantallas de administración y terminales, y se probó la creación y consulta de una respuesta privada.
+- El proxy HTTPS se probó sobre la interfaz de bucle local con un certificado temporal. Se rechazaron el anfitrión y origen incorrectos, el alta inicial desde la red y el acceso al relé. Queda la prueba entre varios equipos físicos.
+
+## Recorridos de aceptación
+
+| Caso | Resultado |
+|---|---|
+| Cuota de 300 € | Tras 50 € de efectivo, 100 € de domiciliación pendiente y 150 € de tarjeta simulada, el saldo de cuota fue cero. Al confirmar el recibo se liberaron 150 puntos una vez. |
+| Banco | La segunda importación de Norma 43 no duplicó abonos. Se ensayaron devoluciones, reintentos y conciliación. Se contrastó un XML de prueba con el esquema pain.008.001.08. |
+| Invitado | El QR de consulta y el código de cobro se vincularon al mismo saldo. Una venta de un punto redujo el monedero de 20 a 19. La impresión física queda pendiente. |
+| Edad y stock | Se bloqueó el alcohol para un menor de la familia. En la segunda barra se comprobó el descuento atómico de los ingredientes y la repetición sin duplicar la venta. |
+| Pago mixto | En las pruebas de caja se aplicaron 3 de 5 puntos a un producto de 7 € y quedaron 2,80 €. En el recorrido del instalador se cobró otra cesta con 3 puntos y 2,50 €. |
+| Permisos | El administrador mantuvo la configuración al terminar su permiso de caja. Se verificaron disponibilidad, relevo, solapamientos y fichajes. |
+| Desconexión | Se reservaron 6 puntos y se consumieron 2. El segundo envío recuperó el resultado sin duplicar el cobro. Se probaron también bloqueo, límites y conflictos. |
+| Aislamiento | Se verificó el alcance por cábila y familia, la prohibición de cambiar de modo una base ya identificada y la ausencia de muestras en el piloto. |
+
+## Cobertura de las 45 decisiones
+
+Los números corresponden a [los requisitos acordados](requisitos.md). Las pruebas locales se describen por capacidad. Una función configurada con datos sintéticos aún necesita validación en el entorno de la cábila.
+
+| Nº | Función disponible y límites |
+|---|---|
+| 01 | Administración central y varias cábilas en una instalación. Sin SaaS público ni facturación activa. |
+| 02 | Temporadas, renovación, eventos, reservas e indicadores de socios, cuotas y puntos. Comparar gastos de varios ejercicios requiere usar los informes por temporada. |
+| 03 | Una cuenta puede trabajar en varias cábilas con funciones y saldos separados. |
+| 04 | Altas, enlaces y QR de invitación, solicitudes, CSV y Excel. El correo de invitación se prepara en el cliente del operador. |
+| 05 | Cuotas individuales y familiares, base, suplementos por adulto y menor, descuento y puntos. Sin un motor de fórmulas arbitrarias o tramos de edad adicionales. |
+| 06 | QR individual, saldo común, individual o mixto, reparto y límites de consumo. |
+| 07 | Supervisión por titular, restricciones de categoría y producto, alcohol bloqueado para menores y autorizaciones de la familia. La edad depende de la ficha declarada. |
+| 08 | Fechas, pago único, plazos fijos, aportaciones y combinación de métodos. La administración puede asignar el plan elegido. |
+| 09 | Vencimientos, gracia, recargos, prórroga individual y aviso de pendiente. Los plazos usan UTC. |
+| 10 | Stripe, Redsys y Bizum son opciones del simulador. Faltan conectores transaccionales, credenciales, confirmación del proveedor y pruebas de cobro y devolución. |
+| 11 | Registro manual, IBAN, mandatos con justificante de firma externa, reintentos, remesa SEPA Core de prueba y Norma 43 en euros. Sin presentación bancaria ni proveedor automático. |
+| 12 | Devoluciones con bloqueo, reversión o deuda e historial compensatorio. |
+| 13 | Recargas por equivalencia o paquetes, bonificaciones y límites. La venta por tarjeta se simula. |
+| 14 | Caducidad de saldos, consumo por vencimiento y avisos. La nueva temporada arranca con saldo cero. |
+| 15 | Transferencias por carnet o número con destinatario, confirmación, límites y conservación del vencimiento. |
+| 16 | Tarifas propias, ubicaciones, eventos, puntos, efectivo, tarjeta simulada y cobro mixto. |
+| 17 | Invitado sin cuota, recarga, QR digital, ticket imprimible, contacto y vinculación. La tienda web está disponible con TPV simulado en la demo. |
+| 18 | Roles acumulables, permisos específicos, fondo, arqueo, descuadres y devoluciones. El arqueo de barra excluye recargas y cuotas. |
+| 19 | Disponibilidad, vacantes, relevos, horarios, permisos por turno, avisos internos y exportación de horas. |
+| 20 | Servidor local para varios puestos, HTTPS opcional y cola de canjes. No se replican bases entre una nube y otra instalación. |
+| 21 | Catálogo, unidades, recetas, costes, lotes, existencias por punto de venta, traslados, recuentos, caducidad y mermas. |
+| 22 | Proveedores, pedidos, albaranes, documentos, precios, previsión y liquidación. Apple Vision leyó una factura sintética. El operador revisa el resultado. |
+| 23 | Diario simplificado y por partida doble, presupuestos, patrocinios, reembolsos, cierres e informes. Sin presentación fiscal. |
+| 24 | Buzón interno, preferencias, avisos con la web abierta, campañas, segmentación y cola. Correo, SMS, WhatsApp y actualización de pases necesitan adaptar y probar un relé. |
+| 25 | Color, imagen o SVG, previsualización, iconos, nombres de menú y manifiesto por entidad. Pendientes dominio propio, editor completo de diseño y personalización de todos los documentos. |
+| 26 | Menús y títulos en castellano, valenciano e inglés, preferencia personal y etiquetas por cábila. Los cuerpos de los formularios siguen en castellano. |
+| 27 | QR fijo o temporal, foto, PIN, impresión, bloqueo y reemisión. Se ensayó la firma de Apple y Google con material de prueba. Faltan emisores y dispositivos reales. |
+| 28 | Lectores como teclado, formatos de 58 y 80 mm y agente Rust para ESC/POS, cajón y visor. Se probaron bytes de salida. Faltan equipos concretos y datáfonos. |
+| 29 | Comandas por zona y número, notas, alérgenos, preparación, estados y pantalla de recogida. |
+| 30 | Carta, pedidos de socio e invitado vinculado, QR de mesa, entrega, seguimiento y capacidad. El cobro de tarjeta es simulado. |
+| 31 | Entradas, invitación, anticipada, horarios, cuota, aforo, salida, reentrada y protección contra reutilización. |
+| 32 | Borrador interno por cábila con unidad de licencia, número de socios, importes, descuentos y comisiones. No genera cobros por Filà. |
+| 33 | Contraseña, segundo factor, recuperación, passkeys, PIN, inactividad, cierre y registro. Faltan Google, Apple y enlaces de acceso por correo. Las llaves requieren navegador y dispositivo compatibles. |
+| 34 | Campos privados o compartidos, PDF cifrado, consentimiento, declaración nominal del titular, caducidad, exportación y supresión de esos campos. No cubre la supresión integral de una persona, la firma certificada ni una revisión de cumplimiento. |
+| 35 | Diseño adaptable, manifiesto, modos claro y oscuro y vistas por función. Hace falta red para arrancar desde cero. |
+| 36 | Marca Filà. Sin estudio de disponibilidad de marcas o dominios. |
+| 37 | Gestión central de cábilas y módulos, diagnóstico autorizado y auditado, totales, sesiones, errores, avisos, copias y restauración en otro archivo SQLite. |
+| 38 | Datos, API, interfaz, pruebas y documentación por fase, con historial Git. |
+| 39 | Instalador de Mac, SQLite y pruebas con PostgreSQL 17. Configuración de Compose validada sin motor activo. Preparación de carga S3 en seco, sin conectar ningún depósito. Sin despliegue automático a producción. |
+| 40 | Bloqueo, riesgo limitado o reserva exclusiva con conciliación. Solo socios adultos con QR fijo sin PIN y artículos sin alcohol en una pantalla abierta. Las incidencias requieren revisión. |
+| 41 | Conversión fija o proporcional, restricciones de mezcla y redondeo por categoría o producto. |
+| 42 | Restricciones de recarga y consumo con cuota pendiente y tarifa alternativa de invitado. El saldo de cuota permanece bloqueado. |
+| 43 | Confirmación por método, envío o espera para domiciliación y justificación manual. Los estados bancarios se ensayan sin conexión al banco. |
+| 44 | Bloqueo o verificación de edad de invitados en caja o en cada venta con registro del resultado. No se almacena el DNI para esta comprobación. |
+| 45 | Demo independiente con datos sintéticos, piloto vacío, claves separadas y regeneración protegida desde el código. Los accesos dependen de cuentas y roles. |
+
+Consulta la [guía local](guia-local.md) para probar la aplicación y las [instrucciones de distribución](distribucion.md) para repetir las comprobaciones.

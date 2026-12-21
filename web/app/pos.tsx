@@ -461,7 +461,7 @@ export function Terminal({
                       value={pass}
                       onChange={(e) => token(e.target.value)}
                     />
-                    {r.admin && (
+                    {r.admin && !data.local && r.wallet && (
                       <select
                         aria-label="Carnet de prueba"
                         value={m?.pass || ""}

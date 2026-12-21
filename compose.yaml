@@ -1,0 +1,22 @@
+name: fila-local
+services:
+  piloto:
+    build:
+      context: .
+      dockerfile: packaging/docker/Dockerfile
+    ports:
+      - "127.0.0.1:3275:3275"
+    volumes:
+      - piloto:/var/lib/fila
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3275/api/health').then(r=>r.json()).then(j=>process.exit(j.mode==='local'?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+volumes:
+  piloto: {}

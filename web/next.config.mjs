@@ -1,4 +1,8 @@
 const config = {
+  // A signed app bundle is immutable, including on the first request.
+  ...(process.env.FILA_BUNDLE === "1"
+    ? { output: "standalone", experimental: { isrFlushToDisk: false } }
+    : {}),
   devIndicators: false,
   poweredByHeader: false,
   async rewrites() {

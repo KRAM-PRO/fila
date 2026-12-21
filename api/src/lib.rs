@@ -38,6 +38,9 @@ impl IntoResponse for Problem {
 type Output = Result<Json<Value>, Problem>;
 
 pub async fn init(url: &str) -> Result<AnyPool, Box<dyn std::error::Error>> {
+    init_workspace(url, true).await
+}
+pub async fn init_workspace(url: &str, demo: bool) -> Result<AnyPool, Box<dyn std::error::Error>> {
     sqlx::any::install_default_drivers();
     let sqlite = url.starts_with("sqlite:");
     let pool = AnyPoolOptions::new()
@@ -55,7 +58,21 @@ pub async fn init(url: &str) -> Result<AnyPool, Box<dyn std::error::Error>> {
         .connect(url)
         .await?;
     sqlx::migrate!("./migrations").run(&pool).await?;
-    seed::init(&pool).await?;
+    let mode = if demo { "demo" } else { "local" };
+    sqlx::query("INSERT INTO workspace_mode VALUES(1,$1) ON CONFLICT DO NOTHING")
+        .bind(mode)
+        .execute(&pool)
+        .await?;
+    if sqlx::query_scalar::<_, String>("SELECT mode FROM workspace_mode WHERE singleton=1")
+        .fetch_one(&pool)
+        .await?
+        != mode
+    {
+        return Err("La base seleccionada pertenece a otro entorno.".into());
+    }
+    if demo {
+        seed::init(&pool).await?;
+    }
     sqlx::query(
         "INSERT INTO org_policy(org,sample)
          SELECT org,CASE WHEN org IN ('lluna','alba','torres') THEN 1 ELSE 0 END
@@ -84,7 +101,14 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
     Router::new()
         .route(
             "/api/health",
-            get(|| async { Json(json!({"status":"ok","mode":"demo"})) }),
+            get(|State(db): State<AnyPool>| async move {
+                let mode = sqlx::query_scalar::<_, String>(
+                    "SELECT mode FROM workspace_mode WHERE singleton=1",
+                )
+                .fetch_one(&db)
+                .await?;
+                Ok::<_, Problem>(Json(json!({"status":"ok","mode":mode})))
+            }),
         )
         .route(
             "/api/club/{org}/{yr}",
@@ -126,6 +150,10 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
         .route(
             "/api/finance/{org}/{yr}",
             axum::routing::post(auth::finance::change),
+        )
+        .route(
+            "/api/privacy/{org}",
+            axum::routing::post(auth::privacy::change),
         )
         .route("/api/relay", axum::routing::post(auth::messages::relay))
         .route(
@@ -238,6 +266,7 @@ async fn summary(
         .filter(|m| r.allows_payment(m))
         .collect::<Vec<_>>()
         .join(",");
+    let pilot = auth::local(&mut tx).await?;
     let general = r.admin || r.cash;
     let mut members = vec![];
     let mut fees = vec![];
@@ -251,7 +280,7 @@ async fn summary(
             .any(|m| m.id == r.member && m.household == m.id && m.enabled == 1 && m.minor == 0);
         for m in &mut members {
             let mine = m.id == r.member || (holder && r.member == m.household && m.minor != 0);
-            if m.enabled == 0 || !r.wallet || !(r.admin || mine) {
+            if m.enabled == 0 || !r.wallet || !(mine || r.admin && !pilot) {
                 m.pass.clear();
             }
         }
@@ -302,6 +331,6 @@ async fn summary(
     let notices = auth::platform::notices(&mut tx, &org).await?;
     tx.commit().await?;
     Ok(Json(
-        json!({"shifts":shifts,"finance":finance,"messages":messages,"offline":offline,"visitors":visitors,"pos":pos,"inventory":inventory,"purse":purse,"billing":billing,"club":club,"revision":revision,"supportPending":support_pending,"notices":notices,"season":season,"members":members,"fees":fees,"items":items,"entries":entries,"rights":r}),
+        json!({"shifts":shifts,"finance":finance,"messages":messages,"offline":offline,"local":pilot,"visitors":visitors,"pos":pos,"inventory":inventory,"purse":purse,"billing":billing,"club":club,"revision":revision,"supportPending":support_pending,"notices":notices,"season":season,"members":members,"fees":fees,"items":items,"entries":entries,"rights":r}),
     ))
 }

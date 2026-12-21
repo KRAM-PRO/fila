@@ -4,7 +4,8 @@ use axum::{
     body::{Body, to_bytes},
     http::Request,
 };
-use fila_api::{app, init, seed};
+use common::init;
+use fila_api::{app, seed};
 use serde_json::{Value, json};
 use totp_rs::TOTP;
 use tower::ServiceExt;
@@ -389,3 +390,50 @@ mod messages;
 
 #[path = "access/offline.rs"]
 mod offline;
+
+#[tokio::test]
+async fn local_workspace_starts_empty_and_prevents_sample_or_simulated_card() {
+    let p = fila_api::init_workspace("sqlite::memory:", false)
+        .await
+        .unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM demo_org")
+        .fetch_one(&p)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    sqlx::query("INSERT INTO account(uid,email,name,password_hash,created,root,factor) VALUES('pilot','pilot@example.invalid','Piloto','',0,1,'fixture')").execute(&p).await.unwrap();
+    use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as B64};
+    use sha2::{Digest, Sha256};
+    let hash = B64.encode(Sha256::digest("pilot"));
+    sqlx::query("INSERT INTO access_session(digest,sid,uid,device,created,seen) VALUES ($1,'pilot','pilot','test',$2,$2)").bind(hash).bind(fila_api::auth::now()).execute(&p).await.unwrap();
+    let a = app(p);
+    let mut new = json!({"org":"piloto","label":"Filà piloto","starts":"2026-09-01","ends":"2027-08-31","sample":true});
+    call(&a, "/api/organizations", "pilot", new.clone(), 403).await;
+    new["sample"] = json!(false);
+    call(&a, "/api/organizations", "pilot", new, 200).await;
+    let d = call(&a, &url("piloto"), "pilot", Value::Null, 200).await.0;
+    assert_eq!(d["rights"]["tpv"], false);
+    assert!(d["members"].as_array().unwrap().is_empty());
+    assert!(d["items"].as_array().unwrap().is_empty());
+}
+#[tokio::test]
+async fn workspace_type_cannot_be_swapped() {
+    let root = std::env::temp_dir().join(Uuid::new_v4().to_string());
+    std::fs::create_dir(&root).unwrap();
+    let path = root.join("workspace.sqlite");
+    let url = format!("sqlite://{}?mode=rwc", path.display());
+    let p = fila_api::init_workspace(&url, false).await.unwrap();
+    p.close().await;
+    assert!(fila_api::init_workspace(&url, true).await.is_err());
+    let p = fila_api::init_workspace(&url, false).await.unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM demo_org")
+        .fetch_one(&p)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    p.close().await;
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(root).unwrap();
+}
+#[path = "access/privacy.rs"]
+mod privacy;

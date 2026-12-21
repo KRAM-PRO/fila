@@ -14,3 +14,7 @@ La licencia de Filà se aplica a los materiales propios. Las dependencias se des
 | Manrope mediante Fontsource | OFL-1.1 |
 
 Los [avisos de Lucide y Feather](../web/public/licencias/lucide.txt) y la [licencia de Manrope](../web/public/licencias/manrope.txt) acompañan a los recursos que recibe el navegador. El código de [webauthn-rs 0.5.5](https://crates.io/crates/webauthn-rs/0.5.5) se utiliza sin cambios. Al distribuir una compilación, revisa los avisos y obligaciones de todas las dependencias incluidas para la plataforma de destino.
+
+## Paquete de Mac
+
+El instalador incorpora los avisos de Node.js y OpenSSL en `Node-LICENSE.txt` y `OpenSSL-LICENSE.txt`. Los avisos recopilados durante la compilación se incluyen en `Dependencias.txt` y la licencia de Filà se incluye en `Licencia.txt`, dentro de `Fila.app/Contents/Resources`.

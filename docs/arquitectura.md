@@ -1,6 +1,6 @@
 # Arquitectura de Filà
 
-## Versión local de la fase 14
+## Versión local de la fase 15
 
 El navegador utiliza un único origen local. Next.js sirve la interfaz y reenvía las peticiones de `/api` al proceso Axum. El backend controla precios en puntos, estado de la cuota, permisos de venta por edad y disponibilidad. SQLx ejecuta migraciones versionadas. La demo utiliza SQLite con claves foráneas activas y una conexión para serializar escrituras. La ruta de PostgreSQL emplea el mismo esquema, marcadores de parámetros numerados y tipos comunes.
 
@@ -37,7 +37,7 @@ El navegador utiliza un único origen local. Next.js sirve la interfaz y reenví
 | `POST /api/platform/support/{org}` | Solicitar, aprobar, consultar o cerrar el diagnóstico de una cábila delegada |
 | `POST /api/platform/backup` | Crear, verificar o restaurar una copia local en otro archivo |
 | `POST /api/sync/{org}` | Confirmar la versión recibida por la sesión de la cábila actual |
-| `GET /api/health` | Estado del proceso y modo de demostración |
+| `GET /api/health` | Estado del proceso y modalidad local o de demostración |
 | `GET /api/demo` | Cuenta, cábilas asignadas, permisos y temporadas por organización |
 | `GET /api/demo/{org}/{yr}` | Datos de la temporada filtrados por rol y familia |
 | `POST /api/demo/icon/preview` | Recibe bytes y devuelve una previsualización PNG en Base64 sin escribir en la base de datos |
@@ -92,31 +92,17 @@ Los módulos regulan el acceso a caja, barra, carnets, cocina, invitados y contr
 
 La cuenta central puede pedir un diagnóstico durante 24 horas. Otro usuario con administración en la entidad debe aprobarlo. Autoriza 30 minutos de lectura de parámetros y recuentos concretos. Se comprueba el identificador de solicitud en cada operación, se impide la autoaprobación y se invalida el acceso al retirar los permisos del aprobador. La auditoría registra el actor, la entidad, la fecha y la acción. La sesión de soporte no permite suplantar usuarios ni leer fichas, QR o movimientos.
 
-El panel de estado agrupa los errores HTTP desde el último inicio y presenta los totales de la instalación sin listar personas. El cliente confirma la revisión de la temporada actual después de cargar los datos. El contador de revisiones avanza junto a los cambios de negocio. La aplicación distingue sesiones al día de sesiones pendientes, excluye las caducadas y elimina la confirmación al cerrar sesión. Una pestaña con datos antiguos no puede reducir una revisión ya confirmada. La replicación entre servidores y el trabajo desconectado corresponden a otra fase.
+El panel de estado agrupa los errores HTTP desde el último inicio y presenta los totales de la instalación sin listar personas. El cliente confirma la revisión de la temporada actual después de cargar los datos. El contador de revisiones avanza junto a los cambios de negocio. La aplicación distingue sesiones al día de sesiones pendientes, excluye las caducadas y elimina la confirmación al cerrar sesión. Una pestaña con datos antiguos no puede reducir una revisión ya confirmada. La cola de canjes aislados se describe en el apartado de red local. La replicación entre servidores independientes sigue pendiente.
 
 ### Copias y preparación del instalable
 
-El ejecutable admite una ruta de datos independiente mediante `FILA_DATA_DIR`. El instalable final podrá actualizar los componentes sin reemplazar los datos. El empaquetado y la actualización automática quedan para la fase de distribución. Consulta [la guía local](guia-local.md) para probar la aplicación desde el código fuente.
+El ejecutable admite una ruta de datos independiente mediante `FILA_DATA_DIR`. El instalador de Mac mantiene los componentes en Aplicaciones y los datos en la carpeta de soporte del usuario. La actualización es manual. Consulta [la guía local](guia-local.md) para probar la aplicación desde el código fuente.
 
 En SQLite, [VACUUM INTO](https://www.sqlite.org/lang_vacuum.html) genera una instantánea en el directorio privado de la instalación. La API comprueba la integridad y las claves foráneas, cifra el contenido con la clave local y lo guarda en un archivo `.fila`. El límite de 128 MiB corresponde al tamaño de la base antes del cifrado. El cliente solo puede elegir identificadores de copia. El servidor comprueba que la instantánea pertenezca a esta instalación. Se requiere la contraseña para restaurar a un archivo nuevo y se eliminan sesiones, códigos de recuperación, soporte e invitaciones de esa copia. El nuevo archivo tiene su propio identificador de instalación. El administrador del equipo debe proteger el directorio de datos, la clave y los archivos recuperados. La copia contiene datos de todas las cábilas y es independiente del permiso de diagnóstico. Esta función no está habilitada para PostgreSQL.
 
-## Evolución acordada
+## Despliegue de prueba
 
-| Área | Siguiente separación prevista |
-|---|---|
-| Acceso | Proveedores de identidad externos, entrega de enlaces de acceso, nuevos flujos de recuperación. |
-| Cuotas | Versionar las reglas por temporada, planes de vencimientos, titulares y personas cubiertas. Mantener el importe contratado aunque cambien las tarifas. |
-| Tesorería | Adaptadores por proveedor. Conciliar identificadores externos y extractos Norma 43 con pagos y recibos. Registrar devoluciones y correcciones como movimientos compensatorios. |
-| Monederos | Distinguir puntos por origen, vencimiento y titular. Aplicar primero el lote elegible que venza antes. Registrar transferencias con sus dos anotaciones. |
-| Barra y cocina | Validar las impresoras, cajones y pantallas físicas en las ubicaciones de la cábila. |
-| Carnets y eventos | Emitir credenciales revocables por persona, entradas, pases de cartera y mensajes según preferencias y consentimiento. |
-| Conectividad | Designar la autoridad de saldo durante el evento. Al aislar un dispositivo aplicar bloqueo, límite de riesgo o reservas exclusivas antes de desconectarlo. Deduplicar los eventos pendientes en la reconexión. |
-| Infraestructura | Separar datos reales y de prueba, probar la paridad con PostgreSQL, ensayar migración y restauración en un entorno temporal, y preparar contenedores y despliegues reproducibles. |
-| Planes comerciales | Mantener el cobro de suscripciones de Filà desactivado. Separar las futuras licencias de los pagos de los socios. |
-
-### Condiciones antes de utilizar datos reales
-
-Crear un entorno sin selectores de prueba ni acceso general a los QR. Proteger el alta inicial, configurar HTTPS y cookies Secure, revisar el aislamiento con usuarios diferentes, definir la zona horaria de cada entidad y validar la recuperación de copias. Probar cada integración en un entorno de ensayo del proveedor y revisar las reconciliaciones antes de activar cobros reales.
+Consulta [el procedimiento de distribución](distribucion.md) y [el informe de validación](validacion.md). Antes de usar datos reales quedan por revisar el aprovisionamiento inicial, la protección de los puestos, la conservación de datos y copias, la zona horaria por entidad, el acceso público, la carga concurrente y la recuperación ante pérdida del equipo. Las pruebas de integración locales utilizan datos ficticios.
 
 ## Recibos y movimientos bancarios
 
@@ -124,7 +110,7 @@ La migración 0008 conserva los cobros existentes como recibos confirmados. En l
 
 La importación sigue el [formato de la Norma 43](https://docs.bankinter.com/stf/plataformas/empresas/gestion/ficheros/formatos_fichero/norma_43_castellano.pdf). El cliente lee UTF-8 o Windows-1252 y el servidor verifica registros de 80 caracteres, cuenta, divisa, totales y saldos. Se admiten extractos de hasta 1 MiB. La huella por cábila impide repetir un apunte y cada recibo admite una vinculación por signo. Un ingreso requiere importe y referencia únicos para la conciliación automática. Conviene revisar las coincidencias que el banco no identifique de forma inequívoca.
 
-El XML de prueba usa adeudos recurrentes CORE en euros. Referencias de diseño y validación estructural en la [guía del EPC](https://www.europeanpaymentscouncil.eu/document-library/implementation-guidelines/sepa-direct-debit-core-customer-psp-implementation-1) y el [esquema pain.008.001.08](https://app.unpkg.com/sepa%402.0.0/files/schema/pain.008.001.08.xsd). El servidor cifra los datos sensibles de cuenta, las remesas y los conceptos de los movimientos bancarios. La exportación XML requiere administración y contiene los datos completos. La validación del esquema no comprueba su aceptación por una entidad financiera. Quedan pendientes el conector de envío, los adaptadores de pago externos, la validación del mandato con el proveedor y la automatización de avisos.
+El XML de prueba usa adeudos recurrentes CORE en euros. Referencias de diseño y validación estructural en la [guía del EPC](https://www.europeanpaymentscouncil.eu/document-library/implementation-guidelines/sepa-direct-debit-core-customer-psp-implementation-1) y el [esquema pain.008.001.08](https://app.unpkg.com/sepa%402.0.0/files/schema/pain.008.001.08.xsd). El servidor cifra los datos sensibles de cuenta, las remesas y los conceptos de los movimientos bancarios. La exportación XML requiere administración y contiene los datos completos. La validación del esquema no comprueba su aceptación por una entidad financiera. Quedan pendientes el conector de envío, los adaptadores de pago externos, la validación del mandato con el proveedor y los avisos bancarios del proveedor.
 
 ## Monederos y carnets
 
@@ -183,3 +169,13 @@ La API y Next siguen en la interfaz de bucle local. El proxy opcional `node scri
 La migración 0016 asocia las reservas y los tickets sincronizados a la cábila, temporada, cuenta, navegador, ubicación y evento. El navegador mantiene un registro por UUID con cesta, puntos esperados y huella del QR en su almacenamiento local. No conserva el QR en claro ni el PIN en la cola. Utiliza dispositivos controlados y protege su perfil. Las operaciones sin conexión no tienen confirmación definitiva. La cuota y los lotes se debitan al reservar. Al sincronizar se libera la reserva y se ejecuta la venta en una misma transacción, con los controles de permisos, QR, restricciones, precio y existencias del servidor. Si falla, la reserva se conserva y la incidencia queda en el dispositivo. Las reservas abiertas impiden cerrar la temporada. La repetición de una venta ya confirmada recupera el número de ticket si coincide su contenido.
 
 El límite de riesgo se verifica al guardar y en el servidor al sincronizar. Dos navegadores aislados pueden superar la previsión conjunta y generar incidencias. No existe replicación entre dos bases independientes. La LAN comparte una sola autoridad de saldo. La cola persiste al cerrar la página, pero hace falta volver a conectar para cargar la aplicación desde cero. El agente Rust acepta un JSON local de hasta 64 KiB, genera datos ESC/POS y separa el destino físico del contenido del trabajo.
+
+## Separación de entornos, privacidad y preferencias
+
+La migración 0017 identifica el modo de cada base. La actualización trata los datos previos como demostración. La API comprueba la modalidad antes de crear datos de prueba. En el piloto bloquea la carga de muestras, limita el listado general de QR y fuerza la desactivación del TPV. El alta inicial de una cuenta central solo se admite desde el equipo local con doble factor. La API no es un servicio público. Mantén tanto Rust como la interfaz en una máquina de confianza.
+
+La migración 0018 separa las definiciones de campo, las respuestas cifradas y las solicitudes de supresión. La ruta `POST /api/privacy/{org}` exige pertenencia y sesión personal. Los terminales con PIN no pueden usarla. La consulta de un registro comprueba propietario o permiso del campo y vencimiento, y queda auditada. La persona responsable de un menor debe ser titular adulta activa de su misma cuota. Los PDF tienen un límite de 512 KiB y se descargan sin ejecutarse en la aplicación. La cabecera de un PDF no permite descartar contenido peligroso. El servidor admite hasta 8 MiB de contenido cifrado por cuenta y cábila.
+
+La confirmación con nombre y sesión conserva el texto, el momento y el identificador de registro. Sustituir o retirar la respuesta elimina su contenido anterior de la tabla activa. La purga horaria no altera las copias anteriores. El registro de actividad conserva referencias de operación. La descarga personal no exporta las credenciales de acceso. La supresión de este módulo no borra el resto del expediente.
+
+La migración 0019 permite elegir idioma del menú por pertenencia con `POST /api/menu/{org}` y conservar la configuración de un plan en `org_policy.plan_draft`. El servidor valida los importes en céntimos y los porcentajes en puntos básicos. Solo la administración central puede consultar y guardar estos borradores. Se mantienen separados de los cobros de los socios y no se generan facturas ni cargos.

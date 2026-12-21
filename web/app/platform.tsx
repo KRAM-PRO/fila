@@ -155,7 +155,16 @@ const langs: Record<string, string> = {
   va: "Valencià",
   en: "English",
 };
+type Draft = {
+  name: string;
+  basis: string;
+  threshold: number;
+  cents: number;
+  discount: number;
+  commission: number;
+};
 type Tenant = {
+  plan: Draft | null;
   org: string;
   label: string;
   accent: string;
@@ -171,6 +180,7 @@ type Tenant = {
 };
 type Backup = { id: string; instant: number; size: number };
 type Board = {
+  local: boolean;
   orgs: Tenant[];
   sync: [string, number, number, number][];
   members: number;
@@ -248,17 +258,29 @@ function State({ o }: { o: Tenant }) {
   );
 }
 function EditSettings({
+  local,
   item,
   busy,
   submit,
 }: {
   item: Tenant;
+  local: boolean;
   busy: boolean;
   submit: (body: object) => void;
 }) {
   const [locale, language] = useState(item.locale),
     [disabled, set] = useState(item.disabled),
     [custom, rename] = useState(item.labels),
+    [plan, draft] = useState<Draft>(
+      item.plan || {
+        name: "",
+        basis: "season",
+        threshold: 0,
+        cents: 0,
+        discount: 0,
+        commission: 0,
+      },
+    ),
     [tab, show] = useState(false);
   const toggle = (k: string) =>
     set(
@@ -274,6 +296,7 @@ function EditSettings({
           version: item.version,
           locale,
           disabled,
+          plan: plan.name.trim() ? plan : null,
           labels: Object.fromEntries(
             Object.entries(custom)
               .map(([k, v]) => [k, v.trim()])
@@ -305,7 +328,7 @@ function EditSettings({
             </select>
           </label>
           <div className="fields">
-            {[1, 3, 5, 6, 7, 10].map((i) => (
+            {keys.map((_, i) => (
               <label key={i}>
                 {nav.es[i]}
                 <input
@@ -336,6 +359,7 @@ function EditSettings({
                     <label className="check p-toggle" key={k}>
                       <input
                         type="checkbox"
+                        disabled={local && k === "tpv"}
                         checked={!disabled.includes(k)}
                         onChange={() => toggle(k)}
                       />
@@ -349,6 +373,69 @@ function EditSettings({
             Los cobros son simulados. Cada cábila elige qué métodos usar entre
             los disponibles. Guardar cierra los turnos con PIN de esta cábila.
           </p>
+          <details>
+            <summary>Borrador de plan de Filà</summary>
+            <div className="stack">
+              <p className="hint">
+                La facturación de Filà está desactivada. Estos valores solo se
+                guardan para planificar. Deja el nombre vacío para quitar el
+                borrador.
+              </p>
+              <label>
+                Nombre del plan
+                <input
+                  maxLength={60}
+                  value={plan.name}
+                  onChange={(e) => draft({ ...plan, name: e.target.value })}
+                />
+              </label>
+              <label>
+                Unidad de licencia
+                <select
+                  value={plan.basis}
+                  onChange={(e) => draft({ ...plan, basis: e.target.value })}
+                >
+                  <option value="season">Temporada</option>
+                  <option value="member">Socio</option>
+                  <option value="event">Evento</option>
+                </select>
+              </label>
+              <div className="fields">
+                {(
+                  ["threshold", "cents", "discount", "commission"] as const
+                ).map((field, i) => {
+                  const factor = i === 0 ? 1 : 100;
+                  return (
+                    <label key={field}>
+                      {
+                        [
+                          "A partir de cuántos socios",
+                          "Importe por unidad (€)",
+                          "Descuento (%)",
+                          "Comisión (%)",
+                        ][i]
+                      }
+                      <input
+                        type="number"
+                        step={1 / factor}
+                        min={0}
+                        max={i < 2 ? 1000000 : 100}
+                        defaultValue={plan[field] / factor}
+                        onChange={(e) =>
+                          draft({
+                            ...plan,
+                            [field]: Math.round(
+                              Number(e.target.value) * factor,
+                            ),
+                          })
+                        }
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          </details>
         </>
       )}
       <button disabled={busy} className="primary">
@@ -648,7 +735,7 @@ export function Platform({ who }: { who: Who }) {
           <div className="spacer" />
           <ThemeButton />
           <span className="demo">
-            <Database size={14} /> Demo local
+            <Database size={14} /> {data?.local ? "Piloto local" : "Demo local"}
           </span>
           <button
             className="icon"
@@ -1099,6 +1186,7 @@ export function Platform({ who }: { who: Who }) {
           {notices}
           {modal === "settings" && o ? (
             <EditSettings
+              local={data.local}
               item={o}
               busy={busy}
               submit={(body) => save(body, "Configuración guardada.")}
@@ -1164,10 +1252,12 @@ export function Platform({ who }: { who: Who }) {
                       />
                     </label>
                   </div>
-                  <label className="check">
-                    <input type="checkbox" name="sample" />
-                    Crear como demostración con 45 socios ficticios
-                  </label>
+                  {!data.local && (
+                    <label className="check">
+                      <input type="checkbox" name="sample" />
+                      Crear como demostración con 45 socios ficticios
+                    </label>
+                  )}
                   <p className="hint">
                     Tendrás acceso directo hasta que una cuenta local asuma la
                     administración.

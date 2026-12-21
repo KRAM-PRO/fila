@@ -33,7 +33,13 @@ export type Org = {
   emblem: string;
   revision: string;
 };
-export type Index = { paused: number; orgs: Org[]; current: number; user: Who };
+export type Index = {
+  local: boolean;
+  paused: number;
+  orgs: Org[];
+  current: number;
+  user: Who;
+};
 export type Member = {
   id: number;
   household: number;
@@ -72,6 +78,7 @@ export type Season = {
   methods: string;
 };
 export type Data = {
+  local: boolean;
   billing: import("./billing-model").BillingData;
   purse: import("./purse").Purse;
   inventory: import("./inventory-model").Inventory;

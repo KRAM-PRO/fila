@@ -629,7 +629,8 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                 false,
                 1,
               )}
-              {check("Admitir compra web por TPV simulado", "web", p.web)}
+              {r.tpv &&
+                check("Admitir compra web por TPV simulado", "web", p.web)}
             </>
           )}
           {mode === "door" && (

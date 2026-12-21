@@ -39,7 +39,11 @@ Una persona puede pertenecer a varias cábilas y tener permisos diferentes en ca
 
 El equipo puede combinar roles, delegar funciones concretas e invitar a nuevos usuarios. Las cuentas admiten doble factor, llaves de acceso en navegadores compatibles y cierre remoto de sesiones. Los terminales compartidos permiten cambiar de turno con un PIN personal.
 
-Cada entidad puede elegir colores, cargar su escudo como imagen o SVG y personalizar los nombres del menú. La navegación está disponible en castellano, valenciano e inglés. La interfaz se adapta al móvil y al escritorio y ofrece modo claro y oscuro.
+Cada entidad puede elegir colores, cargar su escudo como imagen o SVG y personalizar los nombres del menú. Cada usuario puede elegir castellano, valenciano o inglés para los menús de cada cábila. Los formularios y las instrucciones siguen en castellano. La interfaz se adapta al móvil y al escritorio y ofrece modo claro y oscuro.
+
+### Privacidad y documentos
+
+Cada cábila puede solicitar datos adicionales, PDF, consentimientos y autorizaciones de menores. Los campos tienen un plazo de conservación y pueden ser privados o compartirse con administración. El titular puede consultar sus respuestas, retirarlas, descargarlas o pedir su supresión.
 
 ### Monederos y pases
 
@@ -89,6 +93,10 @@ Los socios pueden consultar la carta y los alérgenos, pedir desde el móvil o a
 - Cola local con confirmación en el servidor, detección de conflictos y protección frente a reenvíos.
 - Entrada por lectores de teclado y agente local para tickets ESC/POS, comandas, visores de texto y cajones. La conexión física depende del equipo.
 
+### Aplicación para Mac
+
+El instalador para Mac con Apple Silicon reúne el servidor, la web y la base de datos local. Al abrir Filà puedes elegir una demo con tres cábilas y 500 socios ficticios o un piloto vacío para crear tu primera cábila. Cada entorno guarda sus datos y sus claves por separado. Ambos están destinados a pruebas.
+
 ### Administración de la plataforma
 
 - Alta, suspensión y reactivación de cábilas, con módulos configurables por entidad.
@@ -97,8 +105,9 @@ Los socios pueden consultar la carta y los alérgenos, pedir desde el móvil o a
 - Comunicados internos para una entidad o para todas, con fecha de caducidad.
 - Seguimiento de sesiones pendientes de actualización, actividad y errores.
 - Copias locales cifradas y restauración en un archivo independiente.
+- Borradores de plan por temporada, socio o evento. La facturación de Filà permanece desactivada.
 
-**Versión actual de demostración.** Incluye tres cábilas, tres temporadas por entidad, eventos con reservas de ejemplo y 500 socios ficticios. Permite registrar pagos simulados en efectivo, por TPV y por domiciliación. Los cobros reales, la validación de pases con los emisores y la sincronización entre servidores están pendientes.
+**Alcance de las pruebas.** La demo simula pagos en efectivo, por TPV y por domiciliación. El piloto mantiene el TPV desactivado. Los cobros reales, la validación de pases con los emisores y la sincronización entre servidores están pendientes.
 
 ## Licencia
 

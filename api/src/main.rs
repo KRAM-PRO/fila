@@ -1,13 +1,18 @@
 use std::env;
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    if env::var("FILA_DEMO").as_deref() != Ok("1") {
-        return Err(
-            "Esta versión requiere FILA_DEMO=1. Utiliza únicamente datos de prueba.".into(),
-        );
+    let demo = env::var("FILA_DEMO").as_deref() == Ok("1");
+    let local = env::var("FILA_LOCAL").as_deref() == Ok("1");
+    if demo == local {
+        return Err("Selecciona FILA_DEMO=1 o FILA_LOCAL=1 de forma exclusiva.".into());
     }
-    let data =
-        std::path::PathBuf::from(env::var_os("FILA_DATA_DIR").unwrap_or_else(|| "data".into()));
+    let data = std::path::PathBuf::from(env::var_os("FILA_DATA_DIR").unwrap_or_else(|| {
+        if demo {
+            "data".into()
+        } else {
+            "data/local".into()
+        }
+    }));
     #[cfg(unix)]
     let exists = data.exists();
     std::fs::create_dir_all(&data)?;
@@ -29,14 +34,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o700))?;
     }
     let data = data.canonicalize()?;
-    let url = env::var("FILA_DEMO_DATABASE_URL").unwrap_or_else(|_| {
+    let url = env::var(if demo {
+        "FILA_DEMO_DATABASE_URL"
+    } else {
+        "FILA_DATABASE_URL"
+    })
+    .unwrap_or_else(|_| {
         format!(
             "sqlite://{}?mode=rwc",
-            data.join("fila-demo.sqlite").display()
+            data.join(if demo {
+                "fila-demo.sqlite"
+            } else {
+                "fila.sqlite"
+            })
+            .display()
         )
     });
     let vault = fila_api::auth::Vault::local(&data.join("fila.key"))?;
-    let pool = fila_api::init(&url).await?;
+    let pool = fila_api::init_workspace(&url, demo).await?;
     let messages = pool.clone();
     tokio::spawn(async move {
         loop {
@@ -44,6 +59,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 eprintln!("Aviso pendiente de procesamiento: {e:?}");
             }
             tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+        }
+    });
+    let cleanup = pool.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = fila_api::auth::privacy::purge(&cleanup).await {
+                eprintln!("No se ha podido aplicar el plazo de conservación: {e:?}");
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
         }
     });
     let clock = pool.clone();
@@ -56,7 +80,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:4275").await?;
-    println!("Filà · API de demostración en http://127.0.0.1:4275/api/health");
+    println!("Filà · API en http://127.0.0.1:4275/api/health");
     axum::serve(listener, fila_api::app_with_storage(pool, vault, data))
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;

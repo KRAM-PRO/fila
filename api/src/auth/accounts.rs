@@ -74,6 +74,11 @@ async fn recovery(conn: &mut AnyConnection, uid: &str) -> Result<Vec<String>> {
     }
     Ok(codes)
 }
+fn local_origin(h: &HeaderMap) -> bool {
+    !h.contains_key("origin")
+        || h.get("origin")
+            .is_some_and(|s| s == "http://localhost:3275" || s == "http://127.0.0.1:3275")
+}
 async fn first(db: &AnyPool) -> Result<bool> {
     Ok(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM account")
         .fetch_one(db)
@@ -103,6 +108,7 @@ pub(super) async fn status(State(db): State<AnyPool>, h: HeaderMap) -> Output {
     };
     Ok(Json(json!({
         "first":first(&db).await?,
+        "local":local(&mut *db.acquire().await?).await?,
         "active":revision.is_some(),
         "locked":active.as_ref().is_some_and(|u|u.locked!=0),
         "platformSession":active.as_ref().filter(|u|u.root==1&&u.locked==0).map(|u|digest(&u.sid)),
@@ -121,6 +127,7 @@ pub(super) async fn start(
 ) -> Output {
     let email = email(&input.email)?;
     let (kind, owner) = if first(&db).await? {
+        require(local_origin(&h))?;
         ("setup", email.clone())
     } else {
         let u = user(&db, &h).await?;
@@ -161,6 +168,7 @@ pub(super) async fn register(
     let hash = new_password(i.password).await?;
     let mut codes = vec![];
     let (secret, t) = if first {
+        require(local_origin(&h))?;
         let (a, secret): (String, String) = sqlx::query_as(
             "SELECT owner,state FROM auth_flow WHERE kind='setup' AND digest=$1 AND expires>$2",
         )

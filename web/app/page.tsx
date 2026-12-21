@@ -663,7 +663,8 @@ function Workspace() {
           <ThemeButton />
           <span className="demo">
             <FlaskConical size={15} />
-            Demo<span> local</span>
+            {idx.local ? "Piloto" : "Demo"}
+            <span> local</span>
           </span>
           <div className="year">
             <CalendarDays size={17} />

@@ -32,11 +32,20 @@ pub mod offline;
 pub mod ops;
 pub mod platform;
 pub mod pos;
+pub mod privacy;
 pub mod shifts;
 pub mod team;
 pub mod visitors;
 pub mod wallet;
 pub type Result<T> = std::result::Result<T, Problem>;
+pub(crate) async fn local(c: &mut AnyConnection) -> Result<bool> {
+    Ok(
+        sqlx::query_scalar::<_, String>("SELECT mode FROM workspace_mode WHERE singleton=1")
+            .fetch_one(c)
+            .await?
+            == "local",
+    )
+}
 pub fn now() -> i64 {
     OffsetDateTime::now_utc().unix_timestamp()
 }
@@ -114,6 +123,7 @@ pub fn routes() -> Router<AnyPool> {
         )
         .route("/api/auth/pin", post(accounts::unlock))
         .route("/api/auth/key", post(keys::passkey))
+        .route("/api/menu/{org}", post(team::menu))
         .route("/api/team/{org}", get(team::list).post(team::change))
         .route("/api/organizations", post(team::create))
         .route("/api/invitations", post(team::accept))

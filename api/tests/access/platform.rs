@@ -275,3 +275,57 @@ async fn restored_account_can_replace_recovery_codes_with_a_fresh_factor() {
     call(&a, "/api/auth/login", "", login(&old["codes"][0]), 422).await;
     call(&a, "/api/auth/login", "", login(&result["codes"][0]), 200).await;
 }
+
+#[tokio::test]
+async fn draft_subscriptions_are_root_only_and_never_charged() {
+    let db = fixtures().await;
+    let a = app(db.clone());
+    let plan = json!({"name":"Prueba","basis":"event","cents":15000,"threshold":100,"discount":500,"commission":150});
+    let settings = json!({"action":"configure","org":"lluna","version":1,"locale":"es","disabled":[],"labels":{"offline":"Terminales"},"plan":plan});
+    let mut invalid = settings.clone();
+    invalid["plan"]["discount"] = json!(10001);
+    command(&a, invalid, 422).await;
+    call(&a, PANEL, "worker", settings.clone(), 403).await;
+    let before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM demo_entry")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    command(&a, settings, 200).await;
+    let d = command(&a, Value::Null, 200).await;
+    for o in d["orgs"].as_array().unwrap() {
+        if o["org"] == "lluna" {
+            assert_eq!(o["plan"], plan)
+        } else {
+            assert!(o["plan"].is_null())
+        }
+    }
+    call(&a, "/api/menu/lluna", "worker", json!({"locale":"en"}), 200).await;
+    call(
+        &a,
+        "/api/menu/lluna",
+        "worker",
+        json!({"locale":"other"}),
+        422,
+    )
+    .await;
+    call(
+        &a,
+        "/api/menu/torres",
+        "worker",
+        json!({"locale":"va"}),
+        403,
+    )
+    .await;
+    for (actor, lang) in [("worker", "en"), ("central", "es")] {
+        let d = call(&a, &url("lluna"), actor, Value::Null, 200).await.0;
+        assert_eq!(d["rights"]["locale"], lang);
+        assert!(d["rights"]["plan"].is_null());
+    }
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM demo_entry")
+            .fetch_one(&db)
+            .await
+            .unwrap(),
+        before
+    );
+}
