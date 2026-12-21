@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useState, FormEvent } from "react";
 import {
   Landmark,
@@ -92,11 +93,13 @@ function download(id: string, xml: string) {
   setTimeout(() => URL.revokeObjectURL(src), 10000);
 }
 export function Schedule({ q }: { q: Quote }) {
+  const tr = useText();
+
   if (!q) return null;
   return (
     <div className="bill-schedule">
       <strong>
-        {q.title || "Periodo de cobro"} · hasta el {date(q.due_date)}
+        {q.title || "Periodo de cobro"} {tr("· hasta el")} {date(q.due_date)}
       </strong>
       {q.calculation && (
         <details>
@@ -199,6 +202,8 @@ function BankField({ creditor }: { creditor: boolean }) {
   );
 }
 function Settings({ v, production }: { v: Rules; production?: boolean }) {
+  const tr = useText();
+
   return (
     <>
       <p className="hint">Las reglas se aplican a recibos nuevos.</p>
@@ -230,7 +235,7 @@ function Settings({ v, production }: { v: Rules; production?: boolean }) {
         </label>
       )}
       <label>
-        Domiciliación
+        {tr("Domiciliación")}
         <select name="debit" defaultValue={v.debit}>
           <option value="bank">Con confirmación bancaria</option>
           <option value="sent">Al marcar el envío</option>
@@ -269,6 +274,8 @@ function Settings({ v, production }: { v: Rules; production?: boolean }) {
   );
 }
 export function Billing({ data, submit, busy, archived, pay }: Props) {
+  const tr = useText();
+
   const b = data.billing,
     { receipts, accounts, mandates, batches, rates, lines } = b;
   const [tab, setTab] = useState(0),
@@ -475,7 +482,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
   }
   const householdSelect = (
     <label>
-      Responsable
+      {tr("Responsable")}
       <select name="household" required defaultValue="">
         <option value="" disabled>
           Elige una cuota
@@ -629,7 +636,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   value={state}
                   onChange={(e) => setState(e.target.value)}
                 >
-                  <option value="">Todos los estados</option>
+                  <option value="">{tr("Todos los estados")}</option>
                   <option value="open">Por confirmar</option>
                   {Object.entries(statuses).map(([v, k]) => (
                     <option value={v} key={v}>
@@ -660,7 +667,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     b.quotes.some((q) => !q.blocked && q.left > 0) && (
                       <button className="primary" onClick={() => pay()}>
                         <Plus size={16} />
-                        Registrar cobro
+                        {tr("Registrar cobro")}
                       </button>
                     )}
                 </div>
@@ -953,7 +960,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                         className="link"
                         onClick={() => dialog("cancel", id)}
                       >
-                        Anular
+                        {tr("Anular")}
                       </button>
                       <button
                         className="link"
@@ -1187,7 +1194,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     />
                     <Field
                       name="award"
-                      label="Puntos"
+                      label={tr("Puntos")}
                       type="number"
                       value={75}
                     />
@@ -1212,9 +1219,9 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   <label>
                     Saldo de puntos
                     <select name="balance_mode">
-                      <option value="shared">Común</option>
-                      <option value="individual">Individual</option>
-                      <option value="mixed">Mixto</option>
+                      <option value="shared">{tr("Común")}</option>
+                      <option value="individual">{tr("Individual")}</option>
+                      <option value="mixed">{tr("Mixto")}</option>
                     </select>
                   </label>
                   <PlanEditor />
@@ -1545,7 +1552,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               )}
               <button className="primary" disabled={busy}>
                 {busy
-                  ? "Guardando…"
+                  ? tr("Guardando…")
                   : form === "batch"
                     ? "Generar y descargar XML"
                     : form === "rules"

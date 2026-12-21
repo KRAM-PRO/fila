@@ -1,6 +1,9 @@
+import { useText } from "./language";
 import { useState, useEffect, FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { QRCodeSVG } from "qrcode.react";
 import {
+  ZoomIn,
   ArrowRightLeft,
   Clock3,
   Plus,
@@ -120,6 +123,8 @@ function RulesForm({
   packs: Pack[];
   set: (v: Pack[]) => void;
 }) {
+  const tr = useText();
+
   return (
     <>
       {options("Recargas", "reload", p.reload, {
@@ -144,7 +149,7 @@ function RulesForm({
         guest: "Usar tarifa de invitado",
       })}
       <div className="line">
-        <h3>Paquetes</h3>
+        <h3>{tr("Paquetes")}</h3>
         <button
           type="button"
           className="link"
@@ -164,13 +169,13 @@ function RulesForm({
           }
         >
           <Plus size={16} />
-          Añadir
+          {tr("Añadir")}
         </button>
       </div>
       {packs.map((a, i) => (
         <div className="note stack" key={i}>
           <label>
-            Nombre
+            {tr("Nombre")}
             <input name={"title" + i} required defaultValue={a.title} />
           </label>
           <div className="fields">
@@ -188,7 +193,7 @@ function RulesForm({
             ),
           })}
           <label>
-            Fin de la promoción y sus puntos
+            {tr("Fin de la promoción y sus puntos")}
             <input type="date" name={"until" + i} defaultValue={a.until} />
           </label>
           {i === packs.length - 1 && (
@@ -197,15 +202,16 @@ function RulesForm({
               className="link"
               onClick={() => set(packs.slice(0, -1))}
             >
-              Retirar paquete
+              {tr("Retirar paquete")}
             </button>
           )}
         </div>
       ))}
-      <h3>Caducidad en días</h3>
+      <h3>{tr("Caducidad en días")}</h3>
       <p className="hint">
-        Cero mantiene el saldo sin caducidad dentro de la temporada. Si el
-        paquete termina antes, se aplica esa fecha.
+        {tr(
+          "Cero mantiene el saldo sin caducidad dentro de la temporada. Si el paquete termina antes, se aplica esa fecha.",
+        )}
       </p>
       <div className="fields">
         {field("Compras", "days", p.days)}
@@ -224,7 +230,7 @@ function RulesForm({
       })}
       {field("Límite diario por socio (pt)", "limit", p.limit, 1)}
       {toggle("minors", "Permitir transferencias con menores", p.minors)}
-      <p>Orígenes transferibles</p>
+      <p>{tr("Orígenes transferibles")}</p>
       <div className="club-actions">
         {Object.entries(origins).map(([k, t]) =>
           toggle("origins", t, p.origins.includes(k), k),
@@ -250,6 +256,9 @@ export function PassCode({
   data: Data;
   org: Org;
 }) {
+  const tr = useText();
+
+  const [enlarged, zoom] = useState(false);
   const [dynamic, set] = useState(false),
     [value, put] = useState(""),
     [error, err] = useState("");
@@ -281,22 +290,70 @@ export function PassCode({
       clearInterval(timer);
     };
   }, [dynamic, b.blocked, org.org, data.season.yr, m.id, m.pass]);
+  const token = dynamic ? value : m.pass;
+  useEffect(() => {
+    if (!token || b.blocked) zoom(false);
+    if (!enlarged) return;
+    const hide = () => {
+      if (document.hidden) zoom(false);
+    };
+    document.addEventListener("visibilitychange", hide);
+    return () => document.removeEventListener("visibilitychange", hide);
+  }, [token, b.blocked, enlarged]);
   if (b.blocked)
     return (
       <span className="qr-off">
         <LockKeyhole />
-        Bloqueado
+        {tr("Bloqueado")}
       </span>
     );
   return (
     <div className="qr-wrap">
-      <div className="qr">
-        {!dynamic || value ? (
-          <QRCodeSVG value={dynamic ? value : m.pass} size={118} level="M" />
+      <button
+        type="button"
+        className="qr"
+        disabled={!token}
+        onClick={() => zoom(true)}
+        aria-label={tr("Ampliar QR")}
+        title={tr("Ampliar QR")}
+        aria-haspopup="dialog"
+      >
+        {token ? (
+          <>
+            <QRCodeSVG value={token} size={118} level="M" />
+            <span className="qr-expand" aria-hidden>
+              <ZoomIn />
+            </span>
+          </>
         ) : (
-          <small>{error || "Preparando…"}</small>
+          <small>{tr(error || "Preparando…")}</small>
         )}
-      </div>
+      </button>
+      {enlarged &&
+        token &&
+        createPortal(
+          <Modal
+            title={dynamic ? tr("QR temporal") : tr("QR fijo")}
+            close={() => zoom(false)}
+          >
+            <div className="qr-enlarged">
+              <button
+                type="button"
+                className="qr-full"
+                aria-label={tr("Reducir QR")}
+                onClick={() => zoom(false)}
+              >
+                <QRCodeSVG value={token} size={410} marginSize={4} level="M" />
+              </button>
+              <strong>{m.fullname}</strong>
+              <small>
+                {org.label} · #{code(m.id)}
+              </small>
+            </div>
+          </Modal>,
+          document.body,
+        )}
+
       <button
         type="button"
         className="qr-mode"
@@ -307,7 +364,7 @@ export function PassCode({
         }}
       >
         <RotateCw size={13} />
-        {dynamic ? "QR temporal" : "QR fijo"}
+        {dynamic ? tr("QR temporal") : tr("QR fijo")}
       </button>
     </div>
   );
@@ -340,6 +397,8 @@ export function PointTools({
   brand,
   counter = false,
 }: { org: string; brand?: Org; counter?: boolean } & Props) {
+  const tr = useText();
+
   const {
       rights: r,
       purse: { balances, rules: p, requests, history },
@@ -424,7 +483,7 @@ export function PointTools({
       onClick={() => toggleMode(key)}
     >
       {icon}
-      {text}
+      {tr(text)}
     </button>
   );
   const send = async (change: object) => {
@@ -585,7 +644,8 @@ export function PointTools({
           type="button"
           onClick={() => selectPurchase({ order: existing.order_code })}
         >
-          Consultar recarga de {money(existing.cents)} · {existing.order_code}
+          {tr("Consultar recarga de")} {money(existing.cents)} ·{" "}
+          {existing.order_code}
         </button>
       )}
       {info && (
@@ -596,28 +656,34 @@ export function PointTools({
       {!counter && (
         <div className="wallet-detail">
           <div className="point-split">
-            <span>Cuota · {modes[b.mode]}</span>
+            <span>
+              {tr("Cuota ·")} {tr(modes[b.mode])}
+            </span>
             <b>{b.fee} pt</b>
           </div>
           <div className="point-split">
-            <span>Recargas y envíos recibidos</span>
+            <span>{tr("Recargas y envíos recibidos")}</span>
             <b>{b.extra} pt</b>
           </div>
           {b.expires > 0 && (
-            <small>Fin del saldo de cuota · {date(b.expires - 1)}</small>
+            <small>
+              {tr("Fin del saldo de cuota ·")} {date(b.expires - 1)}
+            </small>
           )}
           {b.locked && (
             <p className="hint">
-              Consumo bloqueado hasta regularizar la cuota.
+              {tr("Consumo bloqueado hasta regularizar la cuota.")}
             </p>
           )}
           {!!pr?.daily && (
-            <p className="hint">Límite diario de {pr.daily} puntos</p>
+            <p className="hint">
+              {tr("Límite diario de")} {pr.daily} {tr("puntos")}
+            </p>
           )}
           {alerts.map((l) => (
             <div className="row hint" key={l.id}>
               <Clock3 size={15} />
-              {l.remaining} pt caducan el {date(l.expires - 1)}
+              {l.remaining} {tr("pt caducan el")} {date(l.expires - 1)}
             </div>
           ))}
         </div>
@@ -652,8 +718,8 @@ export function PointTools({
               <p>
                 {when(a.created)} ·{" "}
                 {a.initiator === m.id
-                  ? "En espera"
-                  : "Revisa y confirma la transferencia"}
+                  ? tr("En espera")
+                  : tr("Revisa y confirma la transferencia")}
               </p>
               {canTransfer && !archived && (
                 <div className="club-actions">
@@ -672,7 +738,7 @@ export function PointTools({
                           })
                         }
                       >
-                        {accept ? "Confirmar" : "Cancelar"}
+                        {accept ? tr("Confirmar") : tr("Cancelar")}
                       </button>
                     ),
                   )}
@@ -682,7 +748,7 @@ export function PointTools({
           ))}
           {!!b.lots?.length && (
             <details>
-              <summary>Origen y caducidad</summary>
+              <summary>{tr("Origen y caducidad")}</summary>
               {b.lots.map((l) => (
                 <div className="point-split" key={l.id}>
                   <span>
@@ -690,7 +756,7 @@ export function PointTools({
                     {l.expires
                       ? (at >= l.expires ? "Caducó " : "Hasta ") +
                         date(l.expires - 1)
-                      : "Sin caducidad"}
+                      : tr("Sin caducidad")}
                   </span>
                   <b>{l.remaining} pt</b>
                 </div>
@@ -699,7 +765,9 @@ export function PointTools({
           )}
           {!!movements.length && (
             <details>
-              <summary>Movimientos de puntos · {movements.length}</summary>
+              <summary>
+                {tr("Movimientos de puntos ·")} {movements.length}
+              </summary>
               {movements.map((h, i) => (
                 <div className="point-split" key={i}>
                   <span>
@@ -718,7 +786,7 @@ export function PointTools({
         </>
       )}
       {mode && (
-        <Modal title={labels[mode]} close={() => !busy && toggleMode("")}>
+        <Modal title={tr(labels[mode])} close={() => !busy && toggleMode("")}>
           {errorText}
           {mode === "card" ? (
             <div className="stack">
@@ -744,20 +812,19 @@ export function PointTools({
           ) : mode === "passes" ? (
             <div className="stack">
               <p className="hint">
-                El pase y el papel utilizan el QR fijo. La emisión para Apple y
-                Google necesita credenciales del emisor. No comuniques el QR a
-                terceros.
+                {tr(
+                  "El pase y el papel utilizan el QR fijo. La emisión para Apple y Google necesita credenciales del emisor. No comuniques el QR a terceros.",
+                )}
               </p>
               {r.member === m.id &&
                 (data.messages?.apple_wallet?.eligible ||
                   data.messages?.google_pass?.eligible) && (
                   <div className="note stack">
-                    <strong>Carnet con saldo</strong>
+                    <strong>{tr("Carnet con saldo")}</strong>
                     <small>
-                      El saldo y el estado del carnet se actualizarán en los
-                      dispositivos que guarden este pase. Puede tardar varios
-                      minutos. Los avisos de la cábila se autorizan en
-                      Comunicaciones.
+                      {tr(
+                        "El saldo y el estado del carnet se actualizarán en los dispositivos que guarden este pase. Puede tardar varios minutos. Los avisos de la cábila se autorizan en Comunicaciones.",
+                      )}
                     </small>
                     {data.messages.apple_wallet?.eligible && (
                       <button
@@ -768,16 +835,16 @@ export function PointTools({
                       >
                         <Smartphone size={17} />
                         {issuing === "apple_live"
-                          ? "Preparando el pase…"
-                          : "Apple Wallet · Guardar con actualizaciones"}
+                          ? tr("Preparando el pase…")
+                          : tr("Apple Wallet · Guardar con actualizaciones")}
                       </button>
                     )}
                     {data.messages.google_pass?.eligible && (
                       <>
                         <small>
-                          Al pulsar se creará o actualizará en Google el pase
-                          personal con tu nombre, número de socio, QR, cábila y
-                          saldo. Mantén privado el enlace.
+                          {tr(
+                            "Al pulsar se creará o actualizará en Google el pase personal con tu nombre, número de socio, QR, cábila y saldo. Mantén privado el enlace.",
+                          )}
                         </small>
                         <button
                           type="button"
@@ -787,8 +854,8 @@ export function PointTools({
                         >
                           <Smartphone size={17} />
                           {issuing === "google_live"
-                            ? "Preparando el pase…"
-                            : "Google Wallet · Guardar con actualizaciones"}
+                            ? tr("Preparando el pase…")
+                            : tr("Google Wallet · Guardar con actualizaciones")}
                         </button>
                       </>
                     )}
@@ -803,8 +870,8 @@ export function PointTools({
                   onClick={() => savePass(k)}
                 >
                   <Smartphone size={17} />
-                  {k === "apple" ? "Apple Wallet" : "Google Wallet"} · Solo
-                  carnet
+                  {k === "apple" ? "Apple Wallet" : "Google Wallet"}{" "}
+                  {tr("· Solo carnet")}
                 </button>
               ))}
               <button
@@ -813,7 +880,7 @@ export function PointTools({
                 onClick={() => window.print()}
               >
                 <Printer size={17} />
-                Imprimir carnet
+                {tr("Imprimir carnet")}
               </button>
               <div
                 className="pass-print"
@@ -828,7 +895,8 @@ export function PointTools({
                 )}
                 <h2>{m.fullname}</h2>
                 <p>
-                  Socio #{code(m.id)} · {brand?.label || org}
+                  {tr("Socio #")}
+                  {code(m.id)} · {brand?.label || org}
                 </p>
                 <QRCodeSVG value={m.pass} size={160} level="M" />
               </div>
@@ -842,13 +910,12 @@ export function PointTools({
                 <>
                   {options("Modalidad familiar", "mode", b.mode, modes)}
                   <p className="hint">
-                    En modo individual el titular conserva lo que queda por
-                    repartir. En mixto se gasta primero la reserva personal y
-                    después el fondo común. Al volver al modo común se liberan
-                    las reservas.
+                    {tr(
+                      "En modo individual el titular conserva lo que queda por repartir. En mixto se gasta primero la reserva personal y después el fondo común. Al volver al modo común se liberan las reservas.",
+                    )}
                   </p>
                   <label>
-                    Último día para gastar los puntos de cuota
+                    {tr("Último día para gastar los puntos de cuota")}
                     <input
                       type="date"
                       name="until"
@@ -866,7 +933,7 @@ export function PointTools({
               {mode === "share" && (
                 <>
                   <label>
-                    Integrante
+                    {tr("Integrante")}
                     <select
                       name="person"
                       value={who}
@@ -893,7 +960,7 @@ export function PointTools({
                       "daily",
                       config?.daily,
                     )}
-                    <strong>Bloquear categorías</strong>
+                    <strong>{tr("Bloquear categorías")}</strong>
                     {["Comida", "Bebida", "Alcohol"].map((t) =>
                       toggle(
                         "denied",
@@ -903,10 +970,10 @@ export function PointTools({
                       ),
                     )}
                     <p className="hint">
-                      El alcohol siempre está bloqueado para menores.
+                      {tr("El alcohol siempre está bloqueado para menores.")}
                     </p>
                     <details>
-                      <summary>Bloquear productos</summary>
+                      <summary>{tr("Bloquear productos")}</summary>
                       {data.items.map((i) =>
                         toggle(
                           "item",
@@ -922,7 +989,7 @@ export function PointTools({
               {mode === "photo" && (
                 <>
                   <label>
-                    Imagen de prueba
+                    {tr("Imagen de prueba")}
                     <input
                       type="file"
                       name="image"
@@ -934,7 +1001,8 @@ export function PointTools({
               )}
               {mode === "pin" && (
                 <label>
-                  PIN de seis cifras {b.pin ? "· vacío para quitarlo" : ""}
+                  {tr("PIN de seis cifras")}{" "}
+                  {b.pin ? tr("· vacío para quitarlo") : ""}
                   <input
                     name="pin"
                     inputMode="numeric"
@@ -949,8 +1017,9 @@ export function PointTools({
               {["block", "renew"].includes(mode) && (
                 <div className="hint row">
                   <CircleAlert size={20} />
-                  El QR actual dejará de funcionar en todos los soportes. Se
-                  conserva el saldo.
+                  {tr(
+                    "El QR actual dejará de funcionar en todos los soportes. Se conserva el saldo.",
+                  )}
                 </div>
               )}
               {mode === "offer" && (
@@ -960,7 +1029,7 @@ export function PointTools({
                     request: "Solicitar",
                   })}
                   <label>
-                    Otro socio · número o QR
+                    {tr("Otro socio · número o QR")}
                     <input
                       required
                       list="point-people"
@@ -983,7 +1052,7 @@ export function PointTools({
                     onClick={() => scan(!camera)}
                   >
                     <ScanLine size={17} />
-                    Leer carnet
+                    {tr("Leer carnet")}
                   </button>
                   {camera && (
                     <Scanner
@@ -995,8 +1064,10 @@ export function PointTools({
                   )}
                   {field("Puntos", "points", 1, 1)}
                   <p className="hint">
-                    Máximo diario de {p.limit} puntos. Se requiere la aceptación
-                    de la otra persona. Los puntos conservan su caducidad.
+                    {tr("Máximo diario de")} {p.limit}{" "}
+                    {tr(
+                      "puntos. Se requiere la aceptación de la otra persona. Los puntos conservan su caducidad.",
+                    )}
                   </p>
                 </>
               )}
@@ -1004,7 +1075,7 @@ export function PointTools({
                 <>
                   {counter ? (
                     <label>
-                      Socio
+                      {tr("Socio")}
                       <select
                         value={who}
                         onChange={(e) => select(+e.target.value)}
@@ -1023,7 +1094,7 @@ export function PointTools({
                   )}
                   {bundle ? (
                     <label>
-                      Paquete
+                      {tr("Paquete")}
                       <select
                         value={which}
                         onChange={(e) => pick(+e.target.value)}
@@ -1049,21 +1120,25 @@ export function PointTools({
                   {options("Método", "method", methodNames[0], methods)}
                   <p className="hint">
                     {data.local
-                      ? "Los puntos de recarga son personales. El efectivo se registra al confirmar y el TPV requiere la autorización del proveedor."
-                      : "Recarga simulada con confirmación inmediata. Los puntos son personales."}
+                      ? tr(
+                          "Los puntos de recarga son personales. El efectivo se registra al confirmar y el TPV requiere la autorización del proveedor.",
+                        )
+                      : tr(
+                          "Recarga simulada con confirmación inmediata. Los puntos son personales.",
+                        )}
                   </p>
                 </>
               )}
               <button disabled={busy || submitting} className="primary">
                 {mode === "offer"
-                  ? "Enviar solicitud"
+                  ? tr("Enviar solicitud")
                   : mode === "reload"
                     ? data.local
-                      ? "Continuar con la recarga"
-                      : "Simular recarga"
+                      ? tr("Continuar con la recarga")
+                      : tr("Simular recarga")
                     : mode === "block" || mode === "renew"
-                      ? labels[mode]
-                      : "Guardar"}
+                      ? tr(labels[mode])
+                      : tr("Guardar")}
               </button>
             </form>
           )}

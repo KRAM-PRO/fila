@@ -1,3 +1,7 @@
+import { LanguageButton } from "./language-editor";
+import { original } from "./language";
+import type { LanguageOption } from "./model";
+import { navigate } from "./motion";
 import { useEffect, useState, FormEvent } from "react";
 import {
   Building2,
@@ -60,86 +64,41 @@ const keys = [
   "messages",
   "offline",
 ];
-const nav: Record<string, string[]> = {
-  es: [
-    "Resumen",
-    "Socios y cuotas",
-    "Movimientos",
-    "Productos",
-    "Configuración",
-    "Mi carnet",
-    "Terminal de barra",
-    "Equipo y roles",
-    "Mi cuenta",
-    "Plataforma",
-    "Control de acceso",
-    "Temporadas y eventos",
-    "Cobros y banco",
-    "Almacén y compras",
-    "Caja y tickets",
-    "Cocina",
-    "Pedir desde el móvil",
-    "Invitados y entradas",
-    "Turnos y fichajes",
-    "Tesorería",
-    "Comunicaciones",
-    "Terminales y red",
-  ],
-  va: [
-    "Resum",
-    "Socis i quotes",
-    "Moviments",
-    "Productes",
-    "Configuració",
-    "El meu carnet",
-    "Terminal de barra",
-    "Equip i rols",
-    "El meu compte",
-    "Plataforma",
-    "Control d'accés",
-    "Temporades i actes",
-    "Cobraments i banc",
-    "Magatzem i compres",
-    "Caixa i tiquets",
-    "Cuina",
-    "Demanar des del mòbil",
-    "Convidats i entrades",
-    "Torns i fitxatges",
-    "Tresoreria",
-    "Comunicacions",
-    "Terminals i xarxa",
-  ],
-  en: [
-    "Overview",
-    "Members and fees",
-    "Transactions",
-    "Products",
-    "Settings",
-    "My pass",
-    "Bar terminal",
-    "Team and roles",
-    "My account",
-    "Platform",
-    "Entry control",
-    "Seasons and events",
-    "Payments and banking",
-    "Stock and purchasing",
-    "Till and receipts",
-    "Kitchen",
-    "Mobile orders",
-    "Guests and tickets",
-    "Shifts and hours",
-    "Treasury",
-    "Messages",
-    "Terminals and network",
-  ],
-};
-export function screenTitle(r: Rights, i: number, fallback: string) {
-  return (
-    r.labels[keys[i]] ||
-    (r.locale !== "es" ? nav[r.locale]?.[i] : null) ||
-    fallback
-  );
+const titles = [
+  "Resumen",
+  "Socios y cuotas",
+  "Movimientos",
+  "Productos",
+  "Configuración",
+  "Mi carnet",
+  "Terminal de barra",
+  "Equipo y roles",
+  "Mi cuenta",
+  "Plataforma",
+  "Control de acceso",
+  "Temporadas y eventos",
+  "Cobros y banco",
+  "Almacén y compras",
+  "Caja y tickets",
+  "Cocina",
+  "Pedir desde el móvil",
+  "Invitados y entradas",
+  "Turnos y fichajes",
+  "Tesorería",
+  "Comunicaciones",
+  "Terminales y red",
+];
+export function screenTitle(
+  tr: (k: string) => string,
+  r: Rights,
+  i: number,
+  fallback: string,
+) {
+  if (r.labels[keys[i]]) return r.labels[keys[i]];
+  const key = titles[i];
+  return key === "Resumen" && fallback !== key && tr(key) === key
+    ? tr(fallback)
+    : tr(fallback === "Eventos" ? fallback : key || fallback);
 }
 const features: Record<string, string> = {
   cash: "Caja",
@@ -150,11 +109,6 @@ const features: Record<string, string> = {
   guest: "Invitados",
   tpv: "TPV",
   debit: "Domiciliación",
-};
-const langs: Record<string, string> = {
-  es: "Castellano",
-  va: "Valencià",
-  en: "English",
 };
 type Draft = {
   name: string;
@@ -176,6 +130,7 @@ type Tenant = {
   version: number;
   last: number;
   locale: string;
+  languages: Record<string, LanguageOption>;
   labels: Record<string, string>;
   support: SupportRequest | null;
 };
@@ -319,9 +274,9 @@ function EditSettings({
       {tab ? (
         <>
           <label>
-            Idioma del menú y de los títulos
+            Idioma de la cábila
             <select value={locale} onChange={(e) => language(e.target.value)}>
-              {Object.entries(langs).map(([k, v]) => (
+              {Object.entries(item.languages).map(([k, { name: v }]) => (
                 <option key={k} value={k}>
                   {v}
                 </option>
@@ -331,10 +286,13 @@ function EditSettings({
           <div className="fields">
             {keys.map((_, i) => (
               <label key={i}>
-                {nav.es[i]}
+                {titles[i]}
                 <input
                   maxLength={32}
-                  placeholder={nav[locale][i]}
+                  placeholder={original(
+                    titles[i],
+                    item.languages[locale]?.base || "es",
+                  )}
                   value={custom[keys[i]] || ""}
                   onChange={(e) =>
                     rename({ ...custom, [keys[i]]: e.target.value })
@@ -344,8 +302,8 @@ function EditSettings({
             ))}
           </div>
           <p className="hint">
-            Deja la etiqueta vacía para usar la traducción del menú. El resto de
-            los textos se mantiene en castellano.
+            Estas etiquetas se aplican en todos los idiomas. Déjalas vacías para
+            usar las traducciones de la cábila.
           </p>
         </>
       ) : (
@@ -497,11 +455,13 @@ export function Platform({ who }: { who: Who }) {
   );
   const rate = data?.fees ? Math.round((100 * data.settled) / data.fees) : 0;
   function go(i: number) {
-    change(i);
-    menu(false);
-    error("");
-    success("");
-    window.scrollTo(0, 0);
+    navigate(() => {
+      change(i);
+      menu(false);
+      error("");
+      success("");
+      window.scrollTo(0, 0);
+    });
   }
   function dialog(action?: Dialog, key = "", item = "") {
     if (busy) return;
@@ -618,6 +578,7 @@ export function Platform({ who }: { who: Who }) {
         aria-current={page === i ? "page" : undefined}
         onClick={() => go(i)}
       >
+        {page === i && <span className="nav-indicator" aria-hidden />}
         <Icon size={19} />
         {title}
         {i === 1 && requests > 0 && (
@@ -883,6 +844,12 @@ export function Platform({ who }: { who: Who }) {
                           <LifeBuoy size={16} />
                         </button>
                       )}
+                      <LanguageButton
+                        compact
+                        org={t.org}
+                        label={t.label}
+                        disabled={busy}
+                      />
                       <button
                         className="icon"
                         title={"Configurar " + t.label}

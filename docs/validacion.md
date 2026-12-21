@@ -59,7 +59,7 @@ Los números corresponden a [los requisitos acordados](requisitos.md). Las prueb
 | 23 | Diario simplificado y por partida doble, presupuestos, patrocinios, reembolsos, cierres e informes. Sin presentación fiscal. |
 | 24 | Buzón interno, preferencias, avisos con la web abierta, campañas, segmentación y cola. Correo, SMS, WhatsApp y actualización de pases necesitan adaptar y probar un relé. |
 | 25 | Color, imagen o SVG, previsualización, iconos, nombres de menú y manifiesto por entidad. Pendientes dominio propio, editor completo de diseño y personalización de todos los documentos. |
-| 26 | Menús y títulos en castellano, valenciano e inglés, preferencia personal y etiquetas por cábila. Los cuerpos de los formularios siguen en castellano. |
+| 26 | Menús y títulos en castellano, valenciano e inglés, preferencia personal y etiquetas por cábila. La Beta 0.15.21 amplía el catálogo a los formularios de uso habitual y añade [idiomas por cábila](produccion.md#idiomas-y-textos). |
 | 27 | QR fijo o temporal, foto, PIN, impresión, bloqueo y reemisión. Se ensayó la firma de Apple y Google con material de prueba. Faltan emisores y dispositivos reales. |
 | 28 | Lectores como teclado, formatos de 58 y 80 mm y agente Rust para ESC/POS, cajón y visor. Se probaron bytes de salida. Faltan equipos concretos y datáfonos. |
 | 29 | Comandas por zona y número, notas, alérgenos, preparación, estados y pantalla de recogida. |

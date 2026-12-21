@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useState, useEffect, useRef } from "react";
 import { Check, CreditCard, Copy, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, id, money, when } from "./model";
@@ -43,6 +44,8 @@ export function TopupPanel({
   done: (result: TopupResult) => void;
   close: () => void;
 }) {
+  const tr = useText();
+
   const { order, key, initial } = access;
   const [info, setInfo] = useState(initial),
     [error, err] = useState(""),
@@ -108,11 +111,11 @@ export function TopupPanel({
   return (
     <section
       className="card padding stack topup-receipt"
-      aria-label="Pedido de recarga"
+      aria-label={tr("Pedido de recarga")}
     >
       <div className="line bill-wrap">
         <strong className="row">
-          <CreditCard size={18} /> Pedido {order}
+          <CreditCard size={18} /> {tr("Pedido")} {order}
         </strong>
         <button
           type="button"
@@ -121,7 +124,7 @@ export function TopupPanel({
           onClick={() => void refresh()}
         >
           <RefreshCw size={15} />
-          Actualizar
+          {tr("Actualizar")}
         </button>
       </div>
       {r && (
@@ -143,8 +146,9 @@ export function TopupPanel({
               {key && (
                 <>
                   <p className="hint">
-                    Guarda este enlace privado antes de pagar. Te permitirá
-                    recuperar el QR y gastar el saldo. No lo compartas.
+                    {tr(
+                      "Guarda este enlace privado antes de pagar. Te permitirá recuperar el QR y gastar el saldo. No lo compartas.",
+                    )}
                   </p>
                   <button
                     type="button"
@@ -160,8 +164,8 @@ export function TopupPanel({
                   >
                     {copied ? <Check size={16} /> : <Copy size={16} />}
                     {copied
-                      ? "Enlace copiado"
-                      : "Copiar enlace de recuperación"}
+                      ? tr("Enlace copiado")
+                      : tr("Copiar enlace de recuperación")}
                   </button>
                 </>
               )}
@@ -172,33 +176,38 @@ export function TopupPanel({
                   disabled={busy}
                   onClick={() => open(true)}
                 >
-                  Pagar {money(r.cents)}
+                  {tr("Pagar")} {money(r.cents)}
                 </button>
               ) : (
                 <p className="hint">
-                  Este pedido ya no admite un nuevo pago. Consulta su estado con
-                  la cábila.
+                  {tr(
+                    "Este pedido ya no admite un nuevo pago. Consulta su estado con la cábila.",
+                  )}
                 </p>
               )}
               <small>
-                Si ya has pagado, espera la confirmación del comercio. Conserva
-                el número de pedido.
+                {tr(
+                  "Si ya has pagado, espera la confirmación del comercio. Conserva el número de pedido.",
+                )}
               </small>
             </>
           )}
           {r.status === "review" && (
             <p className="hint">
-              Contacta con la cábila e indica este pedido antes de realizar otro
-              pago.
+              {tr(
+                "Contacta con la cábila e indica este pedido antes de realizar otro pago.",
+              )}
             </p>
           )}
           {!!key && !!r.credited && !info?.pass && (
             <p className="hint">
-              El carnet no está disponible. Contacta con la cábila.
+              {tr("El carnet no está disponible. Contacta con la cábila.")}
             </p>
           )}
           {!!r.bonus && (
-            <small>Incluye {r.bonus} puntos de bonificación.</small>
+            <small>
+              {tr("Incluye")} {r.bonus} {tr("puntos de bonificación.")}
+            </small>
           )}
         </>
       )}
@@ -212,7 +221,7 @@ export function TopupPanel({
           r?.status !== "review" &&
           (!r?.credited || info?.pass))) && (
         <button className="link" type="button" onClick={close}>
-          {key ? "Volver al monedero" : "Cerrar"}
+          {key ? tr("Volver al monedero") : tr("Cerrar")}
         </button>
       )}
       {pay && info?.checkout && r && (
@@ -241,6 +250,8 @@ export function TopupAdmin({
   archived: boolean;
   change: (v: object) => Promise<unknown>;
 }) {
+  const tr = useText();
+
   const [selected, select] = useState<Topup>(),
     [filter, search] = useState("");
   const t = b.terminal,
@@ -251,7 +262,7 @@ export function TopupAdmin({
   return (
     <details className="topup-admin">
       <summary>
-        <ShieldCheck size={17} /> Recargas por TPV
+        <ShieldCheck size={17} /> {tr("Recargas por TPV")}
         {urgent ? " · " + urgent + " en revisión" : ""}
       </summary>
       <div className="stack">
@@ -271,8 +282,9 @@ export function TopupAdmin({
             }}
           >
             <p>
-              Autoriza cobros reales de puntos con el comercio actual durante
-              esta temporada.
+              {tr(
+                "Autoriza cobros reales de puntos con el comercio actual durante esta temporada.",
+              )}
             </p>
             <label className="check">
               <input
@@ -280,42 +292,45 @@ export function TopupAdmin({
                 type="checkbox"
                 defaultChecked={p.members}
               />
-              Socios · paquetes o importe libre
+              {tr("Socios · paquetes o importe libre")}
             </label>
             <label className="check">
               <input name="guests" type="checkbox" defaultChecked={p.guests} />
-              Invitados · tienda pública sin cuenta
+              {tr("Invitados · tienda pública sin cuenta")}
             </label>
             <small>
-              Los socios necesitan TPV activo como método de la temporada y una
-              tarifa de recarga. Publica el QR de la tienda desde Invitados.
+              {tr(
+                "Los socios necesitan TPV activo como método de la temporada y una tarifa de recarga. Publica el QR de la tienda desde Invitados.",
+              )}
             </small>
             <button type="submit" className="secondary" disabled={busy}>
-              Guardar permisos de recarga
+              {tr("Guardar permisos de recarga")}
             </button>
           </form>
         ) : (
           !archived && (
             <p className="hint">
-              El operador debe habilitar las recargas en la configuración
-              privada del comercio y activar esa versión del TPV.
+              {tr(
+                "El operador debe habilitar las recargas en la configuración privada del comercio y activar esa versión del TPV.",
+              )}
             </p>
           )
         )}
         {p.orders.length > 0 && (
           <>
             <label>
-              Pedidos de recarga
+              {tr("Pedidos de recarga")}
               <input
                 type="search"
-                placeholder="Número de pedido"
+                placeholder={tr("Número de pedido")}
                 value={filter}
                 onChange={(e) => search(e.target.value)}
               />
             </label>
             <small>
-              Hasta 100 pedidos. Se muestran primero las incidencias y las
-              operaciones pendientes.
+              {tr(
+                "Hasta 100 pedidos. Se muestran primero las incidencias y las operaciones pendientes.",
+              )}
             </small>
             {p.orders
               .filter((r) =>
@@ -328,7 +343,7 @@ export function TopupAdmin({
                   <div>
                     <strong>
                       {r.order_code} ·{" "}
-                      {r.member ? "Socio #" + r.member : "Invitado"}
+                      {r.member ? "Socio #" + r.member : tr("Invitado")}
                     </strong>
                     <small>
                       {when(r.created)} · {channelName[r.channel]} ·{" "}
@@ -336,13 +351,13 @@ export function TopupAdmin({
                     </small>
                     <small>
                       {topupStatus[r.status]}
-                      {r.credited ? " · Acreditado" : ""}
+                      {r.credited ? tr(" · Acreditado") : ""}
                     </small>
                   </div>
                   {(r.status === "review" ||
                     (!archived && r.status === "open")) && (
                     <button className="link" onClick={() => select(r)}>
-                      Revisar cierre
+                      {tr("Revisar cierre")}
                     </button>
                   )}
                 </div>
@@ -362,28 +377,30 @@ export function TopupAdmin({
                 }}
               >
                 <strong>
-                  Cerrar pedido {selected.order_code} · {money(selected.cents)}
+                  {tr("Cerrar pedido")} {selected.order_code} ·{" "}
+                  {money(selected.cents)}
                 </strong>
                 <p>
-                  El cierre conserva los puntos ya acreditados y libera la
-                  reserva pendiente. No devuelve dinero ni cancela un enlace del
-                  proveedor.
+                  {tr(
+                    "El cierre conserva los puntos ya acreditados y libera la reserva pendiente. No devuelve dinero ni cancela un enlace del proveedor.",
+                  )}
                 </p>
                 <label className="check">
                   <input type="checkbox" required />
-                  He contrastado el pedido y el saldo con el comercio. Se han
-                  completado las devoluciones que correspondan.
+                  {tr(
+                    "He contrastado el pedido y el saldo con el comercio. Se han completado las devoluciones que correspondan.",
+                  )}
                 </label>
                 <label>
-                  Justificante o motivo
+                  {tr("Justificante o motivo")}
                   <input name="reason" required minLength={4} maxLength={180} />
                 </label>
                 <div className="club-actions">
                   <button type="submit" className="primary" disabled={busy}>
-                    Cerrar sin modificar el saldo
+                    {tr("Cerrar sin modificar el saldo")}
                   </button>
                   <button type="button" onClick={() => select(undefined)}>
-                    Volver
+                    {tr("Volver")}
                   </button>
                 </div>
               </form>

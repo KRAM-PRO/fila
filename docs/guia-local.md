@@ -55,7 +55,8 @@ Las operaciones modifican la base ficticia. La identidad de las comunicaciones y
 
 ## Mi cuenta y privacidad
 
-- El **Idioma del menú** se guarda por cuenta y cábila. Puedes elegir castellano, valenciano, inglés o el valor de la organización. La administración de plataforma puede editar los títulos. El cuerpo de las pantallas sigue en castellano.
+- **Mi cuenta → Idioma** guarda una preferencia por cuenta y cábila. En [Idiomas y textos](produccion.md#idiomas-y-textos) la administración puede añadir idiomas y adaptar el vocabulario de la interfaz.
+- En **Mi carnet**, toca el QR para ampliarlo. Vuelve a tocarlo o pulsa Escape para cerrarlo.
 - Dentro de una cábila, abre **Mi cuenta → Privacidad y documentos**. En **Administrar**, el administrador puede pedir texto, PDF de hasta 512 KiB, consentimiento o autorización de un menor. Cada campo tiene un plazo de 1 a 3650 días y visibilidad privada o compartida con administración. Cerrar el campo impide nuevas respuestas.
 - En **Mi ficha** responde con datos ficticios. Las declaraciones requieren aceptación y el nombre de la cuenta. Las autorizaciones de menores exigen la ficha del titular adulto de la familia. Esta firma registra la declaración dentro de la sesión. No verifica la identidad civil o la tutela ni usa un prestador de firma electrónica.
 - En **Registros** puedes consultar o retirar una respuesta. Los contenidos se cifran con la clave local. Pasado el plazo dejan de estar disponibles y el servidor los elimina en su revisión horaria. Las copias antiguas siguen teniendo su propio ciclo de conservación. No uses documentos reales ni abras adjuntos de origen desconocido.

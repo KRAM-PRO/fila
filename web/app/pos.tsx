@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useState, useEffect, FormEvent } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -114,6 +115,8 @@ export function Terminal({
   org: string;
   refresh: () => void;
 }) {
+  const tr = useText();
+
   const params = new URLSearchParams(location.search);
   const { inventory: inv, pos, rights: r } = data;
   const [site, select] = useState(
@@ -135,7 +138,8 @@ export function Terminal({
     [filter, category] = useState("");
   const [checked, verify] = useState(false),
     [guestPass, chooseGuest] = useState("");
-  if (!inv?.sites) return <p className="empty">Todavía no hay productos.</p>;
+  if (!inv?.sites)
+    return <p className="empty">{tr("Todavía no hay productos.")}</p>;
   const rule = activeRule(pos, site, event);
   const gateway = pos.gateway;
   const live = data.local && gateway?.[mobile ? "mobile" : "bar"];
@@ -276,7 +280,7 @@ export function Terminal({
       <div className="line bill-wrap">
         <div className="club-actions">
           <Menu
-            label="Barra"
+            label={tr("Barra")}
             value={site}
             opts={inv.sites}
             set={(v) => {
@@ -286,7 +290,7 @@ export function Terminal({
           />
           {data.club.events?.length ? (
             <Menu
-              label="Evento"
+              label={tr("Evento")}
               value={event}
               opts={choices(data)}
               set={(v) => {
@@ -299,7 +303,7 @@ export function Terminal({
         {!mobile && (
           <span className="hint row">
             <Store size={17} />
-            {pos.open?.includes(site) ? "Caja abierta" : "Caja cerrada"}
+            {pos.open?.includes(site) ? tr("Caja abierta") : tr("Caja cerrada")}
           </span>
         )}
       </div>
@@ -316,7 +320,10 @@ export function Terminal({
       {mobile &&
         recent.map((t) => (
           <div className="note" key={t.id}>
-            <b>Pedido #{t.number}</b>
+            <b>
+              {tr("Pedido #")}
+              {t.number}
+            </b>
             {pos.jobs
               .filter((j) => j.ticket === t.id)
               .map((j) => (
@@ -328,7 +335,7 @@ export function Terminal({
         ))}
       {mobile && !!data.visitors?.visitors.length && (
         <label>
-          Monedero
+          {tr("Monedero")}
           <select
             value={code}
             onChange={(e) => {
@@ -337,11 +344,11 @@ export function Terminal({
             }}
           >
             {mobileMember?.pass && (
-              <option value={mobileMember.pass}>Mi carnet</option>
+              <option value={mobileMember.pass}>{tr("Mi carnet")}</option>
             )}
             {data.visitors.visitors.map((g, i) => (
               <option key={g.pass} value={g.pass}>
-                Invitado {i + 1} · {g.balance} pt
+                {tr("Invitado")} {i + 1} · {g.balance} pt
               </option>
             ))}
           </select>
@@ -349,7 +356,9 @@ export function Terminal({
       )}
       {mobile && !rule.mobile ? (
         <p className="note">
-          Los pedidos móviles no están disponibles en esta ubicación y evento.
+          {tr(
+            "Los pedidos móviles no están disponibles en esta ubicación y evento.",
+          )}
         </p>
       ) : (
         <div className="bar">
@@ -361,7 +370,7 @@ export function Terminal({
                   onClick={() => category(s)}
                   aria-pressed={filter === s}
                 >
-                  {s || "Todo"}
+                  {tr(s || "Todos")}
                 </button>
               ))}
             </div>
@@ -376,18 +385,18 @@ export function Terminal({
           </div>
           <form onSubmit={charge} className="card padding basket stack">
             <div className="line">
-              <h2>Pedido</h2>
+              <h2>{tr("Pedido")}</h2>
               {!!lines.length && (
                 <button type="button" className="link" onClick={clear}>
                   <Trash2 size={16} />
-                  Vaciar
+                  {tr("Vaciar")}
                 </button>
               )}
             </div>
             {!lines.length && (
               <div className="pos-empty">
                 <Receipt size={32} />
-                <span>Selecciona los productos</span>
+                <span>{tr("Selecciona los productos")}</span>
               </div>
             )}
             {lines.map((i) => (
@@ -415,7 +424,7 @@ export function Terminal({
                 </div>
                 {how !== "Puntos" && rule.points && (
                   <label className="line split-input">
-                    Aplicar puntos · máx. {cart[i.id] * i.cost}
+                    {tr("Aplicar puntos · máx.")} {cart[i.id] * i.cost}
                     <input
                       type="number"
                       min={0}
@@ -447,7 +456,7 @@ export function Terminal({
             </div>
             {channel && gateway?.bizum && (
               <label>
-                Forma de pago
+                {tr("Forma de pago")}
                 <select
                   value={bizum ? "bizum" : "card"}
                   onChange={(e) => {
@@ -455,20 +464,20 @@ export function Terminal({
                     renew(id());
                   }}
                 >
-                  <option value="card">Tarjeta · Redsys</option>
+                  <option value="card">{tr("Tarjeta · Redsys")}</option>
                   <option value="bizum">Bizum</option>
                 </select>
               </label>
             )}
             <div className="line pos-total">
-              <strong>Total</strong>
+              <strong>{tr("Total")}</strong>
               <b>{prices.includes(-1) ? "—" : total(points, cents)}</b>
             </div>
             {!!lines.length && (
               <>
                 {rule.table && (
                   <label>
-                    Mesa {rule.pickup ? "· vacío para recoger" : ""}
+                    {tr("Mesa")} {rule.pickup ? tr("· vacío para recoger") : ""}
                     <input
                       value={place}
                       required={mobile && !rule.pickup}
@@ -481,9 +490,9 @@ export function Terminal({
                   </label>
                 )}
                 <label>
-                  Indicaciones
+                  {tr("Indicaciones")}
                   <input
-                    placeholder="Ej. Sin hielo"
+                    placeholder={tr("Ej. Sin hielo")}
                     value={note}
                     maxLength={240}
                     onChange={(e) => {
@@ -500,22 +509,22 @@ export function Terminal({
                       onClick={() => scan(!camera)}
                     >
                       <QrCode size={18} />
-                      {camera ? "Cerrar cámara" : "Escanear QR"}
+                      {camera ? tr("Cerrar cámara") : tr("Escanear QR")}
                     </button>
                     {camera && <Scanner onRead={token} />}
                     <input
-                      aria-label="Código del carnet"
-                      placeholder="Escanea o pega el código"
+                      aria-label={tr("Código del carnet")}
+                      placeholder={tr("Escanea o pega el código")}
                       value={pass}
                       onChange={(e) => token(e.target.value)}
                     />
                     {r.admin && !data.local && r.wallet && (
                       <select
-                        aria-label="Carnet de prueba"
+                        aria-label={tr("Carnet de prueba")}
                         value={m?.pass || ""}
                         onChange={(e) => token(e.target.value)}
                       >
-                        <option value="">Usar carnet de prueba</option>
+                        <option value="">{tr("Usar carnet de prueba")}</option>
                         {data.members
                           .filter((v) => v.pass)
                           .map((v) => (
@@ -538,15 +547,15 @@ export function Terminal({
                         checked={checked}
                         onChange={(e) => verify(e.target.checked)}
                       />
-                      He comprobado que es mayor de edad
+                      {tr("He comprobado que es mayor de edad")}
                     </label>
                   )}
                 {code && !isGuest && (
                   <input
                     type="password"
                     autoComplete="new-password"
-                    aria-label="PIN del carnet"
-                    placeholder="PIN si lo requiere el carnet"
+                    aria-label={tr("PIN del carnet")}
+                    placeholder={tr("PIN si lo requiere el carnet")}
                     maxLength={6}
                     inputMode="numeric"
                     value={pin}
@@ -565,7 +574,7 @@ export function Terminal({
                         (mobile
                           ? "Paga en la pasarela del comercio."
                           : "El cliente pagará en su móvil.")
-                      : "Tarjeta simulada. Sin cargo real."}
+                      : tr("Tarjeta simulada. Sin cargo real.")}
                   </p>
                 )}
                 {warning && <p className="error">{warning}</p>}
@@ -577,11 +586,11 @@ export function Terminal({
                   {mobile ? <Send size={18} /> : <ScanLine size={18} />}
                   {channel
                     ? mobile
-                      ? "Reservar y pagar"
-                      : "Mostrar QR de pago"
+                      ? tr("Reservar y pagar")
+                      : tr("Mostrar QR de pago")
                     : mobile
-                      ? "Enviar pedido"
-                      : "Cobrar"}{" "}
+                      ? tr("Enviar pedido")
+                      : tr("Cobrar")}{" "}
                   · {total(points, cents)}
                 </button>
               </>
@@ -646,6 +655,8 @@ function receipt(t: Ticket, org: string, footer: string, production: boolean) {
   );
 }
 export function Counter(props: PanelProps) {
+  const tr = useText();
+
   const { data, org, archived } = props,
     { pos, rights: r, inventory: inv } = data;
   const { tab, show, mode, key, open, button, modal, send, notice, err } =
@@ -768,7 +779,7 @@ export function Counter(props: PanelProps) {
           {(r.cash || r.admin) && tab === 0 && (
             <>
               <div className="line bill-wrap">
-                <h2>Cajas de barra</h2>
+                <h2>{tr("Cajas de barra")}</h2>
                 {r.cash && button("open", "", "Abrir caja", "primary")}
               </div>
               {r.admin && data.local && (
@@ -782,35 +793,39 @@ export function Counter(props: PanelProps) {
                 />
               )}
               <p className="hint">
-                El arqueo incluye el fondo inicial y el efectivo de los tickets
-                de barra, descontadas sus devoluciones.
+                {tr(
+                  "El arqueo incluye el fondo inicial y el efectivo de los tickets de barra, descontadas sus devoluciones.",
+                )}
               </p>
               {!pos.tills.length && (
                 <p className="empty">
-                  Todavía no hay aperturas en esta temporada.
+                  {tr("Todavía no hay aperturas en esta temporada.")}
                 </p>
               )}
               {pos.tills.map((t) => (
                 <div key={t.id} className="bill-record">
                   <div>
                     <strong>
-                      {sites[t.site]} · {t.closed ? "Cerrada" : "Abierta"}
+                      {sites[t.site]} ·{" "}
+                      {t.closed ? tr("Cerrada") : tr("Abierta")}
                     </strong>
                     <small>
                       {when(t.opened)}
-                      {t.closed ? " → " + when(t.closed) : ""} · Fondo{" "}
+                      {t.closed ? " → " + when(t.closed) : ""} {tr("· Fondo")}{" "}
                       {money(t.float_cents)}
                     </small>
                   </div>
                   <div>
-                    <b>{money(t.expected)} previstos</b>
+                    <b>
+                      {money(t.expected)} {tr("previstos")}
+                    </b>
                     <small>
                       {t.closed
                         ? money(t.counted) +
                           " contados · " +
                           money(t.counted - t.expected) +
                           " de diferencia"
-                        : "En curso"}
+                        : tr("En curso")}
                     </small>
                   </div>
                   {t.closed ? (
@@ -824,9 +839,9 @@ export function Counter(props: PanelProps) {
           )}
           {tab === (r.cash || r.admin ? 1 : 0) && (
             <>
-              <h2>Tickets de venta</h2>
+              <h2>{tr("Tickets de venta")}</h2>
               {!pos.tickets.length && (
-                <p className="empty">Todavía no hay ventas.</p>
+                <p className="empty">{tr("Todavía no hay ventas.")}</p>
               )}
               {pos.tickets.map((t) => (
                 <div key={t.id} className="bill-record">
@@ -837,17 +852,17 @@ export function Counter(props: PanelProps) {
                     <small>
                       {when(t.instant)} · {t.method} ·{" "}
                       {t.voided
-                        ? "Devuelto"
+                        ? tr("Devuelto")
                         : t.channel === "mobile"
-                          ? "Móvil"
-                          : "Barra"}
+                          ? tr("Móvil")
+                          : tr("Barra")}
                     </small>
                   </div>
                   <b>{total(t.points, t.cents)}</b>
                   <div className="club-actions">
                     <button className="link" onClick={() => inspect(t.id)}>
                       <Printer size={16} />
-                      Ticket
+                      {tr("Ticket")}
                     </button>
                     {r.admin &&
                       !t.voided &&
@@ -859,22 +874,25 @@ export function Counter(props: PanelProps) {
           )}
           {r.admin && tab === 2 && (
             <>
-              <h2>Venta y pedidos</h2>
+              <h2>{tr("Venta y pedidos")}</h2>
               {data.local && (
                 <div className="note stack">
-                  <strong>Pedidos por TPV</strong>
+                  <strong>{tr("Pedidos por TPV")}</strong>
                   {pos.gateway ? (
                     <>
                       <span>
                         {pos.gateway.adapter === "stripe-live"
                           ? "Stripe Checkout"
                           : "Redsys"}{" "}
-                        · Móvil {pos.gateway.mobile ? "activo" : "inactivo"} ·
-                        Barra {pos.gateway.bar ? "activa" : "inactiva"}
+                        {tr("· Móvil")}{" "}
+                        {pos.gateway.mobile ? tr("activo") : tr("inactivo")}{" "}
+                        {tr("· Barra")}{" "}
+                        {pos.gateway.bar ? tr("activa") : tr("inactiva")}
                       </span>
                       <p>
-                        Los permisos se aplican a esta temporada. Selecciona
-                        también TPV en las reglas de cada ubicación.
+                        {tr(
+                          "Los permisos se aplican a esta temporada. Selecciona también TPV en las reglas de cada ubicación.",
+                        )}
                       </p>
                       {button(
                         "order_access",
@@ -884,21 +902,22 @@ export function Counter(props: PanelProps) {
                     </>
                   ) : (
                     <p>
-                      Solicita al operador que habilite pedidos en el comercio y
-                      activa esa versión del TPV en Recibos.
+                      {tr(
+                        "Solicita al operador que habilite pedidos en el comercio y activa esa versión del TPV en Recibos.",
+                      )}
                     </p>
                   )}
                 </div>
               )}
               <div className="club-actions">
                 <Menu
-                  label="Ubicación"
+                  label={tr("Ubicación")}
                   opts={{ "*": "Todas las ubicaciones", ...sites }}
                   value={site}
                   set={select}
                 />
                 <Menu
-                  label="Evento"
+                  label={tr("Evento")}
                   opts={{ ...choices(data), "": "Todos los eventos" }}
                   value={event}
                   set={setEvent}
@@ -915,9 +934,10 @@ export function Counter(props: PanelProps) {
                     .join(" · ")}
                 </strong>
                 <p>
-                  {rule.kitchen ? "Con comandas" : "Venta directa"} · Pedidos
-                  móviles {rule.mobile ? "activos" : "inactivos"} · Límite de{" "}
-                  {rule.limit} comandas
+                  {rule.kitchen ? tr("Con comandas") : tr("Venta directa")}{" "}
+                  {tr("· Pedidos móviles")}{" "}
+                  {rule.mobile ? tr("activos") : tr("inactivos")}{" "}
+                  {tr("· Límite de")} {rule.limit} {tr("comandas")}
                 </p>
               </div>
               <div className="club-actions">
@@ -927,23 +947,23 @@ export function Counter(props: PanelProps) {
                 {button("photo", "", "Foto de producto")}
               </div>
               <p className="hint">
-                La combinación de barra y evento tiene prioridad. Después se
-                aplican el evento, la barra y el valor general. El artículo
-                prevalece sobre su categoría al convertir puntos.
+                {tr(
+                  "La combinación de barra y evento tiene prioridad. Después se aplican el evento, la barra y el valor general. El artículo prevalece sobre su categoría al convertir puntos.",
+                )}
               </p>
             </>
           )}
           {r.admin && tab === 3 && (
             <>
-              <h2>Pedido en mesa</h2>
+              <h2>{tr("Pedido en mesa")}</h2>
               <Menu
-                label="Barra"
+                label={tr("Barra")}
                 value={selectedSite}
                 opts={sites}
                 set={select}
               />
               <label>
-                Número o nombre de mesa
+                {tr("Número o nombre de mesa")}
                 <input
                   maxLength={60}
                   value={table}
@@ -971,12 +991,12 @@ export function Counter(props: PanelProps) {
                     />
                   </div>
                   <p className="hint">
-                    En modo local, la dirección solo funciona en este equipo.
-                    Activa los pedidos móviles y el servicio en mesa para esta
-                    barra.
+                    {tr(
+                      "En modo local, la dirección solo funciona en este equipo. Activa los pedidos móviles y el servicio en mesa para esta barra.",
+                    )}
                   </p>
                   <button className="secondary" onClick={() => window.print()}>
-                    Imprimir QR
+                    {tr("Imprimir QR")}
                   </button>
                 </>
               )}
@@ -985,10 +1005,10 @@ export function Counter(props: PanelProps) {
         </div>
       </section>
       {detailed && (
-        <Modal title="Ticket de venta" close={() => inspect("")}>
+        <Modal title={tr("Ticket de venta")} close={() => inspect("")}>
           {receipt(detailed, org.label, org.kit.ticket, data.local)}
           <button className="primary full" onClick={() => window.print()}>
-            Imprimir
+            {tr("Imprimir")}
           </button>
         </Modal>
       )}
@@ -997,63 +1017,76 @@ export function Counter(props: PanelProps) {
         <>
           {mode === "open" && (
             <>
-              {pick("Ubicación", "site", sites, selectedSite)}
-              {input("Fondo inicial (€)", "cents", 0, "money")}
+              {pick(tr("Ubicación"), "site", sites, selectedSite)}
+              {input(tr("Fondo inicial (€)"), "cents", 0, "money")}
             </>
           )}
           {mode === "close" && till && (
             <>
               <strong>
-                {sites[till.site]} · {money(till.expected)} previstos
+                {sites[till.site]} · {money(till.expected)} {tr("previstos")}
               </strong>
-              {input("Efectivo contado (€)", "cents", "", "money")}
-              {input("Justificación del descuadre", "note", "", "text", true)}
+              {input(tr("Efectivo contado (€)"), "cents", "", "money")}
+              {input(
+                tr("Justificación del descuadre"),
+                "note",
+                "",
+                "text",
+                true,
+              )}
             </>
           )}
           {mode === "order_access" && pos.gateway && (
             <>
               <p>
-                Elige dónde aceptar pagos reales con el comercio activo. Deja
-                ambos canales sin marcar para desactivar los pedidos por TPV.
-                Revisa antes las reservas en curso.
+                {tr(
+                  "Elige dónde aceptar pagos reales con el comercio activo. Deja ambos canales sin marcar para desactivar los pedidos por TPV. Revisa antes las reservas en curso.",
+                )}
               </p>
-              {check("Pedidos desde el móvil", "mobile", pos.gateway.mobile)}
-              {check("QR de pago en la barra", "bar", pos.gateway.bar)}
+              {check(
+                tr("Pedidos desde el móvil"),
+                "mobile",
+                pos.gateway.mobile,
+              )}
+              {check(tr("QR de pago en la barra"), "bar", pos.gateway.bar)}
               <label className="check">
                 <input type="checkbox" required />
-                Confirmo los permisos de cobro para esta temporada.
+                {tr("Confirmo los permisos de cobro para esta temporada.")}
               </label>
             </>
           )}
           {mode === "close_order" && (
             <>
-              <strong>Pedido {key}</strong>
+              <strong>
+                {tr("Pedido")} {key}
+              </strong>
               <p>
-                Comprueba el estado en el comercio. El cierre libera las
-                reservas pendientes y conserva los tickets ya emitidos. No anula
-                el cargo ni el enlace del proveedor.
+                {tr(
+                  "Comprueba el estado en el comercio. El cierre libera las reservas pendientes y conserva los tickets ya emitidos. No anula el cargo ni el enlace del proveedor.",
+                )}
               </p>
-              {input("Resultado de la revisión", "reason")}
+              {input(tr("Resultado de la revisión"), "reason")}
               <label className="check">
                 <input type="checkbox" required />
-                He revisado el pedido y resuelto el cobro en el TPV.
+                {tr("He revisado el pedido y resuelto el cobro en el TPV.")}
               </label>
             </>
           )}
           {mode === "refund" && (
             <>
-              {input("Motivo de devolución", "reason")}
-              {check("Reponer el stock sin consumir", "restock")}
+              {input(tr("Motivo de devolución"), "reason")}
+              {check(tr("Reponer el stock sin consumir"), "restock")}
               {data.local &&
                 pos.tickets.find((t) => t.id === key)?.method === "TPV" && (
                   <label className="check">
                     <input type="checkbox" required name="external" />
-                    Ya he devuelto el importe en la pasarela.
+                    {tr("Ya he devuelto el importe en la pasarela.")}
                   </label>
                 )}
               <p className="hint">
-                La devolución es completa. El ajuste se registra en Filà.
-                Entrega el importe que corresponda por separado.
+                {tr(
+                  "La devolución es completa. El ajuste se registra en Filà. Entrega el importe que corresponda por separado.",
+                )}
               </p>
             </>
           )}
@@ -1061,26 +1094,26 @@ export function Counter(props: PanelProps) {
             <>
               <strong>
                 {sites[site] || "Todas las ubicaciones"} ·{" "}
-                {event ? choices(data)[event] : "Todos los eventos"}
+                {event ? choices(data)[event] : tr("Todos los eventos")}
               </strong>
               <div className="club-actions">
-                {check("Puntos", "points", rule.points)}
-                {check("Efectivo", "cash", rule.cash)}
-                {check("TPV", "card", rule.card)}
+                {check(tr("Puntos"), "points", rule.points)}
+                {check(tr("Efectivo"), "cash", rule.cash)}
+                {check(tr("TPV"), "card", rule.card)}
               </div>
               {convertFields(rule)}
               {check(
-                "Enviar ventas de barra a cocina",
+                tr("Enviar ventas de barra a cocina"),
                 "kitchen",
                 rule.kitchen,
               )}
-              {check("Admitir pedidos móviles", "mobile", rule.mobile)}
+              {check(tr("Admitir pedidos móviles"), "mobile", rule.mobile)}
               <div className="club-actions">
-                {check("A mesa", "table", rule.table)}
-                {check("Para recoger", "pickup", rule.pickup)}
+                {check(tr("A mesa"), "table", rule.table)}
+                {check(tr("Para recoger"), "pickup", rule.pickup)}
               </div>
               {input(
-                "Máximo de pedidos en preparación",
+                tr("Máximo de pedidos en preparación"),
                 "limit",
                 rule.limit,
                 "number",
@@ -1088,19 +1121,25 @@ export function Counter(props: PanelProps) {
                 1,
               )}
               {input(
-                "Inicio opcional",
+                tr("Inicio opcional"),
                 "starts",
                 rule.starts,
                 "datetime-local",
                 true,
               )}
-              {input("Fin opcional", "ends", rule.ends, "datetime-local", true)}
+              {input(
+                tr("Fin opcional"),
+                "ends",
+                rule.ends,
+                "datetime-local",
+                true,
+              )}
             </>
           )}
           {mode === "override" && (
             <>
               <Menu
-                label="Producto o categoría"
+                label={tr("Producto o categoría")}
                 value={scope}
                 opts={scopes}
                 set={choose}
@@ -1108,25 +1147,25 @@ export function Counter(props: PanelProps) {
               <div key={scope} className="stack">
                 {convertFields(pos.config.overrides[scope] || rule)}
               </div>
-              {check("Quitar la excepción", "clear")}
+              {check(tr("Quitar la excepción"), "clear")}
             </>
           )}
           {mode === "guest" && (
             <>
-              {pick("Producto", "sku", skuList)}
-              {input("Puntos", "points", 1, "number", false, 1)}
-              {input("Precio (€)", "cents", 1, "money")}
+              {pick(tr("Producto"), "sku", skuList)}
+              {input(tr("Puntos"), "points", 1, "number", false, 1)}
+              {input(tr("Precio (€)"), "cents", 1, "money")}
             </>
           )}
           {mode === "photo" && (
             <>
-              {pick("Producto", "sku", skuList)}
+              {pick(tr("Producto"), "sku", skuList)}
               <input
                 name="photo"
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
               />
-              {check("Retirar la imagen", "clear")}
+              {check(tr("Retirar la imagen"), "clear")}
             </>
           )}
         </>,
@@ -1135,6 +1174,8 @@ export function Counter(props: PanelProps) {
   );
 }
 export function Kitchen(props: PanelProps & { refresh: () => void }) {
+  const tr = useText();
+
   const { data, org, busy, archived, refresh } = props,
     { pos } = data;
   const { notice, send, mode, modal, open } = usePanel(props, "pos", titles);
@@ -1162,7 +1203,7 @@ export function Kitchen(props: PanelProps & { refresh: () => void }) {
     <div className="ops stack">
       <div className="line bill-wrap">
         <Menu
-          label="Zona de cocina"
+          label={tr("Zona de cocina")}
           opts={names([
             ["", "Todas las zonas"],
             ...zones.map((k) => [k, k] as [string, string]),
@@ -1177,17 +1218,17 @@ export function Kitchen(props: PanelProps & { refresh: () => void }) {
             target="_blank"
             rel="noreferrer"
           >
-            Pantalla de recogida
+            {tr("Pantalla de recogida")}
           </a>
           <button type="button" className="secondary" onClick={refresh}>
-            Actualizar
+            {tr("Actualizar")}
           </button>
         </div>
       </div>
       {notice}
       {!rows.length && (
         <section className="card padding">
-          <p className="empty">No hay comandas pendientes.</p>
+          <p className="empty">{tr("No hay comandas pendientes.")}</p>
         </section>
       )}
       <div className="kitchen-grid">
@@ -1225,7 +1266,11 @@ export function Kitchen(props: PanelProps & { refresh: () => void }) {
                   <b>
                     {l.quantity} × {l.label}
                   </b>
-                  {l.allergens && <p>Alérgenos · {l.allergens}</p>}
+                  {l.allergens && (
+                    <p>
+                      {tr("Alérgenos ·")} {l.allergens}
+                    </p>
+                  )}
                 </div>
               ))}
               {t.note && <p className="note">{t.note}</p>}
@@ -1240,7 +1285,7 @@ export function Kitchen(props: PanelProps & { refresh: () => void }) {
                       open("step");
                     }}
                   >
-                    Modificar
+                    {tr("Modificar")}
                   </button>
                   <button
                     type="button"
@@ -1254,7 +1299,7 @@ export function Kitchen(props: PanelProps & { refresh: () => void }) {
                     }}
                   >
                     <Printer size={16} />
-                    Imprimir
+                    {tr("Imprimir")}
                   </button>
                 </div>
               )}
@@ -1297,19 +1342,21 @@ export function Kitchen(props: PanelProps & { refresh: () => void }) {
         },
         <>
           {input(
-            "Notas de preparación",
+            tr("Notas de preparación"),
             "note",
             chosen?.note || "",
             "text",
             true,
           )}
-          {chosen?.status === "ready" && <p>Volverá a preparación.</p>}
+          {chosen?.status === "ready" && <p>{tr("Volverá a preparación.")}</p>}
         </>,
       )}
     </div>
   );
 }
 export function Board() {
+  const tr = useText();
+
   const [orders, put] = useState<[number, string][]>([]),
     [offline, down] = useState(false);
   useEffect(() => {
@@ -1331,11 +1378,11 @@ export function Board() {
   }, []);
   return (
     <main className="pickup">
-      <h1>Recogida · Filà</h1>
-      {offline && <p>Sin conexión · Reintentando</p>}
+      <h1>{tr("Recogida · Filà")}</h1>
+      {offline && <p>{tr("Sin conexión · Reintentando")}</p>}
       {["ready", "working"].map((k) => (
         <section key={k}>
-          <h2>{k === "ready" ? "Pedidos listos" : "En preparación"}</h2>
+          <h2>{k === "ready" ? tr("Pedidos listos") : tr("En preparación")}</h2>
           <div>
             {orders
               .filter(([, state]) => state === k)

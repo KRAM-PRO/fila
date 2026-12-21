@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useState, FormEvent } from "react";
 import {
   Boxes,
@@ -47,6 +48,8 @@ const date = (t: number) =>
 const euros = (label: string, name: string, value = 0) =>
   input(label + " (€)", name, value / 100, "money");
 export function InventoryPanel(props: PanelProps) {
+  const tr = useText();
+
   const { data, org, archived } = props;
   const inv = data.inventory,
     {
@@ -218,7 +221,7 @@ export function InventoryPanel(props: PanelProps) {
       className="ops-select"
       value={site}
       onChange={(e) => select(e.target.value)}
-      aria-label="Ubicación"
+      aria-label={tr("Ubicación")}
     >
       {Object.entries(sites).map(([k, t]) => (
         <option key={k} value={k}>
@@ -313,7 +316,7 @@ export function InventoryPanel(props: PanelProps) {
                   aria-pressed={alert}
                   onClick={() => alerts(!alert)}
                 >
-                  {alert ? "Ver todos" : "Solo bajo mínimos"}
+                  {alert ? tr("Ver todos") : "Solo bajo mínimos"}
                 </button>
               </div>
               {tab === 0 && !!soon.length && (
@@ -486,7 +489,7 @@ export function InventoryPanel(props: PanelProps) {
                 <h2>Compras de la temporada</h2>
                 <strong>
                   {money(availableOrders.reduce((a, b) => a + due(b), 0))}{" "}
-                  pendientes
+                  {tr("pendientes")}
                 </strong>
               </div>
               {!Object.keys(vendors).length && (
@@ -531,7 +534,7 @@ export function InventoryPanel(props: PanelProps) {
                   <strong>Texto detectado · revisa antes de registrar</strong>
                   <pre className="ops-text">{text}</pre>
                   <button className="link" onClick={() => result("")}>
-                    Cerrar
+                    {tr("Cerrar")}
                   </button>
                 </section>
               )}
@@ -557,12 +560,12 @@ export function InventoryPanel(props: PanelProps) {
                     <details>
                       <summary>Desglose y documentos</summary>
                       <p>
-                        Total {money(v.total)} · Fianza {money(v.deposit)} ·
-                        Transporte {money(v.shipping)} · Impuestos{" "}
-                        {money(v.tax)} · Descuento {money(v.discount)}
+                        {tr("Total")} {money(v.total)} · Fianza{" "}
+                        {money(v.deposit)} · Transporte {money(v.shipping)} ·
+                        Impuestos {money(v.tax)} · Descuento {money(v.discount)}
                       </p>
                       <p>
-                        Pagado {money(v.paid)} · Fianza recuperada{" "}
+                        {tr("Pagado")} {money(v.paid)} · Fianza recuperada{" "}
                         {money(v.credit)} · Sobrantes {v.returned}
                       </p>
                       <p>
@@ -612,7 +615,7 @@ export function InventoryPanel(props: PanelProps) {
         save,
         <>
           {["site", "vendor", "material"].includes(mode) &&
-            input("Nombre", "label")}
+            input(tr("Nombre"), "label")}
           {mode === "material" && (
             <>
               {pick("Unidad base", "unit", {
@@ -728,7 +731,7 @@ export function InventoryPanel(props: PanelProps) {
           {order && (
             <p className="note">
               {vendors[order.supplier]} · {order.units} ×{" "}
-              {skus[order.sku].label} · {money(due(order))} pendientes
+              {skus[order.sku].label} · {money(due(order))} {tr("pendientes")}
             </p>
           )}
           {mode === "receive" && (

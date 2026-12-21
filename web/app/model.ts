@@ -36,7 +36,14 @@ export type BrandKit = {
   signature: string;
   report: string;
 };
+export type LanguageOption = { name: string; base: "es" | "va" | "en" };
+export type LanguageSettings = {
+  choice: string;
+  options: Record<string, LanguageOption>;
+  terms: Record<string, string>;
+};
 export type Org = {
+  languages: LanguageSettings;
   showcase?: { role: string; member: number };
   send_invite: boolean;
   kit: BrandKit;

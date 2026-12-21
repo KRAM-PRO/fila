@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useState } from "react";
 import { CreditCard, RefreshCw } from "lucide-react";
 import { CheckoutDialog, saleStatus, type SaleResponse } from "./checkout";
@@ -18,6 +19,8 @@ export function SaleOrders({
   close?: (order: string) => void;
   refresh?: () => void;
 }) {
+  const tr = useText();
+
   const [checkout, set] = useState<Checkout>();
   const [error, warn] = useState("");
   const [busy, wait] = useState(false);
@@ -51,12 +54,12 @@ export function SaleOrders({
       <div className="line bill-wrap">
         <h2 className="row">
           <CreditCard size={18} />
-          Pedidos por TPV
+          {tr("Pedidos por TPV")}
         </h2>
         {refresh && (
           <button type="button" className="link" onClick={refresh}>
             <RefreshCw size={15} />
-            Actualizar
+            {tr("Actualizar")}
           </button>
         )}
       </div>
@@ -69,14 +72,16 @@ export function SaleOrders({
         <div key={p.order_code} className="bill-record">
           <div>
             <strong>
-              {p.mobile ? "Móvil" : "Barra"} · {money(p.cents)}
+              {p.mobile ? tr("Móvil") : tr("Barra")} · {money(p.cents)}
               {p.points ? " + " + p.points + " pt" : ""}
             </strong>
             <small>
               {channelName[p.channel]} · {p.order_code} · {when(p.created)}
             </small>
             {p.status === "open" && (
-              <small>Reserva hasta {when(p.expires)}</small>
+              <small>
+                {tr("Reserva hasta")} {when(p.expires)}
+              </small>
             )}
             {p.issue && <p className="error">{p.issue}</p>}
           </div>
@@ -90,7 +95,7 @@ export function SaleOrders({
               className="link"
               onClick={() => close(p.order_code)}
             >
-              Revisar y cerrar
+              {tr("Revisar y cerrar")}
             </button>
           ) : (
             !close &&
@@ -102,7 +107,7 @@ export function SaleOrders({
                 className="link"
                 onClick={() => resume(p.order_code)}
               >
-                {p.mobile ? "Retomar pago" : "Mostrar QR"}
+                {p.mobile ? tr("Retomar pago") : tr("Mostrar QR")}
               </button>
             )
           )}
@@ -110,7 +115,7 @@ export function SaleOrders({
       ))}
       {(all || orders.length > rows.length) && (
         <button type="button" className="link" onClick={() => more(!all)}>
-          {all ? "Ver menos" : "Ver historial"}
+          {all ? tr("Ver menos") : tr("Ver historial")}
         </button>
       )}
       {checkout && (

@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useState, FormEvent } from "react";
 import { CreditCard, ExternalLink, RefreshCw } from "lucide-react";
@@ -23,6 +24,8 @@ function LiveTerminal({
   busy: boolean;
   change: (v: object) => Promise<unknown>;
 }) {
+  const tr = useText();
+
   const t = b.terminal,
     m = b.merchant;
   const version = t?.version;
@@ -137,7 +140,7 @@ function LiveTerminal({
           disabled={busy}
           onClick={() => toggle(!disable)}
         >
-          {disable ? "Volver" : "Desconectar el comercio"}
+          {disable ? tr("Volver") : "Desconectar el comercio"}
         </button>
       )}
     </form>
@@ -478,6 +481,8 @@ export function CheckoutDialog({
   path: string;
   close: () => void;
 }) {
+  const tr = useText();
+
   const { fields, sale, order } = checkout;
   const [receipt, update] = useState<SaleResponse>();
   const [issue, warn] = useState(false);
@@ -531,7 +536,7 @@ export function CheckoutDialog({
               ? "Pago real"
               : stripe
                 ? "Entorno de pruebas"
-                : "Redsys de pruebas"}{" "}
+                : tr("Redsys de pruebas")}{" "}
             · Pedido {checkout.order}
           </p>
         </div>
@@ -552,7 +557,7 @@ export function CheckoutDialog({
             ) : (
               <>
                 <strong>
-                  Reserva hasta {when(sale.expires)}
+                  {tr("Reserva hasta")} {when(sale.expires)}
                   {sale.points > 0 ? " · " + sale.points + " puntos" : ""}
                 </strong>
                 <p>
@@ -645,7 +650,7 @@ export function CheckoutDialog({
             />
             <button className="primary">
               <ExternalLink size={16} />{" "}
-              {production ? "Continuar al pago" : "Abrir TPV de pruebas"}
+              {production ? tr("Continuar al pago") : "Abrir TPV de pruebas"}
             </button>
           </form>
         ) : (
@@ -655,7 +660,7 @@ export function CheckoutDialog({
         )}
         <button type="button" className="link" onClick={close}>
           {sale && (buyer || finished)
-            ? "Cerrar"
+            ? tr("Cerrar")
             : "Cerrar y consultar el estado"}
         </button>
       </div>
@@ -673,6 +678,8 @@ export function Orders({
   resume: (v: object, msg: string) => Promise<boolean>;
   refresh: () => void;
 }) {
+  const tr = useText();
+
   const [all, more] = useState(false);
   if (!orders.length) return null;
   const todo = orders.filter(
@@ -685,10 +692,10 @@ export function Orders({
       <div className="line bill-wrap">
         <h2 className="row">
           <CreditCard size={18} /> TPV de cuotas ·{" "}
-          {orders[0].channel.includes("_live_") ? "Producción" : "Pruebas"}
+          {orders[0].channel.includes("_live_") ? tr("Producción") : "Pruebas"}
         </h2>
         <button className="link" disabled={busy} onClick={refresh}>
-          <RefreshCw size={15} /> Actualizar
+          <RefreshCw size={15} /> {tr("Actualizar")}
         </button>
       </div>
       {[
@@ -723,14 +730,14 @@ export function Orders({
                 )
               }
             >
-              Retomar pago
+              {tr("Retomar pago")}
             </button>
           )}
         </div>
       ))}
       {history.length > Math.max(0, 2 - todo.length) && (
         <button className="link" onClick={() => more(!all)}>
-          {all ? "Ver menos" : "Ver historial"}
+          {all ? tr("Ver menos") : tr("Ver historial")}
         </button>
       )}
     </section>

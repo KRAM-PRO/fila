@@ -1,0 +1,112 @@
+.settings-tabs:has(.language-button) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.settings-tabs .language-button {
+  margin-left: auto;
+  color: var(--accent);
+}
+dialog:has(.language-studio) {
+  width: min(780px, 95vw);
+}
+.language-studio fieldset {
+  min-width: 0;
+  gap: 15px;
+}
+.language-chooser,
+.language-meta,
+.language-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.language-chooser {
+  align-items: end;
+}
+.language-chooser label {
+  flex: 1 1 11rem;
+}
+.language-meta {
+  font-size: 13px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.language-meta span {
+  margin-right: auto;
+}
+.language-meta .link {
+  font-size: 13px;
+}
+.language-meta .language-file {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-direction: row;
+  overflow: hidden;
+}
+.language-file input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.language-file:focus-within {
+  outline: 2px solid currentColor;
+}
+.language-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 10px;
+}
+.language-studio :is(input, select) {
+  min-width: 0;
+}
+.language-list label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.language-list label span {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.language-list small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.language-studio .line {
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.language-actions {
+  justify-content: flex-end;
+}
+.language-actions .link {
+  margin-right: auto;
+  color: #ad3939;
+}
+@media (max-width: 620px) {
+  .language-list label {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+  .settings-tabs .language-button {
+    margin-left: 0;
+  }
+  .language-studio .line {
+    gap: 6px;
+  }
+  .language-actions {
+    position: static;
+  }
+}

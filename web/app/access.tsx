@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useEffect, useRef, useState, FormEvent, ReactNode } from "react";
 import { beginIdentity, providerName, type Provider } from "./identity";
 import { Privacy } from "./privacy";
@@ -113,27 +114,30 @@ function Factor({
   code: string;
   set: (v: string) => void;
 }) {
+  const tr = useText(true);
+
   return (
     <>
       {setup && (
         <>
           <p className="hint">
-            Escanea este QR con tu aplicación de autenticación y escribe el
-            código de seis cifras.
+            {tr(
+              "Escanea este QR con tu aplicación de autenticación y escribe el código de seis cifras.",
+            )}
           </p>
           <div className="setup-code">
             <QRCodeSVG size={168} value={setup.uri} />
           </div>
           <details>
-            <summary>Introducir la clave manualmente</summary>
+            <summary>{tr("Introducir la clave manualmente")}</summary>
             <code>{setup.secret}</code>
           </details>
         </>
       )}
       <label>
         {setup
-          ? "Código de verificación"
-          : "Código del autenticador o de recuperación"}
+          ? tr("Código de verificación")
+          : tr("Código del autenticador o de recuperación")}
         <input
           autoComplete="one-time-code"
           value={code}
@@ -147,13 +151,16 @@ function Factor({
   );
 }
 function Codes({ codes, done }: { codes: string[]; done: () => void }) {
+  const tr = useText(true);
+
   const [saved, check] = useState(false);
   return (
     <div className="stack">
-      <h2>Códigos de recuperación</h2>
+      <h2>{tr("Códigos de recuperación")}</h2>
       <p className="hint">
-        Guárdalos fuera de Filà. Cada código sustituye al autenticador una sola
-        vez. No volverán a mostrarse.
+        {tr(
+          "Guárdalos fuera de Filà. Cada código sustituye al autenticador una sola vez. No volverán a mostrarse.",
+        )}
       </p>
       <div className="recovery">
         {codes.map((c) => (
@@ -168,7 +175,7 @@ function Codes({ codes, done }: { codes: string[]; done: () => void }) {
         }
         download="fila-recuperacion.txt"
       >
-        <Download size={16} /> Guardar códigos
+        <Download size={16} /> {tr("Guardar códigos")}
       </a>
       <label className="check">
         <input
@@ -176,10 +183,10 @@ function Codes({ codes, done }: { codes: string[]; done: () => void }) {
           checked={saved}
           onChange={(e) => check(e.target.checked)}
         />
-        Los he guardado en un lugar seguro
+        {tr("Los he guardado en un lugar seguro")}
       </label>
       <button className="primary" disabled={!saved} onClick={done}>
-        Continuar <ArrowRight size={17} />
+        {tr("Continuar")} <ArrowRight size={17} />
       </button>
     </div>
   );
@@ -845,6 +852,8 @@ function Login({
 }
 
 export function Profile({ who, org }: { who: Who; org?: Org }) {
+  const tr = useText(true);
+
   type Model = {
     pin: boolean;
     mfa: boolean;
@@ -1002,26 +1011,29 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
         {org && !who.terminal && (
           <>
             <label>
-              Idioma del menú
+              {tr("Idioma")}
               <select
                 disabled={busy}
-                defaultValue={org.rights.locale}
+                defaultValue={org.languages.choice}
                 onChange={async (e) => {
                   const locale = e.target.value;
                   wait(true);
                   try {
                     await api("/api/menu/" + org.org, { locale });
                     window.location.reload();
-                  } catch (e) {
-                    err(message(e));
+                  } catch (error) {
+                    e.target.value = org.languages.choice;
+                    err(message(error));
                     wait(false);
                   }
                 }}
               >
-                <option value="">Usar el idioma de la cábila</option>
-                <option value="es">Castellano</option>
-                <option value="va">Valencià</option>
-                <option value="en">English</option>
+                <option value="">{tr("Usar el idioma de la cábila")}</option>
+                {Object.entries(org.languages.options).map(([code, item]) => (
+                  <option key={code} value={code}>
+                    {item.name}
+                  </option>
+                ))}
               </select>
             </label>
             <Privacy key={org.org} org={org} />
@@ -1030,7 +1042,9 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
         {data && (
           <div className="note row">
             <Shield size={18} />
-            {data.mfa ? "Segundo factor activo" : "Acceso con contraseña"}
+            {data.mfa
+              ? tr("Segundo factor activo")
+              : tr("Acceso con contraseña")}
           </div>
         )}
         <ErrorText text={error} />
@@ -1056,15 +1070,17 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
             <h2>{options[mode]}</h2>
             {mode.startsWith("link_") && (
               <p className="hint">
-                Confirma tu contraseña de Filà y elige una cuenta personal en la
-                página del proveedor. Conservas tus cábilas y permisos.
+                {tr(
+                  "Confirma tu contraseña de Filà y elige una cuenta personal en la página del proveedor. Conservas tus cábilas y permisos.",
+                )}
               </p>
             )}
             {mode.startsWith("unlink_") && (
               <>
                 <p className="hint">
-                  Se cerrarán las otras sesiones iniciadas con este proveedor.
-                  Puedes seguir entrando con tu contraseña.
+                  {tr(
+                    "Se cerrarán las otras sesiones iniciadas con este proveedor. Puedes seguir entrando con tu contraseña.",
+                  )}
                 </p>
                 {data?.mfa && <Factor code={value} set={entry} />}
               </>
@@ -1082,15 +1098,16 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
             )}
             {mode === "mail_off" && (
               <p className="hint">
-                Se invalidarán los enlaces y códigos pendientes y se cerrarán
-                las otras sesiones iniciadas por correo.
+                {tr(
+                  "Se invalidarán los enlaces y códigos pendientes y se cerrarán las otras sesiones iniciadas por correo.",
+                )}
               </p>
             )}
             {mode === "mail_on" && mailTicket ? (
               <OneTime value={mailDigits} set={setMailDigits} />
             ) : (
               <Password
-                title="Contraseña actual"
+                title={tr("Contraseña actual")}
                 value={password}
                 set={current}
               />
@@ -1100,14 +1117,14 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
             {mode === "password" && (
               <Password
                 fresh
-                title="Nueva contraseña"
+                title={tr("Nueva contraseña")}
                 value={value}
                 set={entry}
               />
             )}
             {mode === "pin" && (
               <label>
-                PIN de seis cifras
+                {tr("PIN de seis cifras")}
                 <input
                   type="password"
                   required
@@ -1121,8 +1138,9 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
             {mode === "recovery" && (
               <>
                 <p className="hint">
-                  Se invalidarán los códigos de recuperación anteriores. Si
-                  acabas de entrar, espera al siguiente código del autenticador.
+                  {tr(
+                    "Se invalidarán los códigos de recuperación anteriores. Si acabas de entrar, espera al siguiente código del autenticador.",
+                  )}
                 </p>
                 <Factor code={value} set={entry} />
               </>
@@ -1132,13 +1150,13 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
             )}
             <button className="primary" disabled={busy}>
               {mode === "mail_on" && !mailTicket
-                ? "Enviar código"
+                ? tr("Enviar código")
                 : mode === "enable" && !setup
-                  ? "Mostrar QR"
-                  : "Continuar"}
+                  ? tr("Mostrar QR")
+                  : tr("Continuar")}
             </button>
             <button type="button" onClick={() => reset("")}>
-              Cancelar
+              {tr("Cancelar")}
             </button>
           </form>
         ) : (
@@ -1174,24 +1192,27 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
               ))}
             {data?.linked.map(([p, t]) => (
               <small key={p}>
-                {providerName(p)} · Vinculado el {when(t)}
-                {!data.providers.includes(p) ? " · Proveedor inactivo" : ""}
+                {providerName(p)} {tr("· Vinculado el")} {when(t)}
+                {!data.providers.includes(p) ? tr(" · Proveedor inactivo") : ""}
               </small>
             ))}
             {!keySupport() && (
               <p className="hint">
-                Las llaves de acceso requieren un navegador compatible y el
-                dominio HTTPS configurado o localhost.
+                {tr(
+                  "Las llaves de acceso requieren un navegador compatible y el dominio HTTPS configurado o localhost.",
+                )}
               </p>
             )}
             {data?.passkeys.map(([id, t]) => (
               <div className="line" key={id}>
-                <span>Llave · {when(t)}</span>
+                <span>
+                  {tr("Llave ·")} {when(t)}
+                </span>
                 <button
                   className="link"
                   onClick={() => run({ action: "remove_key", id })}
                 >
-                  Eliminar
+                  {tr("Eliminar")}
                 </button>
               </div>
             ))}
@@ -1199,25 +1220,25 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
         )}
         <button className="link" onClick={logout}>
           <LogOut size={15} />
-          Cerrar sesión
+          {tr("Cerrar sesión")}
         </button>
       </section>
       <div className="stack">
         <section className="card padding stack">
-          <h2>Sesiones activas</h2>
+          <h2>{tr("Sesiones activas")}</h2>
           {data?.sessions.map((s) => (
             <div className="device-row" key={s.sid}>
               <Monitor size={20} />
               <div>
                 <strong>
-                  {s.current ? "Este dispositivo" : "Otra sesión"}
+                  {s.current ? tr("Este dispositivo") : tr("Otra sesión")}
                 </strong>
                 <small>{s.device}</small>
                 <small>
                   {s.provider
                     ? providerName(s.provider) + " · "
                     : s.mail
-                      ? "Acceso por correo · "
+                      ? tr("Acceso por correo · ")
                       : ""}
                   {when(s.seen)}
                 </small>
@@ -1227,14 +1248,14 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
                   className="link"
                   onClick={() => run({ action: "revoke", sid: s.sid })}
                 >
-                  Cerrar
+                  {tr("Cerrar")}
                 </button>
               )}
             </div>
           ))}
         </section>
         <section className="card padding stack">
-          <h2>Actividad reciente</h2>
+          <h2>{tr("Actividad reciente")}</h2>
           {data?.events.map(([event, t, o], i) => (
             <div className="line" key={i}>
               <span>
@@ -1278,6 +1299,8 @@ export function Team({
   who: Who;
   members: Member[];
 }) {
+  const tr = useText();
+
   const path = "/api/team/" + org.org;
   const [data, set] = useState<TeamData>(),
     [error, err] = useState(""),
@@ -1345,10 +1368,12 @@ export function Team({
     <div className="stack">
       <section className="card padding stack">
         <div className="line">
-          <h2>Equipo de {org.label}</h2>
+          <h2>
+            {tr("Equipo de")} {org.label}
+          </h2>
           <button className="primary" onClick={() => manage("invite")}>
             <UserPlus size={16} />
-            Invitar
+            {tr("Invitar")}
           </button>
         </div>
         {!form && <ErrorText text={error} />}
@@ -1356,16 +1381,18 @@ export function Team({
           <div className="broadcast stack">
             <h2>
               {data.support.approved
-                ? "Soporte autorizado"
-                : "Solicitud de soporte de Filà"}
+                ? tr("Soporte autorizado")
+                : tr("Solicitud de soporte de Filà")}
             </h2>
             <strong>{data.support.reason}</strong>
             <p>
-              Permite consultar durante 30 minutos las fechas y métodos de
-              cobro, y los totales de invitaciones, cuentas y productos
-              agotados. Cada consulta queda registrada.
+              {tr(
+                "Permite consultar durante 30 minutos las fechas y métodos de cobro, y los totales de invitaciones, cuentas y productos agotados. Cada consulta queda registrada.",
+              )}
             </p>
-            <small>Vence el {when(data.support.until_at)}</small>
+            <small>
+              {tr("Vence el")} {when(data.support.until_at)}
+            </small>
             <div className="row">
               {!data.support.approved && (
                 <button
@@ -1373,7 +1400,7 @@ export function Team({
                   className="primary"
                   onClick={() => assistance("approve")}
                 >
-                  Autorizar
+                  {tr("Autorizar")}
                 </button>
               )}
               <button
@@ -1381,7 +1408,7 @@ export function Team({
                 disabled={busy}
                 onClick={() => assistance("close")}
               >
-                {data.support.approved ? "Retirar acceso" : "Rechazar"}
+                {data.support.approved ? tr("Retirar acceso") : tr("Rechazar")}
               </button>
             </div>
           </div>
@@ -1392,17 +1419,17 @@ export function Team({
             <div className="profile-label">
               <strong>
                 {u.name}
-                {u.uid === who.uid ? " · Tú" : ""}
+                {u.uid === who.uid ? tr(" · Tú") : ""}
               </strong>
               <small>{u.email}</small>
             </div>
             <div className="badges">
               {u.root ? (
-                <span className="pill">Superadministrador</span>
+                <span className="pill">{tr("Superadministrador")}</span>
               ) : (
                 [...u.roles, ...u.grants].map((r) => (
                   <span className="pill" key={r}>
-                    {permissions[r] || roleName(r)}
+                    {tr(permissions[r] || roleName(r))}
                   </span>
                 ))
               )}
@@ -1410,14 +1437,14 @@ export function Team({
             {!u.root && u.uid !== who.uid && (
               <div className="row">
                 <button
-                  title="Editar permisos"
+                  title={tr("Editar permisos")}
                   className="icon"
                   onClick={() => manage("update", u)}
                 >
                   <PenLine size={17} />
                 </button>
                 <button
-                  title="Retirar acceso"
+                  title={tr("Retirar acceso")}
                   className="icon"
                   onClick={() => manage("remove", u)}
                 >
@@ -1427,7 +1454,7 @@ export function Team({
             )}
           </div>
         ))}
-        {!!data?.invites.length && <h2>Invitaciones pendientes</h2>}
+        {!!data?.invites.length && <h2>{tr("Invitaciones pendientes")}</h2>}
         {data?.invites.map(([id, email, roles, until, extra]) => (
           <div className="team-row" key={id}>
             <Mail size={18} />
@@ -1435,13 +1462,13 @@ export function Team({
               <strong>{email}</strong>
               <small>
                 {[
-                  ...roles.split(",").map(roleName),
+                  ...roles.split(",").map(roleName).map(tr),
                   ...extra
                     .split(",")
                     .filter(Boolean)
                     .map((k) => permissions[k]),
                 ].join(", ")}{" "}
-                · Hasta {when(until)}
+                {tr("· Hasta")} {when(until)}
               </small>
             </div>
             <button
@@ -1449,14 +1476,14 @@ export function Team({
               disabled={busy}
               onClick={() => update({ action: "cancel", id })}
             >
-              Anular
+              {tr("Anular")}
             </button>
           </div>
         ))}
       </section>
       {!!data?.events.length && (
         <section className="card padding stack">
-          <h2>Registro de actividad</h2>
+          <h2>{tr("Registro de actividad")}</h2>
           {data.events.map(([name, action, t], i) => (
             <div className="line event-row" key={i}>
               <div>
@@ -1485,8 +1512,9 @@ export function Team({
           {form === "link" ? (
             <div className="stack">
               <p className="hint">
-                Este enlace es personal. Caduca en 48 horas y solo se puede usar
-                una vez en este servidor. Copia el enlace antes de cerrar.
+                {tr(
+                  "Este enlace es personal. Caduca en 48 horas y solo se puede usar una vez en este servidor. Copia el enlace antes de cerrar.",
+                )}
               </p>
               <Share
                 link={link}
@@ -1497,15 +1525,16 @@ export function Team({
           ) : form === "remove" ? (
             <div className="stack">
               <p>
-                Se retirarán los permisos de {target?.name} en {org.label}. La
-                cuenta conservará sus otras cábilas.
+                {tr("Se retirarán los permisos de")} {target?.name} {tr("en")}{" "}
+                {org.label}
+                {tr(". La cuenta conservará sus otras cábilas.")}
               </p>
               <button
                 className="primary"
                 disabled={busy}
                 onClick={() => update({ action: "remove", uid: target?.uid })}
               >
-                Retirar acceso
+                {tr("Retirar acceso")}
               </button>
             </div>
           ) : (
@@ -1533,7 +1562,7 @@ export function Team({
                 <strong>{target.name}</strong>
               ) : (
                 <label>
-                  Correo de la invitación
+                  {tr("Correo de la invitación")}
                   <input
                     type="email"
                     autoComplete="off"
@@ -1556,14 +1585,14 @@ export function Team({
                         )
                       }
                     />
-                    {name}
+                    {tr(name)}
                   </label>
                 ))}
               </div>
               {!roles.includes("admin") && (
                 <details>
                   <summary>
-                    Permisos adicionales{" "}
+                    {tr("Permisos adicionales")}{" "}
                     {grants.length ? "(" + grants.length + ")" : ""}
                   </summary>
                   <div className="stack">
@@ -1588,21 +1617,22 @@ export function Team({
                         </label>
                       ))}
                     <p className="hint">
-                      Estos permisos se aplican solo a la cábila seleccionada y
-                      se desactivan al entrar con PIN.
+                      {tr(
+                        "Estos permisos se aplican solo a la cábila seleccionada y se desactivan al entrar con PIN.",
+                      )}
                     </p>
                   </div>
                 </details>
               )}
               {roles.includes("socio") && (
                 <label>
-                  Ficha del socio
+                  {tr("Ficha del socio")}
                   <select
                     value={member || ""}
                     required
                     onChange={(e) => bind(+e.target.value)}
                   >
-                    <option value="">Seleccionar ficha</option>
+                    <option value="">{tr("Seleccionar ficha")}</option>
                     {members.map((m) => (
                       <option key={m.id} value={m.id}>
                         {memberLabel(m)}
@@ -1613,14 +1643,17 @@ export function Team({
               )}
               {roles.includes("admin") && (
                 <p className="hint">
-                  Administración permite gestionar los datos, los cobros y los
-                  accesos de esta cábila.{" "}
+                  {tr(
+                    "Administración permite gestionar los datos, los cobros y los accesos de esta cábila.",
+                  )}{" "}
                   {who.root &&
                     "Cuando se asigne la administración local, tu cuenta central dejará de tener acceso directo. Se anularán tus demás invitaciones pendientes a esta cábila."}
                 </p>
               )}
               <button className="primary" disabled={!roles.length || busy}>
-                {form === "invite" ? "Crear enlace" : "Guardar permisos"}
+                {form === "invite"
+                  ? tr("Crear enlace")
+                  : tr("Guardar permisos")}
               </button>
             </form>
           )}
@@ -1630,6 +1663,8 @@ export function Team({
   );
 }
 export function Entrance({ org }: { org: Org }) {
+  const tr = useText();
+
   const [result, set] = useState<{
       name: string;
       minor: boolean;
@@ -1638,9 +1673,11 @@ export function Entrance({ org }: { org: Org }) {
     [error, err] = useState("");
   return (
     <section className="card padding stack">
-      <h2>Validar carnet</h2>
+      <h2>{tr("Validar carnet")}</h2>
       <p className="hint">
-        Consulta la identidad y el estado de la cuota sin mostrar el saldo.
+        {tr(
+          "Consulta la identidad y el estado de la cuota sin mostrar el saldo.",
+        )}
       </p>
       <form
         onSubmit={async (e) => {
@@ -1658,19 +1695,20 @@ export function Entrance({ org }: { org: Org }) {
         }}
       >
         <label>
-          Código del lector QR
+          {tr("Código del lector QR")}
           <input name="pass" required autoComplete="off" />
         </label>
         <button className="primary">
           <ScanLine size={18} />
-          Comprobar
+          {tr("Comprobar")}
         </button>
       </form>
       <ErrorText text={error} />
       {result && (
         <div className="note">
-          <strong>{result.name}</strong> · {result.minor ? "Menor" : "Adulto"} ·{" "}
-          {result.paid ? "Cuota al día" : "Cuota pendiente"}
+          <strong>{result.name}</strong> ·{" "}
+          {result.minor ? tr("Menor") : tr("Adulto")} ·{" "}
+          {result.paid ? tr("Cuota al día") : tr("Cuota pendiente")}
         </div>
       )}
     </section>

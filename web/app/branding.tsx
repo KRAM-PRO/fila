@@ -1,3 +1,5 @@
+import { LanguageButton } from "./language-editor";
+import { useText } from "./language";
 import { useState, useRef, useEffect, CSSProperties } from "react";
 import {
   Check,
@@ -152,6 +154,8 @@ export function Config({
   busy: boolean;
   archived: boolean;
 }) {
+  const tr = useText();
+
   const [accent, setAccent] = useState(org.accent),
     [hex, setHex] = useState(org.accent);
   const [emblem, setEmblem] = useState(org.emblem);
@@ -297,7 +301,7 @@ export function Config({
           }}
         >
           <Palette size={17} />
-          Icono y color
+          {tr("Icono y color")}
         </button>
         <button
           type="button"
@@ -307,7 +311,7 @@ export function Config({
             setError("");
           }}
         >
-          <Type size={17} /> Diseño y textos
+          <Type size={17} /> {tr("Diseño y textos")}
         </button>
         <button
           type="button"
@@ -318,8 +322,15 @@ export function Config({
           }}
         >
           <Banknote size={18} />
-          Cobros
+          {tr("Cobros")}
         </button>
+        {org.rights.admin && (
+          <LanguageButton
+            org={org.org}
+            label={org.label}
+            disabled={disabled || modified}
+          />
+        )}
       </div>
       <div className={"design-grid" + (page === 1 ? " billing-only" : "")}>
         <section className="card padding editor">
@@ -333,12 +344,12 @@ export function Config({
             />
           ) : page === 0 ? (
             <fieldset disabled={disabled}>
-              <h2>Icono de la cábila</h2>
+              <h2>{tr("Icono de la cábila")}</h2>
               <input
                 ref={input}
                 hidden
                 type="file"
-                aria-label="Subir imagen o SVG"
+                aria-label={tr("Subir imagen o SVG")}
                 accept=".png,.jpg,.jpeg,.svg,.webp,image/png,image/jpeg,image/svg+xml,image/webp"
                 onChange={(e) => {
                   upload(e.target.files?.[0]);
@@ -367,7 +378,7 @@ export function Config({
                     {loading ? (
                       <LoaderCircle className="spinner" />
                     ) : image ? (
-                      <img alt="Icono seleccionado" src={image} />
+                      <img alt={tr("Icono seleccionado")} src={image} />
                     ) : (
                       <UploadCloud size={26} />
                     )}
@@ -375,16 +386,16 @@ export function Config({
                   <span className="drop-copy">
                     <b>
                       {loading
-                        ? "Preparando icono…"
+                        ? tr("Preparando icono…")
                         : image
                           ? fileName || "Icono personalizado"
-                          : "Sube una imagen o arrástrala aquí"}
+                          : tr("Sube una imagen o arrástrala aquí")}
                     </b>
-                    <small>PNG, JPG, WebP o SVG · Máximo 2 MB</small>
+                    <small>{tr("PNG, JPG, WebP o SVG · Máximo 2 MB")}</small>
                     {image && (
                       <span className="inline-link">
                         <ImagePlus size={14} />
-                        Cambiar imagen
+                        {tr("Cambiar imagen")}
                       </span>
                     )}
                   </span>
@@ -393,8 +404,8 @@ export function Config({
                   <button
                     type="button"
                     className="icon"
-                    aria-label="Quitar imagen"
-                    title="Quitar imagen"
+                    aria-label={tr("Quitar imagen")}
+                    title={tr("Quitar imagen")}
                     onClick={() => choosePreset(emblem)}
                   >
                     <Trash2 size={17} />
@@ -402,7 +413,7 @@ export function Config({
                 )}
               </div>
               <div>
-                <p className="control-label">O elige un icono</p>
+                <p className="control-label">{tr("O elige un icono")}</p>
                 <div className="presets">
                   {presets.map(([value, name, Icon]) => (
                     <button
@@ -420,7 +431,7 @@ export function Config({
                 </div>
               </div>
               <div className="divider" />
-              <h2>Color principal</h2>
+              <h2>{tr("Color principal")}</h2>
               <div className="colour-line">
                 <div className="swatches">
                   {colours.map((v) => (
@@ -439,12 +450,12 @@ export function Config({
                 <div className="hex">
                   <input
                     type="color"
-                    aria-label="Elegir color"
+                    aria-label={tr("Elegir color")}
                     value={accent}
                     onChange={(e) => useColour(e.target.value)}
                   />
                   <input
-                    aria-label="Código de color"
+                    aria-label={tr("Código de color")}
                     value={hex}
                     maxLength={7}
                     spellCheck={false}
@@ -455,10 +466,10 @@ export function Config({
             </fieldset>
           ) : (
             <fieldset disabled={disabled}>
-              <h2>Periodo de pago</h2>
+              <h2>{tr("Periodo de pago")}</h2>
               <div className="fields">
                 <label>
-                  Inicio
+                  {tr("Inicio")}
                   <input
                     name="starts"
                     type="date"
@@ -468,7 +479,7 @@ export function Config({
                   />
                 </label>
                 <label>
-                  Fin
+                  {tr("Fin")}
                   <input
                     name="ends"
                     type="date"
@@ -479,7 +490,7 @@ export function Config({
                 </label>
               </div>
               <div className="divider" />
-              <h2>Métodos de pago de cuotas</h2>
+              <h2>{tr("Métodos de pago de cuotas")}</h2>
               <div className="checks">
                 {["Efectivo", "TPV", "Domiciliación"]
                   .filter(
@@ -520,10 +531,10 @@ export function Config({
                 disabled={!modified || disabled}
                 onClick={revert}
               >
-                <Undo2 size={15} /> Deshacer
+                <Undo2 size={15} /> {tr("Deshacer")}
               </button>
               <button className="primary" disabled={!modified || disabled}>
-                {busy ? "Guardando…" : "Guardar cambios"}
+                {busy ? tr("Guardando…") : tr("Guardar cambios")}
               </button>
             </div>
           )}
@@ -535,10 +546,10 @@ export function Config({
             data-font={kit.font}
           >
             <div className="line">
-              <h2>Vista previa</h2>
+              <h2>{tr("Vista previa")}</h2>
               <span className="live-tag">
                 <i />
-                En directo
+                {tr("En directo")}
               </span>
             </div>
             <div className="kit-surface kit-example" data-bg={kit.backdrop}>
@@ -556,7 +567,7 @@ export function Config({
                 <div className="sample-person">
                   <small>{kit.card_title || "Carnet de socio"}</small>
                   <strong>Marina Ferrer</strong>
-                  <span>Socio #001</span>
+                  <span>{tr("Socio #001")}</span>
                 </div>
                 <span className="mini-qr" aria-hidden="true">
                   <QrCode size={42} />
@@ -577,20 +588,20 @@ export function Config({
                   <span className="phone-icon">
                     <Emblem type={emblem} src={image} />
                   </span>
-                  <small>Aplicación</small>
+                  <small>{tr("Aplicación")}</small>
                 </div>
                 <div>
                   <div className="tiny-tab">
                     <Emblem type={emblem} src={image} />
                     <span>{org.label}</span>
                   </div>
-                  <small>Pestaña del navegador</small>
+                  <small>{tr("Pestaña del navegador")}</small>
                 </div>
               </div>
             )}
             <p className="hint">
-              Los cambios se aplican a {org.label} en todas las temporadas al
-              guardar.
+              {tr("Los cambios se aplican a")} {org.label}{" "}
+              {tr("en todas las temporadas al guardar.")}
             </p>
           </section>
         )}

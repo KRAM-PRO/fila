@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useEffect, useState, FormEvent } from "react";
 import { ScanLine, Wifi, WifiOff, Download } from "lucide-react";
 import { Items, Scanner } from "./forms";
@@ -42,6 +43,8 @@ async function fingerprint(pass: string) {
     .replaceAll("=", "");
 }
 export function OfflinePanel(props: PanelProps) {
+  const tr = useText();
+
   const {
     data: { offline: s, rights: r, inventory: inv, items, pos, season },
     busy,
@@ -99,17 +102,17 @@ export function OfflinePanel(props: PanelProps) {
   const scanner = (
     <>
       <label>
-        QR fijo
+        {tr("QR fijo")}
         <input
           required
-          placeholder="Escanea o pega el código"
+          placeholder={tr("Escanea o pega el código")}
           value={pass}
           onChange={(e) => identify(e.target.value.trim())}
         />
       </label>
       <button type="button" className="link" onClick={() => scan(!camera)}>
         <ScanLine size={17} />
-        {camera ? "Cerrar cámara" : "Usar cámara"}
+        {camera ? tr("Cerrar cámara") : "Usar cámara"}
       </button>
       {camera && (
         <Scanner
@@ -218,7 +221,7 @@ export function OfflinePanel(props: PanelProps) {
             <>
               <div className="club-actions">
                 <label>
-                  Evento
+                  {tr("Evento")}
                   <select
                     className="ops-select"
                     value={meeting}
@@ -236,7 +239,7 @@ export function OfflinePanel(props: PanelProps) {
                   </select>
                 </label>
                 <label>
-                  Barra
+                  {tr("Barra")}
                   <select
                     className="ops-select"
                     value={site}
@@ -300,7 +303,7 @@ export function OfflinePanel(props: PanelProps) {
                               type="button"
                               onClick={() => basket({})}
                             >
-                              Vaciar
+                              {tr("Vaciar")}
                             </button>
                           </div>
                           {scanner}
@@ -439,6 +442,8 @@ export function OfflinePanel(props: PanelProps) {
   );
 }
 function Jobs({ org, data: { pos, rights: r } }: PanelProps) {
+  const tr = useText();
+
   const [width, size] = useState(58),
     [selected, choose] = useState("");
   const t = pos.tickets.find((t) => t.id === selected) || pos.tickets[0];
@@ -500,7 +505,7 @@ function Jobs({ org, data: { pos, rights: r } }: PanelProps) {
         </label>
         {t && (
           <label>
-            Ticket
+            {tr("Ticket")}
             <select value={t.id} onChange={(e) => choose(e.target.value)}>
               {pos.tickets.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -518,11 +523,11 @@ function Jobs({ org, data: { pos, rights: r } }: PanelProps) {
             {(r.cash || r.admin || r.bar) && (
               <button className="secondary" onClick={() => exportJob("ticket")}>
                 <Download size={16} />
-                Ticket
+                {tr("Ticket")}
               </button>
             )}
             <button className="secondary" onClick={() => exportJob("kitchen")}>
-              Cocina
+              {tr("Cocina")}
             </button>
             {(r.cash || r.admin || r.bar) && (
               <button

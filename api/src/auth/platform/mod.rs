@@ -149,7 +149,7 @@ pub(super) async fn dashboard(
             String,
         ),
     >(
-        "SELECT o.org,o.label,o.accent,p.paused,p.sample,p.disabled,p.locale,p.labels,p.version,
+        "SELECT o.org,o.label,o.accent,p.paused,p.sample,p.disabled,COALESCE(NULLIF(p.language_code,''),p.locale),p.labels,p.version,
         CAST(CASE WHEN m.uid IS NULL THEN 0 ELSE 1 END AS BIGINT),COALESCE(e.last_at,0),p.plan_draft
         FROM demo_org o JOIN org_policy p ON p.org=o.org
         LEFT JOIN membership m ON m.uid=$1 AND o.org=m.org
@@ -181,7 +181,7 @@ pub(super) async fn dashboard(
         orgs.push(
             json!({"org":org,"label":label,"accent":accent,"paused":paused==1,"sample":sample==1,
             "disabled":disabled.split_terminator(',').collect::<Vec<_>>(),"locale":locale,
-            "plan":plan,"labels":labels,"version":version,"managed":managed==1,"last":last,"support":support}),
+            "languages":languages::options(&mut conn,&org).await?,"plan":plan,"labels":labels,"version":version,"managed":managed==1,"last":last,"support":support}),
         );
     }
     let yr = crate::seed::current();
@@ -274,7 +274,7 @@ fn text(s: &str, min: usize, max: usize) -> Result<&str> {
     }
     Ok(s)
 }
-fn changed(n: u64) -> Result<()> {
+pub(super) fn changed(n: u64) -> Result<()> {
     if n == 1 {
         Ok(())
     } else {
@@ -334,9 +334,8 @@ pub(super) async fn change(
             labels,
             plan,
         } => {
-            if !matches!(locale.as_str(), "es" | "va" | "en")
-                || disabled.iter().any(|k| !FEATURES.contains(&k.as_str()))
-            {
+            let (base, custom) = languages::split(&mut tx, &org, &locale).await?;
+            if disabled.iter().any(|k| !FEATURES.contains(&k.as_str())) {
                 return Err(invalid("Idioma o módulo no admitido."));
             }
             for (key, value) in &labels {
@@ -411,9 +410,9 @@ pub(super) async fn change(
                 }
             }
             let flags = disabled.join(",");
-            changed(sqlx::query("UPDATE org_policy SET disabled=$1,locale=$2,labels=$3,plan_draft=$6,version=version+1 WHERE org=$4 AND version=$5")
-                .bind(&flags).bind(&locale).bind(serde_json::to_string(&labels).map_err(fail)?)
-                .bind(&org).bind(version).bind(serde_json::to_string(&plan).map_err(fail)?).execute(&mut *tx).await?.rows_affected())?;
+            changed(sqlx::query("UPDATE org_policy SET disabled=$1,locale=$2,language_code=$7,labels=$3,plan_draft=$6,version=version+1 WHERE org=$4 AND version=$5")
+                .bind(&flags).bind(&base).bind(serde_json::to_string(&labels).map_err(fail)?)
+                .bind(&org).bind(version).bind(serde_json::to_string(&plan).map_err(fail)?).bind(custom).execute(&mut *tx).await?.rows_affected())?;
             sqlx::query("DELETE FROM access_session WHERE terminal=$1")
                 .bind(&org)
                 .execute(&mut *tx)

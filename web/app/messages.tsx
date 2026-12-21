@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { FormEvent, useState, useEffect } from "react";
 import { Mail, Check, Bell } from "lucide-react";
 import { api, Data, when } from "./model";
@@ -199,6 +200,8 @@ export function InboxWatcher({
   ) : null;
 }
 export function MessagesPanel(props: PanelProps) {
+  const tr = useText();
+
   const {
     data: {
       messages: s,
@@ -958,7 +961,7 @@ export function MessagesPanel(props: PanelProps) {
                   minLength={5}
                   maxLength={120}
                   required
-                  placeholder="Resultado de la revisión"
+                  placeholder={tr("Resultado de la revisión")}
                 />
               </label>
             </>

@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { FormEvent, useState } from "react";
 import { Download, Printer } from "lucide-react";
 import { when, money } from "./model";
@@ -67,6 +68,8 @@ function csv(rows: (string | number)[][], name: string) {
   );
 }
 export function FinancePanel(props: PanelProps) {
+  const tr = useText();
+
   const {
     data: {
       finance: s,
@@ -154,7 +157,7 @@ export function FinancePanel(props: PanelProps) {
   const request = mode === "request" && (
     <>
       {input("Justificante o referencia", "label")}
-      {input("Importe (€)", "amount", "", "money", false, 0.01)}
+      {input(tr("Importe (€)"), "amount", "", "money", false, 0.01)}
     </>
   );
   if (!admin)
@@ -242,7 +245,7 @@ export function FinancePanel(props: PanelProps) {
                   )}
                 {tab === 5 && (
                   <button className="secondary" onClick={() => window.print()}>
-                    <Printer size={16} /> Imprimir
+                    <Printer size={16} /> {tr("Imprimir")}
                   </button>
                 )}
               </div>
@@ -269,7 +272,7 @@ export function FinancePanel(props: PanelProps) {
                       <div className="bill-record" key={b.k}>
                         <strong>{b.label}</strong>
                         <span>
-                          {money(b.actual)} de {money(b.expected)}
+                          {money(b.actual)} {tr("de")} {money(b.expected)}
                         </span>
                       </div>
                     ))}
@@ -298,7 +301,7 @@ export function FinancePanel(props: PanelProps) {
                       </>
                     )}
                   </div>
-                  <h2>Tesorería</h2>
+                  <h2>{tr("Tesorería")}</h2>
                   {["570", "572", "400"].map((k) => (
                     <div className="bill-record" key={k}>
                       <strong>{accounts[k]}</strong>
@@ -471,7 +474,7 @@ export function FinancePanel(props: PanelProps) {
           {mode === "account" && (
             <>
               {input("Código", "code")}
-              {input("Nombre", "label")}
+              {input(tr("Nombre"), "label")}
             </>
           )}
           {mode === "budget" && (
@@ -493,7 +496,7 @@ export function FinancePanel(props: PanelProps) {
             )}
           {mode === "post" && (
             <>
-              {input("Concepto", "label")}
+              {input(tr("Concepto"), "label")}
               {s.plan.double ? (
                 <>
                   {pick("Debe", "debit", opts, "572")}
@@ -520,10 +523,13 @@ export function FinancePanel(props: PanelProps) {
                         .map((b) => [b.k, b.label]),
                     ),
                   )}
-                  {pick("Tesorería", "cash", { "570": "Caja", "572": "Banco" })}
+                  {pick(tr("Tesorería"), "cash", {
+                    "570": "Caja",
+                    "572": "Banco",
+                  })}
                 </>
               )}
-              {input("Importe (€)", "amount", "", "money", false, 0.01)}
+              {input(tr("Importe (€)"), "amount", "", "money", false, 0.01)}
               <p className="hint">
                 Usa este formulario para operaciones externas. Las cuotas,
                 compras y ventas de Filà se integran desde Resumen.

@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { FormEvent, useState } from "react";
 import { CalendarClock, Clock, Download } from "lucide-react";
 import { when } from "./model";
@@ -30,6 +31,8 @@ const local = (t: number) =>
 const hours = (s: number) =>
   Math.floor(s / 3600) + " h " + Math.floor((s % 3600) / 60) + " min";
 export function ShiftsPanel(props: PanelProps) {
+  const tr = useText();
+
   const {
     data: {
       shifts: s,
@@ -270,7 +273,7 @@ export function ShiftsPanel(props: PanelProps) {
                 <div key={id} className="bill-record">
                   <div>
                     <strong>
-                      {people[uid]} · {ok ? "Disponible" : "No disponible"}
+                      {people[uid]} · {ok ? tr("Disponible") : "No disponible"}
                     </strong>
                     <small>
                       {when(a)} – {when(b)}
@@ -394,7 +397,7 @@ export function ShiftsPanel(props: PanelProps) {
                 "": "Todas las ubicaciones",
                 ...s.sites,
               })}
-              {pick("Evento", "meeting", { "": "Sin evento", ...events })}
+              {pick(tr("Evento"), "meeting", { "": "Sin evento", ...events })}
             </>
           )}
           {mode === "limit" &&
@@ -403,7 +406,10 @@ export function ShiftsPanel(props: PanelProps) {
               no: "Según el rol habitual",
             })}
           {mode === "availability" &&
-            pick("Estado", "value", { yes: "Disponible", no: "No disponible" })}
+            pick(tr("Estado"), "value", {
+              yes: "Disponible",
+              no: "No disponible",
+            })}
           {mode === "cancel" && (
             <p>Al anular el turno se retiran sus permisos temporales.</p>
           )}

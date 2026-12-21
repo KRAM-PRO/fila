@@ -2,6 +2,7 @@ FROM rust:1-bookworm AS backend
 WORKDIR /build
 COPY Cargo.toml Cargo.lock LICENSE ./
 COPY api ./api
+COPY web/lib/catalog.json ./web/lib/catalog.json
 RUN cargo build --locked --release --bin fila-api --bin fila-device
 
 FROM node:24-bookworm-slim AS frontend

@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { OfferedPlans } from "./payment-plans";
 import { FormEvent, useState } from "react";
 import { Calculator, Check, Plus, Trash2 } from "lucide-react";
@@ -14,6 +15,8 @@ export function readBands(form: FormData): Band[] {
 }
 
 export function AgeEditor() {
+  const tr = useText();
+
   const [rows, setRows] = useState<number[]>([]);
   return (
     <div className="stack fee-bands">
@@ -45,7 +48,7 @@ export function AgeEditor() {
               onClick={() => setRows((prev) => prev.filter((k) => k !== id))}
             >
               <Trash2 size={15} />
-              Quitar
+              {tr("Quitar")}
             </button>
           </div>
           <div className="fields">
@@ -154,6 +157,8 @@ export function AssignFee({
   done: () => void;
   busy: boolean;
 }) {
+  const tr = useText();
+
   const [household, select] = useState(0);
   const [alert, tell] = useState("");
   const [preview, setPreview] = useState<{
@@ -231,7 +236,7 @@ export function AssignFee({
       ) : (
         <>
           <label>
-            Responsable
+            {tr("Responsable")}
             <select
               name="household"
               required

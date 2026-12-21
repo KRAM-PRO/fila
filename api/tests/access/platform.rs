@@ -329,3 +329,41 @@ async fn draft_subscriptions_are_root_only_and_never_charged() {
         before
     );
 }
+
+#[tokio::test]
+async fn translations_are_scoped_versioned_and_follow_membership() {
+    let db = fixtures().await;
+    common::fixture(&db, "manager", "admin", None).await;
+    let a = app(db);
+    let path = "/api/languages/lluna";
+    let menu = "/api/menu/lluna";
+    let pack = json!({"version":1,"code":"fr","base":"en","name":"Français","terms":{"Mi carnet":"Ma carte"},"make_default":true});
+    call(&a, path, "worker", Value::Null, 403).await;
+    call(&a, path, "worker", pack.clone(), 403).await;
+    call(&a, "/api/languages/torres", "manager", pack.clone(), 403).await;
+    for terms in [json!({"__proto__":"bad"}), json!({"Mi carnet":"<script>"})] {
+        let mut bad = pack.clone();
+        bad["terms"] = terms;
+        call(&a, path, "manager", bad, 422).await;
+    }
+    call(&a, path, "manager", pack.clone(), 200).await;
+    call(&a, path, "central", pack, 409).await;
+    let index = call(&a, "/api/demo", "worker", Value::Null, 200).await.0;
+    let org = &index["orgs"][0];
+    assert_eq!(org["rights"]["locale"], "fr");
+    assert_eq!(org["languages"]["choice"], "");
+    assert_eq!(org["languages"]["terms"]["Mi carnet"], "Ma carte");
+    assert_eq!(org["languages"]["options"]["fr"]["base"], "en");
+    call(&a, menu, "manager", json!({"locale":"en"}), 200).await;
+    call(&a, menu, "worker", json!({"locale":"fr"}), 200).await;
+    let delete = |v| json!({"version":v,"code":"fr","remove":true});
+    call(&a, path, "central", delete(2), 422).await;
+    call(&a,path,"manager",json!({"version":2,"code":"va","base":"va","name":"Valencià","terms":{"Socios y cuotas":"La nostra gent"},"make_default":true}),200).await;
+    call(&a, path, "central", delete(3), 200).await;
+    call(&a, menu, "worker", json!({"locale":"fr"}), 422).await;
+    for (actor, choice, lang) in [("worker", "", "va"), ("manager", "en", "en")] {
+        let d = call(&a, "/api/demo", actor, Value::Null, 200).await.0;
+        assert_eq!(d["orgs"][0]["rights"]["locale"], lang);
+        assert_eq!(d["orgs"][0]["languages"]["choice"], choice);
+    }
+}

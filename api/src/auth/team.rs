@@ -51,7 +51,7 @@ pub async fn scope(db: &mut AnyConnection, u: &User, org: &str) -> Result<Rights
     require(u.terminal.is_empty() || u.terminal == org)?;
     require(u.preview_org.is_empty() || u.preview_org == org)?;
     let pair: Option<(String, i64, String, String, String, String)> = sqlx::query_as(
-        "SELECT m.roles,coalesce(m.member_id,0),m.grants,p.disabled,COALESCE(NULLIF(m.menu_locale,''),p.locale),p.labels
+        "SELECT m.roles,coalesce(m.member_id,0),m.grants,p.disabled,COALESCE(NULLIF(m.language_code,''),NULLIF(m.menu_locale,''),NULLIF(p.language_code,''),p.locale),p.labels
          FROM membership m JOIN org_policy p ON p.org=m.org
          WHERE m.org=$1 AND m.uid=$2 AND p.paused=0",
     )
@@ -161,6 +161,7 @@ pub async fn index(State(db): State<AnyPool>, h: HeaderMap) -> Output {
         row["send_invite"] =
             json!(rights.admin && mail::invites(&o.org) && local(&mut conn).await?);
         row["kit"] = json!(crate::brand::kit::read(&mut conn, &o.org).await?);
+        row["languages"] = languages::personal(&mut conn, &o.org, &u.uid, &rights.locale).await?;
         row["rights"] = json!(rights);
         row["years"] = json!(years);
         row["active"] = json!(club::active(&mut conn, &o.org).await?);
@@ -524,19 +525,30 @@ pub(super) async fn menu(
     Json(body): Json<MenuLocale>,
 ) -> Output {
     let u = user(&pool, &h).await?;
-    require(u.terminal.is_empty())?;
-    if !matches!(body.locale.as_str(), "" | "es" | "va" | "en") {
-        return Err(invalid("Idioma no disponible."));
-    }
+    require(u.terminal.is_empty() && u.preview_role.is_empty())?;
     let mut tx = pool.begin().await?;
     scope(&mut tx, &u, &org).await?;
-    sqlx::query("UPDATE membership SET menu_locale=$1 WHERE org=$2 AND uid=$3")
-        .bind(body.locale)
+    sqlx::query("UPDATE org_policy SET version=version WHERE org=$1")
         .bind(&org)
-        .bind(&u.uid)
         .execute(&mut *tx)
         .await?;
-    audit(&mut tx, &u.uid, &org, "Idioma personal del menú").await?;
+    let (base, custom) = if body.locale.is_empty() {
+        (String::new(), String::new())
+    } else {
+        languages::split(&mut tx, &org, &body.locale).await?
+    };
+    sqlx::query("UPDATE membership SET menu_locale=$1,language_code=$4 WHERE org=$2 AND uid=$3")
+        .bind(if custom.is_empty() {
+            base
+        } else {
+            String::new()
+        })
+        .bind(&org)
+        .bind(&u.uid)
+        .bind(custom)
+        .execute(&mut *tx)
+        .await?;
+    audit(&mut tx, &u.uid, &org, "Idioma personal").await?;
     tx.commit().await?;
     Ok(Json(json!({"ok":true})))
 }

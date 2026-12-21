@@ -1,4 +1,5 @@
 import { useState, ReactNode, FormEvent } from "react";
+import { useText } from "./language";
 import { Modal } from "./common";
 import { Plus } from "lucide-react";
 import type { Data, Org } from "./model";
@@ -100,6 +101,7 @@ export function usePanel(
   module: string,
   titles: Record<string, string>,
 ) {
+  const tr = useText();
   const [mode, set] = useState(""),
     [key, select] = useState(""),
     [error, err] = useState(""),
@@ -137,7 +139,7 @@ export function usePanel(
         onClick={() => open(mode, key)}
       >
         {kind === "primary" && <Plus size={16} />}
-        {label}
+        {tr(label)}
       </button>
     );
   const alert = error && (
@@ -161,12 +163,12 @@ export function usePanel(
     label = "Guardar",
   ) =>
     mode && (
-      <Modal title={titles[mode]} close={() => !props.busy && open("")}>
+      <Modal title={tr(titles[mode])} close={() => !props.busy && open("")}>
         {alert}
         <form className="bill-form stack" onSubmit={save}>
           {children}
           <button className="primary" disabled={props.busy}>
-            {props.busy ? "Guardando…" : label}
+            {tr(props.busy ? "Guardando…" : label)}
           </button>
         </form>
       </Modal>

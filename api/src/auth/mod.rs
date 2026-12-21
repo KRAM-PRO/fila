@@ -28,6 +28,7 @@ pub mod finance;
 mod identity;
 pub mod inventory;
 mod keys;
+pub mod languages;
 mod mail;
 pub mod messages;
 pub mod offline;

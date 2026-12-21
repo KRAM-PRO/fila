@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import type { BrandKit } from "./model";
 import { Mail, ReceiptText, FileText } from "lucide-react";
 
@@ -37,6 +38,8 @@ export function KitFields({
   update: (kit: BrandKit) => void;
   inspect: (view: Sample) => void;
 }) {
+  const tr = useText();
+
   function choice(
     key: "font" | "backdrop" | "motif",
     label: string,
@@ -95,7 +98,9 @@ export function KitFields({
         />
         {invalid && (
           <small role="alert">
-            Escribe en una línea, sin etiquetas ni caracteres de control.
+            {tr(
+              "Escribe en una línea, sin etiquetas ni caracteres de control.",
+            )}
           </small>
         )}
       </label>
@@ -103,19 +108,19 @@ export function KitFields({
   }
   return (
     <fieldset disabled={disabled}>
-      <h2>Aplicación</h2>
+      <h2>{tr("Aplicación")}</h2>
       {choice("font", "Tipografía", fonts)}
       {choice("backdrop", "Fondo de pantalla", backdrops)}
       {field("welcome", "Bienvenida", "Os esperamos en la cábila", 140)}
       <div className="divider" />
-      <h2>Carnet de socio</h2>
+      <h2>{tr("Carnet de socio")}</h2>
       {choice("motif", "Diseño del carnet web", motifs)}
       <div className="kit-ink">
         <label>
           <input
             type="color"
             value={kit.card_color || accent}
-            aria-label="Color del carnet"
+            aria-label={tr("Color del carnet")}
             onChange={(e) => update({ ...kit, card_color: e.target.value })}
           />
           {kit.card_color || accent}
@@ -126,18 +131,21 @@ export function KitFields({
           disabled={!kit.card_color}
           onClick={() => update({ ...kit, card_color: "" })}
         >
-          {kit.card_color ? "Vincular al principal" : "Usa el color principal"}
+          {kit.card_color
+            ? tr("Vincular al principal")
+            : tr("Usa el color principal")}
         </button>
       </div>
       {field("card_title", "Título del carnet", "Carnet de socio", 32)}
       <div className="divider" />
-      <h2>Documentos y comunicaciones</h2>
+      <h2>{tr("Documentos y comunicaciones")}</h2>
       {field("ticket", "Pie de ticket", "Gracias por tu visita", 72)}
       {field("signature", "Firma de correo", "La junta directiva", 120)}
       {field("report", "Encabezado de asamblea", "Informe económico", 80)}
       <p className="hint">
-        Deja en blanco los textos que no quieras añadir. La bienvenida y el pie
-        de ticket también se muestran a invitados.
+        {tr(
+          "Deja en blanco los textos que no quieras añadir. La bienvenida y el pie de ticket también se muestran a invitados.",
+        )}
       </p>
     </fieldset>
   );
@@ -156,9 +164,11 @@ export function SamplePaper({
   inspect: (view: Sample) => void;
   year: number;
 }) {
+  const tr = useText();
+
   return (
     <div className="kit-samples">
-      <div role="group" aria-label="Vista previa del documento">
+      <div role="group" aria-label={tr("Vista previa del documento")}>
         {samples.map(([value, label, Icon]) => (
           <button
             key={value}
@@ -175,18 +185,22 @@ export function SamplePaper({
       <div className={"kit-sheet kit-" + sample}>
         {sample === "ticket" ? (
           <>
-            <strong>{name} · Ticket #24</strong>
+            <strong>
+              {name} {tr("· Ticket #24")}
+            </strong>
             <div className="line">
-              <span>2 × Agua</span>
+              <span>{tr("2 × Agua")}</span>
               <b>4 pt</b>
             </div>
-            <small>Ticket interno · Sin valor fiscal</small>
+            <small>{tr("Ticket interno · Sin valor fiscal")}</small>
             {!!kit.ticket && <span>{kit.ticket}</span>}
           </>
         ) : sample === "signature" ? (
           <>
-            <strong>Convocatoria de asamblea</strong>
-            <span>Nos vemos el viernes a las 19 h en la sede de {name}.</span>
+            <strong>{tr("Convocatoria de asamblea")}</strong>
+            <span>
+              {tr("Nos vemos el viernes a las 19 h en la sede de")} {name}.
+            </span>
             {!!kit.signature && <p>{kit.signature}</p>}
           </>
         ) : (
@@ -196,21 +210,21 @@ export function SamplePaper({
               {name} · {year - 1} / {year}
             </strong>
             <div className="line">
-              <span>Ingresos</span>
+              <span>{tr("Ingresos")}</span>
               <b>3.240 €</b>
             </div>
             <div className="line">
-              <span>Gastos</span>
+              <span>{tr("Gastos")}</span>
               <b>1.920 €</b>
             </div>
             <div className="line">
-              <strong>Resultado</strong>
+              <strong>{tr("Resultado")}</strong>
               <strong>1.320 €</strong>
             </div>
           </>
         )}
       </div>
-      <small>Vista de ejemplo con datos ficticios</small>
+      <small>{tr("Vista de ejemplo con datos ficticios")}</small>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useState } from "react";
 import { CalendarDays, Plus, X } from "lucide-react";
 import { Modal } from "./common";
@@ -12,16 +13,21 @@ export function planName(plan: number) {
 }
 
 export function OfferedPlans({ rate }: { rate: Rate }) {
+  const tr = useText();
+
   const others = rate.plans?.filter((v) => v !== rate.plan);
   if (!others?.length) return null;
   return (
     <small>
-      El titular también puede elegir · {others.map(planName).join(" · ")}
+      {tr("El titular también puede elegir ·")}{" "}
+      {others.map(planName).join(" · ")}
     </small>
   );
 }
 
 export function PlanEditor() {
+  const tr = useText();
+
   const [base, setBase] = useState(0);
   const [options, setOptions] = useState<number[]>([]);
   const [add, choose] = useState("");
@@ -29,7 +35,7 @@ export function PlanEditor() {
   return (
     <div className="stack fee-bands">
       <label>
-        Plan inicial
+        {tr("Plan inicial")}
         <select
           name="plan"
           value={base}
@@ -50,9 +56,9 @@ export function PlanEditor() {
       {!!available.length && (
         <div className="plan-picker">
           <label>
-            Alternativas para el titular
+            {tr("Alternativas para el titular")}
             <select value={add} onChange={(e) => choose(e.target.value)}>
-              <option value="">Elige otro plan</option>
+              <option value="">{tr("Elige otro plan")}</option>
               {available.map((p) => (
                 <option value={p} key={p}>
                   {planName(p)}
@@ -69,7 +75,7 @@ export function PlanEditor() {
               choose("");
             }}
           >
-            <Plus size={16} /> Añadir
+            <Plus size={16} /> {tr("Añadir")}
           </button>
         </div>
       )}
@@ -93,8 +99,12 @@ export function PlanEditor() {
       )}
       <small>
         {options.length
-          ? "El titular podrá cambiar de plan desde Mi carnet antes del primer recibo."
-          : "Sin alternativas, se conserva el plan inicial para toda la familia."}
+          ? tr(
+              "El titular podrá cambiar de plan desde Mi carnet antes del primer recibo.",
+            )
+          : tr(
+              "Sin alternativas, se conserva el plan inicial para toda la familia.",
+            )}
       </small>
     </div>
   );
@@ -117,6 +127,8 @@ export function PlanChoice({
   name: string;
   submit: (body: object) => Promise<unknown>;
 }) {
+  const tr = useText();
+
   const [open, show] = useState(false);
   const [selected, choose] = useState(q.plan);
   const [error, warn] = useState("");
@@ -150,12 +162,12 @@ export function PlanChoice({
           show(true);
         }}
       >
-        <CalendarDays size={16} /> Elegir plan de pago
+        <CalendarDays size={16} /> {tr("Elegir plan de pago")}
       </button>
       {saved && <small role="status">{saved}</small>}
       {open && (
         <Modal
-          title="Plan de pago"
+          title={tr("Plan de pago")}
           close={() => {
             if (!busy) show(false);
           }}
@@ -165,13 +177,15 @@ export function PlanChoice({
               <strong>
                 {name} · {money(q.left)}
               </strong>
-              <p>Plan actual · {planName(q.plan)}</p>
+              <p>
+                {tr("Plan actual ·")} {planName(q.plan)}
+              </p>
               <small>
-                {q.title} · hasta el {display(q.due_date)}
+                {q.title} {tr("· hasta el")} {display(q.due_date)}
               </small>
             </div>
             <label>
-              Calendario de la cuota
+              {tr("Calendario de la cuota")}
               <select
                 disabled={busy}
                 value={selected}
@@ -199,15 +213,15 @@ export function PlanChoice({
                 ))
               ) : (
                 <p>
-                  Elige cuánto aportar en cada pago hasta completar{" "}
+                  {tr("Elige cuánto aportar en cada pago hasta completar")}{" "}
                   {money(q.left)}.
                 </p>
               )}
             </div>
             <p className="hint">
-              Guardar el plan mantiene el total y los puntos. No realiza ningún
-              cargo. Podrás cambiarlo hasta que se registre el primer recibo o
-              termine el plazo.
+              {tr(
+                "Guardar el plan mantiene el total y los puntos. No realiza ningún cargo. Podrás cambiarlo hasta que se registre el primer recibo o termine el plazo.",
+              )}
             </p>
             {error && (
               <p role="alert" className="error">
@@ -220,7 +234,7 @@ export function PlanChoice({
               disabled={busy || !choice || selected === q.plan}
               onClick={save}
             >
-              {busy ? "Guardando…" : "Guardar plan"}
+              {busy ? tr("Guardando…") : tr("Guardar plan")}
             </button>
           </div>
         </Modal>

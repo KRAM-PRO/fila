@@ -33,6 +33,7 @@ El navegador utiliza un único origen local. Next.js sirve la interfaz y reenví
 | `POST /api/apply` | Enviar una solicitud con el código del enlace sin crear una cuenta ni asignar permisos |
 | `POST /api/club/{org}/{yr}` | Gestionar la temporada, las altas, las fichas y las reservas con `revision` y `change` |
 | `POST /api/check/{org}` | Comprobar un carnet de la temporada actual sin devolver saldo |
+| `GET/POST /api/languages/{org}` | Catálogo de traducciones y selección de idioma de la cábila |
 | `GET/POST /api/platform` | Panel global, módulos, idiomas, estado de las cábilas y comunicados |
 | `POST /api/platform/support/{org}` | Solicitar, aprobar, consultar o cerrar el diagnóstico de una cábila delegada |
 | `POST /api/platform/backup` | Crear, verificar o restaurar una copia local en otro archivo |

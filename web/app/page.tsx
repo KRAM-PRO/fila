@@ -1,4 +1,6 @@
 "use client";
+import { translator, LanguageScope } from "./language";
+import { navigate } from "./motion";
 import { Showcase } from "./showcase";
 import { ShiftsPanel } from "./shifts";
 import { FinancePanel } from "./finance";
@@ -243,6 +245,9 @@ function Workspace() {
     timer.current = setTimeout(() => setToast(""), 4000);
   }
   function go(n: number, f = "") {
+    navigate(() => showSection(n, f));
+  }
+  function showSection(n: number, f = "") {
     setCheckout(undefined);
     selectFamily(0);
     filterPeople("");
@@ -256,13 +261,14 @@ function Workspace() {
     window.scrollTo(0, 0);
   }
   function changeContext(o: string, y: number, screen = -1) {
-    go(screen);
+    showSection(screen);
     setData(undefined);
     setPerson(idx?.orgs.find((x) => x.org === o)?.rights.member || 1);
     setOrg(o);
     setYear(y);
     setRefresh((r) => r + 1);
   }
+  const tr = translator(idx?.orgs.find((x) => x.org === org));
   if (
     idx?.user.root &&
     (!idx.orgs.length || !new URLSearchParams(location.search).has("cabila"))
@@ -272,14 +278,16 @@ function Workspace() {
     return (
       <div className="content">
         <section className="card padding stack">
-          <h2>{idx.paused ? "Acceso suspendido" : "Sin cábilas asignadas"}</h2>
+          <h2>
+            {idx.paused ? tr("Acceso suspendido") : tr("Sin cábilas asignadas")}
+          </h2>
           <p>
             {idx.paused
-              ? "Contacta con la administración de tu cábila."
-              : "Abre un enlace de invitación para unirte a una cábila."}
+              ? tr("Contacta con la administración de tu cábila.")
+              : tr("Abre un enlace de invitación para unirte a una cábila.")}
           </p>
           <button className="primary" onClick={logout}>
-            Cerrar sesión
+            {tr("Cerrar sesión")}
           </button>
         </section>
       </div>
@@ -291,7 +299,7 @@ function Workspace() {
         <h2>{alert || "Abriendo Filà…"}</h2>
         {alert && (
           <button className="primary" onClick={() => changeContext(org, year)}>
-            Reintentar
+            {tr("Reintentar")}
           </button>
         )}
       </main>
@@ -376,8 +384,8 @@ function Workspace() {
       season.methods.split(",").includes("TPV")
     );
   const title = who.root
-    ? "Superadministrador"
-    : r.roles.map(roleName).join(" · ");
+    ? tr("Superadministrador")
+    : r.roles.map(roleName).map(tr).join(" · ");
   const quote = (f: { household: number }) =>
     data.billing.quotes.find((q) => q.household === f.household)!;
   const payable = (f: { household: number }) =>
@@ -406,9 +414,12 @@ function Workspace() {
     setAlert("");
     setForm("payment");
   };
-  const card = (m: Member) => {
-    setPerson(m.id);
-    go(5);
+  const card = (m: Member, source?: HTMLElement | null) => {
+    if (!m.pass || !pages[5]) return;
+    navigate(() => {
+      setPerson(m.id);
+      showSection(5);
+    }, source);
   };
   const edit = (i: Item) => {
     setProduct(i);
@@ -549,7 +560,7 @@ function Workspace() {
     <div role="alert" className="error">
       <CircleAlert size={18} />
       {alert}
-      <button aria-label="Cerrar aviso" onClick={() => setAlert("")}>
+      <button aria-label={tr("Cerrar aviso")} onClick={() => setAlert("")}>
         <X size={16} />
       </button>
     </div>
@@ -559,6 +570,7 @@ function Workspace() {
     if (!pages[n]) return null;
     const [original, Icon] = screens[n];
     const label = screenTitle(
+      tr,
       r,
       n,
       n === 11 && !r.admin ? "Eventos" : original,
@@ -573,6 +585,7 @@ function Workspace() {
           else go(n);
         }}
       >
+        {screen === n && <span className="nav-indicator" aria-hidden />}
         <Icon size={19} />
         {label}
         {n === 6 && <ArrowUpRight className="end" size={16} />}
@@ -580,716 +593,770 @@ function Workspace() {
     );
   };
   return (
-    <div
-      className="app kit-surface"
-      style={identity(current.accent)}
-      data-font={current.kit.font}
-      data-bg={current.kit.backdrop}
-    >
-      <AppIdentity org={current} />
-      {menu && (
-        <button
-          aria-label="Cerrar menú"
-          className="veil"
-          onClick={() => setMenu(false)}
-        />
-      )}
-      <aside className={menu ? "shown" : ""}>
-        <div className="brand">
-          <img
-            src={logoUrl(current) || "/fila.svg"}
-            width={39}
-            height={42}
-            alt=""
-          />
-          Filà
+    <LanguageScope org={current}>
+      <div
+        className="app kit-surface"
+        style={identity(current.accent)}
+        data-font={current.kit.font}
+        data-bg={current.kit.backdrop}
+      >
+        <AppIdentity org={current} />
+        {menu && (
           <button
-            className="mobile end icon"
-            aria-label="Cerrar menú"
+            aria-label={tr("Cerrar menú")}
+            className="veil"
             onClick={() => setMenu(false)}
-          >
-            <X />
-          </button>
-        </div>
-        <div className="org">
-          <Emblem type={current.emblem} src={logoUrl(current, 64)} />
-          <div>
-            <small>Cábila</small>
-            <strong>{current.label}</strong>
-          </div>
-          <ChevronDown size={16} />
-          <select
-            aria-label="Cambiar cábila"
-            disabled={busy}
-            value={org}
-            onChange={(e) => changeContext(e.target.value, 0)}
-          >
-            {idx.orgs.map((o) => (
-              <option key={o.org} value={o.org}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <nav>
-          {(pages[0] || pages[1] || pages[3] || pages[7]) && (
-            <small>Gestión</small>
-          )}
-          {[0, 1, 12, 11, 2, 3, 13, 18, 19, 20, 21, 7, 9].map(group)}
-          {(pages[5] || pages[6] || pages[10] || pages[14] || pages[15]) && (
-            <small>Operaciones</small>
-          )}
-          {[5, 16, 6, 14, 15, 10, 17].map(group)}
-        </nav>
-        <nav className="bottom">
-          {group(4)}
-          {group(8)}
-          {!preview && (r.cash || r.bar) && (
-            <button onClick={lock}>
-              <LockKeyhole size={17} />
-              Cambiar turno
-            </button>
-          )}
-          <div className="user">
-            <span className="avatar">{who.name.slice(0, 2).toUpperCase()}</span>
-            <div className="identity-name">
-              {who.name}
-              <small>{title}</small>
-            </div>
+          />
+        )}
+        <aside className={menu ? "shown" : ""}>
+          <div className="brand">
+            <img
+              src={logoUrl(current) || "/fila.svg"}
+              width={39}
+              height={42}
+              alt=""
+            />
+            Filà
             <button
-              title="Cerrar sesión"
-              className="icon end"
-              aria-label="Cerrar sesión"
-              onClick={logout}
+              className="mobile end icon"
+              aria-label={tr("Cerrar menú")}
+              onClick={() => setMenu(false)}
             >
-              <LogOut size={18} />
+              <X />
             </button>
           </div>
-        </nav>
-      </aside>
-      <main>
-        <header>
-          <button
-            className="icon mobile"
-            aria-label="Abrir menú"
-            onClick={() => setMenu(true)}
-          >
-            <Menu />
-          </button>
-          <span className="mobile smallbrand" title={current.label}>
-            {current.revision ? (
-              <img
-                alt={current.label}
-                src={logoUrl(current, 64)}
-                width={32}
-                height={32}
-              />
-            ) : (
-              "Filà"
-            )}
-          </span>
-          <div className="crumb">
-            <span className="desktop">
-              {current.label}
-              <ChevronRight size={15} />
-            </span>
-            {screenTitle(r, screen, screens[screen][0])}
-          </div>
-          <div className="spacer" />
-          <ThemeButton />
-          <span className="demo">
-            {idx.local ? <ShieldCheck size={15} /> : <FlaskConical size={15} />}
-            {idx.local ? "Producción" : "Demo local"}
-          </span>
-          <div className="year">
-            <CalendarDays size={17} />
-            <Select
-              label="Temporada"
-              value={yr}
-              onChange={(y) => {
-                if (!busy)
-                  changeContext(
-                    org,
-                    +y,
-                    screen === 11 || +y > current.active ? 11 : -1,
-                  );
-              }}
+          <div className="org">
+            <Emblem type={current.emblem} src={logoUrl(current, 64)} />
+            <div>
+              <small>{tr("Cábila")}</small>
+              <strong>{current.label}</strong>
+            </div>
+            <ChevronDown size={16} />
+            <select
+              aria-label={tr("Cambiar cábila")}
+              disabled={busy}
+              value={org}
+              onChange={(e) => changeContext(e.target.value, 0)}
             >
-              {current.years.map((y) => (
-                <option key={y} value={y}>
-                  {labelYear(y)}
-                  {y > current.active ? " · Borrador" : ""}
+              {idx.orgs.map((o) => (
+                <option key={o.org} value={o.org}>
+                  {o.label}
                 </option>
               ))}
-            </Select>
+            </select>
           </div>
-          <button
-            title="Actualizar datos"
-            aria-label="Actualizar datos"
-            className="icon desktop"
-            disabled={busy}
-            onClick={() => setRefresh((r) => r + 1)}
-          >
-            <RefreshCw size={17} />
-          </button>
-        </header>
-        <div className="content" key={org + yr}>
-          {!idx.local && current.showcase && (
-            <Showcase org={current} busy={busy} />
-          )}
-          <div className="title line">
-            <h1>
-              {screenTitle(
-                r,
-                screen,
-                screen === 0
-                  ? "Resumen general"
-                  : screen === 11 && !r.admin
-                    ? "Eventos"
-                    : screens[screen][0],
+          <nav>
+            {(pages[0] || pages[1] || pages[3] || pages[7]) && (
+              <small>{tr("Gestión")}</small>
+            )}
+            {[0, 1, 12, 11, 2, 3, 13, 18, 19, 20, 21, 7, 9].map(group)}
+            {(pages[5] || pages[6] || pages[10] || pages[14] || pages[15]) && (
+              <small>{tr("Operaciones")}</small>
+            )}
+            {[5, 16, 6, 14, 15, 10, 17].map(group)}
+          </nav>
+          <nav className="bottom">
+            {group(4)}
+            {group(8)}
+            {!preview && (r.cash || r.bar) && (
+              <button onClick={lock}>
+                <LockKeyhole size={17} />
+                {tr("Cambiar turno")}
+              </button>
+            )}
+            <div className="user">
+              <span className="avatar">
+                {who.name.slice(0, 2).toUpperCase()}
+              </span>
+              <div className="identity-name">
+                {who.name}
+                <small>{title}</small>
+              </div>
+              <button
+                title={tr("Cerrar sesión")}
+                className="icon end"
+                aria-label={tr("Cerrar sesión")}
+                onClick={logout}
+              >
+                <LogOut size={18} />
+              </button>
+            </div>
+          </nav>
+        </aside>
+        <main>
+          <header>
+            <button
+              className="icon mobile"
+              aria-label={tr("Abrir menú")}
+              onClick={() => setMenu(true)}
+            >
+              <Menu />
+            </button>
+            <span className="mobile smallbrand" title={current.label}>
+              {current.revision ? (
+                <img
+                  alt={current.label}
+                  src={logoUrl(current, 64)}
+                  width={32}
+                  height={32}
+                />
+              ) : (
+                "Filà"
               )}
-            </h1>
-            {!archived && screen === 0 && r.cash && hasPending && (
-              <button className="primary" onClick={() => pay()}>
-                <Plus size={19} />
-                Registrar cobro
-              </button>
+            </span>
+            <div className="crumb">
+              <span className="desktop">
+                {current.label}
+                <ChevronRight size={15} />
+              </span>
+              {screenTitle(tr, r, screen, screens[screen][0])}
+            </div>
+            <div className="spacer" />
+            <ThemeButton />
+            <span className="demo">
+              {idx.local ? (
+                <ShieldCheck size={15} />
+              ) : (
+                <FlaskConical size={15} />
+              )}
+              {idx.local ? tr("Producción") : tr("Demo local")}
+            </span>
+            <div className="year">
+              <CalendarDays size={17} />
+              <Select
+                label={tr("Temporada")}
+                value={yr}
+                onChange={(y) => {
+                  if (!busy)
+                    changeContext(
+                      org,
+                      +y,
+                      screen === 11 || +y > current.active ? 11 : -1,
+                    );
+                }}
+              >
+                {current.years.map((y) => (
+                  <option key={y} value={y}>
+                    {labelYear(y)}
+                    {y > current.active ? tr(" · Borrador") : ""}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <button
+              title={tr("Actualizar datos")}
+              aria-label={tr("Actualizar datos")}
+              className="icon desktop"
+              disabled={busy}
+              onClick={() => setRefresh((r) => r + 1)}
+            >
+              <RefreshCw size={17} />
+            </button>
+          </header>
+          <div className="content" key={org + yr}>
+            {!idx.local && current.showcase && (
+              <Showcase org={current} busy={busy} />
             )}
-            {!archived && r.enrol && data.club.manual && screen === 1 && (
-              <button className="primary" onClick={() => setForm("enrol")}>
-                <UserRoundPlus size={18} />
-                Alta de socio
-              </button>
+            <div className="title line" key={screen}>
+              <h1>
+                {screenTitle(
+                  tr,
+                  r,
+                  screen,
+                  screen === 0
+                    ? "Resumen general"
+                    : screen === 11 && !r.admin
+                      ? "Eventos"
+                      : screens[screen][0],
+                )}
+              </h1>
+              {!archived && screen === 0 && r.cash && hasPending && (
+                <button className="primary" onClick={() => pay()}>
+                  <Plus size={19} />
+                  {tr("Registrar cobro")}
+                </button>
+              )}
+              {!archived && r.enrol && data.club.manual && screen === 1 && (
+                <button className="primary" onClick={() => setForm("enrol")}>
+                  <UserRoundPlus size={18} />
+                  {tr("Alta de socio")}
+                </button>
+              )}
+              {!archived && r.catalog && screen === 3 && (
+                <button className="primary" onClick={() => edit(blankItem)}>
+                  <Plus size={18} />
+                  {tr("Producto")}
+                </button>
+              )}
+            </div>
+            {archived && ![7, 8, 9].includes(screen) && (
+              <p className="archived">
+                {draft
+                  ? tr(
+                      "Temporada en preparación · Solo se puede editar el calendario",
+                    )
+                  : tr("Temporada cerrada · Consulta del histórico")}
+              </p>
             )}
-            {!archived && r.catalog && screen === 3 && (
-              <button className="primary" onClick={() => edit(blankItem)}>
-                <Plus size={18} />
-                Producto
-              </button>
+            {screen === defaultScreen &&
+              current.kit.welcome &&
+              !who.terminal &&
+              !archived && (
+                <p className="kit-greeting">{current.kit.welcome}</p>
+              )}
+            {!form && notice}
+            {!archived &&
+              [0, 1, 5, 12].includes(screen) &&
+              Boolean(data.billing.orders?.length) && (
+                <Orders
+                  orders={data.billing.orders ?? []}
+                  busy={busy}
+                  resume={save}
+                  refresh={() => setRefresh((r) => r + 1)}
+                />
+              )}
+            {screen === 1 &&
+              r.cash &&
+              !archived &&
+              members.length > 0 &&
+              data.purse?.rules.reload !== "off" && (
+                <PointTools
+                  counter
+                  data={data}
+                  member={members[0]}
+                  org={org}
+                  submit={operate}
+                  busy={busy}
+                  archived={archived}
+                />
+              )}
+            {data.supportPending && r.admin && screen !== 7 && (
+              <div className="broadcast line">
+                <span>{tr("Hay una solicitud de soporte pendiente.")}</span>
+                <button className="link" onClick={() => go(7)}>
+                  {tr("Revisar")}
+                </button>
+              </div>
             )}
-          </div>
-          {archived && ![7, 8, 9].includes(screen) && (
-            <p className="archived">
-              {draft
-                ? "Temporada en preparación · Solo se puede editar el calendario"
-                : "Temporada cerrada · Consulta del histórico"}
-            </p>
-          )}
-          {screen === defaultScreen &&
-            current.kit.welcome &&
-            !who.terminal &&
-            !archived && <p className="kit-greeting">{current.kit.welcome}</p>}
-          {!form && notice}
-          {!archived &&
-            [0, 1, 5, 12].includes(screen) &&
-            Boolean(data.billing.orders?.length) && (
-              <Orders
-                orders={data.billing.orders ?? []}
-                busy={busy}
-                resume={save}
-                refresh={() => setRefresh((r) => r + 1)}
-              />
-            )}
-          {screen === 1 &&
-            r.cash &&
-            !archived &&
-            members.length > 0 &&
-            data.purse?.rules.reload !== "off" && (
-              <PointTools
-                counter
-                data={data}
-                member={members[0]}
+            {!!data.messages && !archived && (
+              <InboxWatcher
                 org={org}
-                submit={operate}
-                busy={busy}
-                archived={archived}
+                data={data}
+                current={screen === 20}
+                open={() => go(20)}
+                update={(inbox) =>
+                  setData((d) =>
+                    d && d.messages
+                      ? { ...d, messages: { ...d.messages, inbox } }
+                      : d,
+                  )
+                }
               />
             )}
-          {data.supportPending && r.admin && screen !== 7 && (
-            <div className="broadcast line">
-              <span>Hay una solicitud de soporte pendiente.</span>
-              <button className="link" onClick={() => go(7)}>
-                Revisar
-              </button>
-            </div>
-          )}
-          {!!data.messages && !archived && (
-            <InboxWatcher
-              org={org}
-              data={data}
-              current={screen === 20}
-              open={() => go(20)}
-              update={(inbox) =>
-                setData((d) =>
-                  d && d.messages
-                    ? { ...d, messages: { ...d.messages, inbox } }
-                    : d,
-                )
-              }
-            />
-          )}
-          {data.notices.map((n) => (
-            <div key={n.id} className="broadcast">
-              <strong>{n.title}</strong>
-              <p>{n.body}</p>
-            </div>
-          ))}
-          {screen === 0 && (
-            <>
-              <div className="panels">
-                <section className="hero">
-                  <Scene />
-                  <div className="hero-copy">
-                    <div className="eyeline">
-                      <Coins size={18} /> Recaudado en cuotas
-                    </div>
-                    <div className="total">{money(sumPaid)}</div>
-                    <p>de {money(due)} previstos</p>
-                    <div className="track">
-                      <div style={{ width: pc + "%" }} />
-                    </div>
-                    <div className="progressLabel">
-                      <b>{pc} % cobrado</b>
-                      <span>{money(due - sumPaid)} pendientes</span>
-                    </div>
-                  </div>
-                </section>
-                <section className="card distribution">
-                  <h2>Estado de las cuotas</h2>
-                  <div className="stats">
-                    <div
-                      className="ring"
-                      style={{
-                        background:
-                          "conic-gradient(var(--accent) " +
-                          a +
-                          "%, #e8ad51 " +
-                          a +
-                          "% " +
-                          b +
-                          "%, #d7dddb " +
-                          b +
-                          "%)",
-                      }}
-                    >
-                      <div>
-                        <b>{number(fees.length)}</b>
-                        <span>cuotas</span>
+            {data.notices.map((n) => (
+              <div key={n.id} className="broadcast">
+                <strong>{n.title}</strong>
+                <p>{n.body}</p>
+              </div>
+            ))}
+            {screen === 0 && (
+              <>
+                <div className="panels">
+                  <section className="hero">
+                    <Scene />
+                    <div className="hero-copy">
+                      <div className="eyeline">
+                        <Coins size={18} /> {tr("Recaudado en cuotas")}
+                      </div>
+                      <div className="total">{money(sumPaid)}</div>
+                      <p>
+                        {tr("de")} {money(due)} {tr("previstos")}
+                      </p>
+                      <div className="track">
+                        <div style={{ width: pc + "%" }} />
+                      </div>
+                      <div className="progressLabel">
+                        <b>
+                          {pc} {tr("% cobrado")}
+                        </b>
+                        <span>
+                          {money(due - sumPaid)} {tr("pendientes")}
+                        </span>
                       </div>
                     </div>
-                    <div className="legend">
-                      {counts.map((n, i) => (
-                        <button key={i} onClick={() => go(1, String(i))}>
-                          <i className={"dot d" + i} />
-                          {states[i]}
-                          <strong>{n}</strong>
-                        </button>
-                      ))}
+                  </section>
+                  <section className="card distribution">
+                    <h2>{tr("Estado de las cuotas")}</h2>
+                    <div className="stats">
+                      <div
+                        className="ring"
+                        style={{
+                          background:
+                            "conic-gradient(var(--accent) " +
+                            a +
+                            "%, #e8ad51 " +
+                            a +
+                            "% " +
+                            b +
+                            "%, #d7dddb " +
+                            b +
+                            "%)",
+                        }}
+                      >
+                        <div>
+                          <b>{number(fees.length)}</b>
+                          <span>{tr("cuotas")}</span>
+                        </div>
+                      </div>
+                      <div className="legend">
+                        {counts.map((n, i) => (
+                          <button key={i} onClick={() => go(1, String(i))}>
+                            <i className={"dot d" + i} />
+                            {tr(states[i])}
+                            <strong>{n}</strong>
+                          </button>
+                        ))}
+                      </div>
                     </div>
+                    <button className="footlink" onClick={() => go(1)}>
+                      <ContactRound size={17} />
+                      {members.filter((m) => m.enabled).length}{" "}
+                      {tr("socios activos")} <ArrowRight size={16} />
+                    </button>
+                  </section>
+                </div>
+                <section className="card activity">
+                  <div className="line padding">
+                    <h2>{tr("Últimos movimientos")}</h2>
+                    <button className="link" onClick={() => go(2)}>
+                      {tr("Ver todos")} <ArrowRight size={16} />
+                    </button>
                   </div>
-                  <button className="footlink" onClick={() => go(1)}>
-                    <ContactRound size={17} />
-                    {members.filter((m) => m.enabled).length} socios activos{" "}
-                    <ArrowRight size={16} />
-                  </button>
+                  <History
+                    entries={entries}
+                    members={members}
+                    limit={5}
+                    open={r.admin && r.wallet ? card : undefined}
+                  />
                 </section>
-              </div>
-              <section className="card activity">
-                <div className="line padding">
-                  <h2>Últimos movimientos</h2>
-                  <button className="link" onClick={() => go(2)}>
-                    Ver todos <ArrowRight size={16} />
+              </>
+            )}
+            {screen === 11 && (
+              <Calendar
+                {...clubProps}
+                goYear={(y) => changeContext(org, y, 11)}
+              />
+            )}
+            {screen === 1 && (
+              <section className="card">
+                <Families
+                  {...clubProps}
+                  selected={members.find((m) => m.id === familyId)}
+                  clear={() => selectFamily(0)}
+                  card={card}
+                  mode={mode}
+                  filter={(s) => {
+                    filterPeople(s);
+                    setMax(25);
+                  }}
+                />
+                <div className="filters">
+                  <SearchBox value={search} set={setSearch} />
+                  <Select
+                    label={tr("Filtrar por estado")}
+                    value={filter}
+                    onChange={setFilter}
+                  >
+                    <option value="">{tr("Todos los estados")}</option>
+                    {states.map((s, i) => (
+                      <option value={i} key={s}>
+                        {tr(s)}
+                      </option>
+                    ))}
+                  </Select>
+                  <span className="muted">
+                    {list.length} {tr("socios ·")}{" "}
+                    {new Set(list.map((m) => m.household)).size} {tr("cuotas")}
+                  </span>
+                </div>
+                <div className="table-scroll">
+                  <table className="people">
+                    <thead>
+                      <tr>
+                        <th>{tr("Socio")}</th>
+                        <th>{tr("Cuota")}</th>
+                        <th>{tr("Pagado")}</th>
+                        <th>{tr("Estado")}</th>
+                        <th>{tr("Puntos")}</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {list.slice(0, max).map((m) => {
+                        const f = fees.find(
+                            (f) => f.household === m.household,
+                          )!,
+                          n = family(m).length;
+                        return (
+                          <tr key={m.id}>
+                            <td>
+                              <button
+                                className="person"
+                                disabled={!m.pass && !r.admin}
+                                onClick={(e) =>
+                                  r.admin
+                                    ? selectFamily(m.id)
+                                    : card(
+                                        m,
+                                        e.currentTarget.querySelector<HTMLElement>(
+                                          ".member-name",
+                                        ),
+                                      )
+                                }
+                              >
+                                <Avatar m={m} />
+                                <span>
+                                  <span className="member-name">
+                                    {m.fullname}
+                                  </span>
+                                  <small>
+                                    #{code(m.id)}{" "}
+                                    {m.minor ? tr(" · Menor") : ""}
+                                    {!m.enabled ? tr(" · Baja") : ""}
+                                    <span className="mobile">
+                                      {" "}
+                                      · {money(f.paid)} {tr("de")}{" "}
+                                      {money(f.due)}
+                                    </span>
+                                  </small>
+                                </span>
+                              </button>
+                            </td>
+                            <td>
+                              {n === 1
+                                ? tr("Individual")
+                                : tr("Familiar") + " · " + n}
+                            </td>
+                            <td>
+                              {money(f.paid)} / {money(f.due)}
+                              {quote(f)?.pending > 0 && (
+                                <small style={{ display: "block" }}>
+                                  {money(quote(f).pending)} {tr("en trámite")}
+                                </small>
+                              )}
+                            </td>
+                            <td>
+                              <span className="status">
+                                <i className={"dot d" + state(f)} />
+                                {tr(
+                                  ["Al día", "Parcial", "Sin pagar"][state(f)],
+                                )}
+                              </span>
+                            </td>
+                            <td>
+                              {data.purse?.balances[m.id]?.total ?? f.balance}
+                            </td>
+                            <td className="right">
+                              {state(f) &&
+                              payable(f) &&
+                              m.enabled &&
+                              !archived &&
+                              r.cash ? (
+                                <button className="link" onClick={() => pay(m)}>
+                                  {tr("Cobrar")}
+                                </button>
+                              ) : m.pass ? (
+                                <button
+                                  className="link"
+                                  onClick={(e) =>
+                                    card(
+                                      m,
+                                      e.currentTarget
+                                        .closest("tr")
+                                        ?.querySelector<HTMLElement>(
+                                          ".member-name",
+                                        ),
+                                    )
+                                  }
+                                >
+                                  {tr("Carnet")}
+                                </button>
+                              ) : (
+                                <span>—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                {!list.length && (
+                  <p className="empty">{tr("No se han encontrado socios.")}</p>
+                )}
+                {list.length > max && (
+                  <button className="more" onClick={() => setMax(max + 40)}>
+                    {tr("Mostrar más")}
                   </button>
+                )}
+              </section>
+            )}
+            {screen === 2 && (
+              <section className="card">
+                <div className="filters">
+                  <SearchBox value={search} set={setSearch} />
+                  <Select
+                    label={tr("Filtrar movimientos")}
+                    value={filter}
+                    onChange={setFilter}
+                  >
+                    <option value="">{tr("Todos los métodos")}</option>
+                    {["TPV", "Domiciliación", "Efectivo", "Puntos"].map((s) => (
+                      <option key={s} value={s}>
+                        {tr(s)}
+                      </option>
+                    ))}
+                  </Select>
                 </div>
                 <History
-                  entries={entries}
                   members={members}
-                  limit={5}
+                  entries={entries.filter(
+                    (e) =>
+                      (!filter || e.method === filter) &&
+                      matches(
+                        members.find((m) => m.id === e.member_id)!,
+                        search,
+                      ),
+                  )}
                   open={r.admin && r.wallet ? card : undefined}
                 />
               </section>
-            </>
-          )}
-          {screen === 11 && (
-            <Calendar
-              {...clubProps}
-              goYear={(y) => changeContext(org, y, 11)}
-            />
-          )}
-          {screen === 1 && (
-            <section className="card">
-              <Families
-                {...clubProps}
-                selected={members.find((m) => m.id === familyId)}
-                clear={() => selectFamily(0)}
-                card={card}
-                mode={mode}
-                filter={(s) => {
-                  filterPeople(s);
-                  setMax(25);
+            )}
+            {screen === 3 && (
+              <Items
+                data={data}
+                items={items}
+                edit={archived || !r.catalog ? undefined : edit}
+                guest={r.guest && !r.catalog && !r.kitchen && !r.bar}
+              />
+            )}
+            {screen === 4 && (
+              <Config
+                key={
+                  current.org +
+                  current.revision +
+                  current.accent +
+                  current.emblem +
+                  current.kit.edition
+                }
+                org={current}
+                season={season}
+                {...controls}
+              />
+            )}
+            {screen === 5 && fee && (
+              <Wallet
+                key={member.id}
+                data={data}
+                busy={busy}
+                submit={operate}
+                q={quote(fee)}
+                org={current}
+                {...{
+                  member,
+                  fee,
+                  members,
+                  entries,
+                  setPerson,
+                  pay,
+                  archived: archived,
                 }}
+                canPay={allowPayment}
               />
-              <div className="filters">
-                <SearchBox value={search} set={setSearch} />
-                <Select
-                  label="Filtrar por estado"
-                  value={filter}
-                  onChange={setFilter}
-                >
-                  <option value="">Todos los estados</option>
-                  {states.map((s, i) => (
-                    <option value={i} key={s}>
-                      {s}
-                    </option>
-                  ))}
-                </Select>
-                <span className="muted">
-                  {list.length} socios ·{" "}
-                  {new Set(list.map((m) => m.household)).size} cuotas
-                </span>
-              </div>
-              <div className="table-scroll">
-                <table className="people">
-                  <thead>
-                    <tr>
-                      <th>Socio</th>
-                      <th>Cuota</th>
-                      <th>Pagado</th>
-                      <th>Estado</th>
-                      <th>Puntos</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {list.slice(0, max).map((m) => {
-                      const f = fees.find((f) => f.household === m.household)!,
-                        n = family(m).length;
-                      return (
-                        <tr key={m.id}>
-                          <td>
-                            <button
-                              className="person"
-                              disabled={!m.pass && !r.admin}
-                              onClick={() =>
-                                r.admin ? selectFamily(m.id) : card(m)
-                              }
-                            >
-                              <Avatar m={m} />
-                              <span>
-                                {m.fullname}
-                                <small>
-                                  #{code(m.id)} {m.minor ? " · Menor" : ""}
-                                  {!m.enabled ? " · Baja" : ""}
-                                  <span className="mobile">
-                                    {" "}
-                                    · {money(f.paid)} de {money(f.due)}
-                                  </span>
-                                </small>
-                              </span>
-                            </button>
-                          </td>
-                          <td>{n === 1 ? "Individual" : "Familiar · " + n}</td>
-                          <td>
-                            {money(f.paid)} / {money(f.due)}
-                            {quote(f)?.pending > 0 && (
-                              <small style={{ display: "block" }}>
-                                {money(quote(f).pending)} en trámite
-                              </small>
-                            )}
-                          </td>
-                          <td>
-                            <span className="status">
-                              <i className={"dot d" + state(f)} />
-                              {["Al día", "Parcial", "Sin pagar"][state(f)]}
-                            </span>
-                          </td>
-                          <td>
-                            {data.purse?.balances[m.id]?.total ?? f.balance}
-                          </td>
-                          <td className="right">
-                            {state(f) &&
-                            payable(f) &&
-                            m.enabled &&
-                            !archived &&
-                            r.cash ? (
-                              <button className="link" onClick={() => pay(m)}>
-                                Cobrar
-                              </button>
-                            ) : m.pass ? (
-                              <button className="link" onClick={() => card(m)}>
-                                Carnet
-                              </button>
-                            ) : (
-                              <span>—</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              {!list.length && (
-                <p className="empty">No se han encontrado socios.</p>
-              )}
-              {list.length > max && (
-                <button className="more" onClick={() => setMax(max + 40)}>
-                  Mostrar más
-                </button>
-              )}
-            </section>
-          )}
-          {screen === 2 && (
-            <section className="card">
-              <div className="filters">
-                <SearchBox value={search} set={setSearch} />
-                <Select
-                  label="Filtrar movimientos"
-                  value={filter}
-                  onChange={setFilter}
-                >
-                  <option value="">Todos los métodos</option>
-                  {["TPV", "Domiciliación", "Efectivo", "Puntos"].map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </Select>
-              </div>
-              <History
-                members={members}
-                entries={entries.filter(
-                  (e) =>
-                    (!filter || e.method === filter) &&
-                    matches(
-                      members.find((m) => m.id === e.member_id)!,
-                      search,
-                    ),
+            )}
+            {(screen === 6 || screen === 16) && (
+              <Terminal
+                key={screen}
+                data={data}
+                org={org}
+                refresh={() => setRefresh((v) => v + 1)}
+                {...controls}
+                mobile={screen === 16}
+              />
+            )}
+            {screen === 14 && (
+              <Counter
+                data={data}
+                org={current}
+                archived={archived}
+                busy={busy}
+                submit={operate}
+              />
+            )}
+            {screen === 15 && (
+              <Kitchen
+                data={data}
+                org={current}
+                archived={archived}
+                busy={busy}
+                submit={operate}
+                refresh={() => setRefresh((v) => v + 1)}
+              />
+            )}
+            {screen === 7 && (
+              <Team
+                org={current}
+                who={who}
+                members={members.filter((m) => m.enabled)}
+              />
+            )}
+            {screen === 8 && <Profile who={who} org={current} />}
+            {screen === 13 && (
+              <InventoryPanel
+                data={data}
+                busy={busy}
+                submit={operate}
+                archived={archived}
+                org={current}
+              />
+            )}
+            {screen === 12 && (
+              <Billing
+                data={data}
+                busy={busy}
+                submit={(change) => operate("billing", change)}
+                archived={archived}
+                pay={pay}
+              />
+            )}
+            {screen === 10 && (
+              <>
+                <Entrance org={current} />
+                {data.visitors?.entry_enabled && (
+                  <VisitorsPanel
+                    gate
+                    data={data}
+                    busy={busy}
+                    submit={operate}
+                    archived={archived}
+                    org={current}
+                  />
                 )}
-                open={r.admin && r.wallet ? card : undefined}
+              </>
+            )}
+            {screen === 18 && (
+              <ShiftsPanel
+                data={data}
+                busy={busy}
+                submit={operate}
+                archived={archived}
+                org={current}
               />
-            </section>
-          )}
-          {screen === 3 && (
-            <Items
-              data={data}
-              items={items}
-              edit={archived || !r.catalog ? undefined : edit}
-              guest={r.guest && !r.catalog && !r.kitchen && !r.bar}
-            />
-          )}
-          {screen === 4 && (
-            <Config
-              key={
-                current.org +
-                current.revision +
-                current.accent +
-                current.emblem +
-                current.kit.edition
-              }
-              org={current}
-              season={season}
-              {...controls}
-            />
-          )}
-          {screen === 5 && fee && (
-            <Wallet
-              key={member.id}
-              data={data}
-              busy={busy}
-              submit={operate}
-              q={quote(fee)}
-              org={current}
-              {...{
-                member,
-                fee,
-                members,
-                entries,
-                setPerson,
-                pay,
-                archived: archived,
-              }}
-              canPay={allowPayment}
-            />
-          )}
-          {(screen === 6 || screen === 16) && (
-            <Terminal
-              key={screen}
-              data={data}
-              org={org}
-              refresh={() => setRefresh((v) => v + 1)}
-              {...controls}
-              mobile={screen === 16}
-            />
-          )}
-          {screen === 14 && (
-            <Counter
-              data={data}
-              org={current}
-              archived={archived}
-              busy={busy}
-              submit={operate}
-            />
-          )}
-          {screen === 15 && (
-            <Kitchen
-              data={data}
-              org={current}
-              archived={archived}
-              busy={busy}
-              submit={operate}
-              refresh={() => setRefresh((v) => v + 1)}
-            />
-          )}
-          {screen === 7 && (
-            <Team
-              org={current}
-              who={who}
-              members={members.filter((m) => m.enabled)}
-            />
-          )}
-          {screen === 8 && <Profile who={who} org={current} />}
-          {screen === 13 && (
-            <InventoryPanel
-              data={data}
-              busy={busy}
-              submit={operate}
-              archived={archived}
-              org={current}
-            />
-          )}
-          {screen === 12 && (
-            <Billing
-              data={data}
-              busy={busy}
-              submit={(change) => operate("billing", change)}
-              archived={archived}
-              pay={pay}
-            />
-          )}
-          {screen === 10 && (
-            <>
-              <Entrance org={current} />
-              {data.visitors?.entry_enabled && (
-                <VisitorsPanel
-                  gate
-                  data={data}
-                  busy={busy}
-                  submit={operate}
-                  archived={archived}
-                  org={current}
-                />
+            )}
+            {screen === 19 && (
+              <FinancePanel
+                data={data}
+                busy={busy}
+                submit={operate}
+                archived={archived}
+                org={current}
+              />
+            )}
+            {screen === 20 && (
+              <MessagesPanel
+                data={data}
+                busy={busy}
+                submit={operate}
+                archived={archived}
+                org={current}
+              />
+            )}
+            {screen === 21 && (
+              <OfflinePanel
+                data={data}
+                busy={busy}
+                submit={operate}
+                archived={archived}
+                org={current}
+              />
+            )}
+            {screen === 17 && (
+              <VisitorsPanel
+                data={data}
+                busy={busy}
+                submit={operate}
+                archived={archived}
+                org={current}
+              />
+            )}
+          </div>
+        </main>
+        {form &&
+          ((form === "payment" && allowPayment && member) ||
+            (form === "enrol" && r.enrol) ||
+            (form === "product" && r.catalog)) && (
+            <Modal
+              title={tr(
+                form === "payment"
+                  ? r.cash
+                    ? "Registrar cobro"
+                    : "Pagar mi cuota"
+                  : form === "enrol"
+                    ? "Nueva cuota"
+                    : product.id
+                      ? "Editar producto"
+                      : "Nuevo producto",
               )}
-            </>
+              close={() => {
+                if (!busy) {
+                  setForm(null);
+                  setAlert("");
+                }
+              }}
+            >
+              {notice}
+              {form === "payment" ? (
+                <Payment
+                  billing={data.billing}
+                  {...controls}
+                  {...{
+                    members: r.cash
+                      ? members.filter((m) => m.enabled)
+                      : [member],
+                    member,
+                    fees,
+                    setPerson,
+                    season: r.cash ? season : { ...season, methods: "TPV" },
+                  }}
+                />
+              ) : form === "enrol" ? (
+                <Enrol {...controls} />
+              ) : (
+                <Product item={product} {...controls} />
+              )}
+            </Modal>
           )}
-          {screen === 18 && (
-            <ShiftsPanel
-              data={data}
-              busy={busy}
-              submit={operate}
-              archived={archived}
-              org={current}
-            />
-          )}
-          {screen === 19 && (
-            <FinancePanel
-              data={data}
-              busy={busy}
-              submit={operate}
-              archived={archived}
-              org={current}
-            />
-          )}
-          {screen === 20 && (
-            <MessagesPanel
-              data={data}
-              busy={busy}
-              submit={operate}
-              archived={archived}
-              org={current}
-            />
-          )}
-          {screen === 21 && (
-            <OfflinePanel
-              data={data}
-              busy={busy}
-              submit={operate}
-              archived={archived}
-              org={current}
-            />
-          )}
-          {screen === 17 && (
-            <VisitorsPanel
-              data={data}
-              busy={busy}
-              submit={operate}
-              archived={archived}
-              org={current}
-            />
-          )}
-        </div>
-      </main>
-      {form &&
-        ((form === "payment" && allowPayment && member) ||
-          (form === "enrol" && r.enrol) ||
-          (form === "product" && r.catalog)) && (
-          <Modal
-            title={
-              form === "payment"
-                ? r.cash
-                  ? "Registrar cobro"
-                  : "Pagar mi cuota"
-                : form === "enrol"
-                  ? "Nueva cuota"
-                  : product.id
-                    ? "Editar producto"
-                    : "Nuevo producto"
+        {checkout && (
+          <CheckoutDialog
+            checkout={checkout}
+            path={
+              checkout.sale
+                ? "/api/pedido"
+                : "/api/billing/" + org + "/" + yr + "/stripe/" + checkout.order
             }
             close={() => {
-              if (!busy) {
-                setForm(null);
-                setAlert("");
-              }
+              setCheckout(undefined);
+              setRefresh((r) => r + 1);
             }}
-          >
-            {notice}
-            {form === "payment" ? (
-              <Payment
-                billing={data.billing}
-                {...controls}
-                {...{
-                  members: r.cash ? members.filter((m) => m.enabled) : [member],
-                  member,
-                  fees,
-                  setPerson,
-                  season: r.cash ? season : { ...season, methods: "TPV" },
-                }}
-              />
-            ) : form === "enrol" ? (
-              <Enrol {...controls} />
-            ) : (
-              <Product item={product} {...controls} />
-            )}
-          </Modal>
+          />
         )}
-      {checkout && (
-        <CheckoutDialog
-          checkout={checkout}
-          path={
-            checkout.sale
-              ? "/api/pedido"
-              : "/api/billing/" + org + "/" + yr + "/stripe/" + checkout.order
-          }
-          close={() => {
-            setCheckout(undefined);
-            setRefresh((r) => r + 1);
-          }}
-        />
-      )}
-      {toast && (
-        <div role="status" className="toast">
-          <Check size={18} />
-          {toast}
-        </div>
-      )}
-    </div>
+        {toast && (
+          <div role="status" className="toast">
+            <Check size={18} />
+            {tr(toast)}
+          </div>
+        )}
+      </div>
+    </LanguageScope>
   );
 }

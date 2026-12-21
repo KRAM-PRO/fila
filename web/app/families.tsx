@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useState, useEffect, FormEvent } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -38,6 +39,8 @@ export function Share({
   address?: string;
   sender?: string;
 }) {
+  const tr = useText();
+
   const [sending, wait] = useState(false),
     [sent, done] = useState(false),
     [error, err] = useState("");
@@ -64,7 +67,7 @@ export function Share({
     <div className="stack share-club">
       <QRCodeSVG value={link} marginSize={3} size={146} level="M" />
       <input
-        aria-label="Enlace de alta"
+        aria-label={tr("Enlace de alta")}
         readOnly
         value={link}
         onFocus={(e) => e.target.select()}
@@ -83,7 +86,7 @@ export function Share({
           }}
         >
           {copied ? <Check size={17} /> : <Copy size={17} />}
-          {copied ? "Copiado" : "Copiar enlace"}
+          {copied ? tr("Copiado") : tr("Copiar enlace")}
         </button>
         <a
           className="link row"
@@ -100,7 +103,7 @@ export function Share({
           }
         >
           <Mail size={17} />
-          Abrir correo
+          {tr("Abrir correo")}
         </a>
       </div>
       {sender && address && (
@@ -113,12 +116,14 @@ export function Share({
           >
             <Mail size={17} />
             {sending
-              ? "Enviando…"
+              ? tr("Enviando…")
               : sent
-                ? "Aceptada por el proveedor"
-                : "Enviar invitación desde Filà"}
+                ? tr("Aceptada por el proveedor")
+                : tr("Enviar invitación desde Filà")}
           </button>
-          <small className="mail-recipient">Destinatario · {address}</small>
+          <small className="mail-recipient">
+            {tr("Destinatario ·")} {address}
+          </small>
           {!!error && (
             <p className="error" role="alert">
               {error}
@@ -127,8 +132,9 @@ export function Share({
         </div>
       )}
       <p className="hint">
-        Comparte este enlace o el QR únicamente con la persona que vaya a
-        completar el alta.
+        {tr(
+          "Comparte este enlace o el QR únicamente con la persona que vaya a completar el alta.",
+        )}
       </p>
     </div>
   );
@@ -272,6 +278,8 @@ function Edit({
   selected,
   card,
 }: { selected: Member; card: (m: Member) => void } & FormProps) {
+  const tr = useText();
+
   const { household } = selected;
   const family = data.members.filter((m) => m.household === household);
   const [people, set] = useState(
@@ -311,7 +319,8 @@ function Edit({
     return (
       <div className="stack">
         <p>
-          Invitación personal de {family[0].fullname} · válida durante 48 horas.
+          {tr("Invitación personal de")} {family[0].fullname}{" "}
+          {tr("· válida durante 48 horas.")}
         </p>
         <Share
           link={link}
@@ -332,15 +341,18 @@ function Edit({
     >
       <div className="note line">
         <div>
-          <strong>Cuota #{code(household)}</strong>
+          <strong>
+            {tr("Cuota #")}
+            {code(household)}
+          </strong>
           <p>
-            {money(fee.paid)} de {money(fee.due)} · {fee.balance} pt
+            {money(fee.paid)} {tr("de")} {money(fee.due)} · {fee.balance} pt
           </p>
         </div>
         {selected.pass && (
           <button className="link" type="button" onClick={() => card(selected)}>
             <Contact size={17} />
-            Carnet
+            {tr("Carnet")}
           </button>
         )}
       </div>
@@ -351,7 +363,7 @@ function Edit({
           return (
             <div className="family-edit" key={i}>
               <label>
-                {i === 0 ? "Responsable adulto" : "Familiar " + i}
+                {i === 0 ? tr("Responsable adulto") : "Familiar " + i}
                 {p.id ? " · #" + code(p.id) : ""}
                 <input
                   required
@@ -368,7 +380,7 @@ function Edit({
                       checked={p.enabled}
                       onChange={(e) => change({ enabled: e.target.checked })}
                     />
-                    Activo
+                    {tr("Activo")}
                   </label>
                 ) : (
                   <button
@@ -376,7 +388,7 @@ function Edit({
                     type="button"
                     onClick={() => set(people.filter((_, j) => i !== j))}
                   >
-                    Quitar
+                    {tr("Quitar")}
                   </button>
                 )}
                 {i > 0 && (
@@ -386,7 +398,7 @@ function Edit({
                       checked={p.minor}
                       onChange={(e) => change({ minor: e.target.checked })}
                     />
-                    Menor
+                    {tr("Menor")}
                   </label>
                 )}
               </div>
@@ -405,16 +417,16 @@ function Edit({
             }
           >
             <UserPlus size={16} />
-            Añadir familiar
+            {tr("Añadir familiar")}
           </button>
         )}
         <label>
-          Correo del responsable
+          {tr("Correo del responsable")}
           <input
             type="email"
             value={contact}
             maxLength={240}
-            placeholder="Opcional"
+            placeholder={tr("Opcional")}
             onChange={(e) => mail(e.target.value)}
           />
         </label>
@@ -426,7 +438,7 @@ function Edit({
               !!family[0].enabled && (
                 <button type="button" className="link" onClick={invite}>
                   <Mail size={16} />
-                  Crear invitación para el responsable
+                  {tr("Crear invitación para el responsable")}
                 </button>
               )}
             {error && (
@@ -435,11 +447,11 @@ function Edit({
               </p>
             )}
             <p className="hint">
-              La cuota se mantiene al modificar integrantes. Una baja bloquea el
-              carnet y libera las reservas pendientes. La cuenta y sus otros
-              roles se gestionan en Equipo.
+              {tr(
+                "La cuota se mantiene al modificar integrantes. Una baja bloquea el carnet y libera las reservas pendientes. La cuenta y sus otros roles se gestionan en Equipo.",
+              )}
             </p>
-            <button className="primary">Guardar familia</button>
+            <button className="primary">{tr("Guardar familia")}</button>
           </>
         )}
       </fieldset>
@@ -447,6 +459,8 @@ function Edit({
   );
 }
 function Channels({ data, busy, save }: FormProps) {
+  const tr = useText();
+
   const p = data.club.policy!;
   const [rotate, set] = useState(false);
   return (
@@ -468,8 +482,9 @@ function Channels({ data, busy, save }: FormProps) {
       }}
     >
       <p className="hint">
-        Elige cómo incorporar socios. Desactivar las invitaciones de socio
-        invalida las pendientes. Las del personal siguen disponibles.
+        {tr(
+          "Elige cómo incorporar socios. Desactivar las invitaciones de socio invalida las pendientes. Las del personal siguen disponibles.",
+        )}
       </p>
       {(
         [
@@ -496,7 +511,7 @@ function Channels({ data, busy, save }: FormProps) {
               checked={rotate}
               onChange={(e) => set(e.target.checked)}
             />
-            Generar otro enlace e invalidar el anterior
+            {tr("Generar otro enlace e invalidar el anterior")}
           </label>
           {!rotate && (
             <Share link={location.origin + "/#solicitud=" + p.code} />
@@ -505,30 +520,34 @@ function Channels({ data, busy, save }: FormProps) {
       )}
       {!p.code && (
         <p className="hint">
-          Activa las solicitudes y vuelve a abrir esta ventana para compartir el
-          enlace y el QR.
+          {tr(
+            "Activa las solicitudes y vuelve a abrir esta ventana para compartir el enlace y el QR.",
+          )}
         </p>
       )}
       <button disabled={busy} className="primary">
-        Guardar vías de alta
+        {tr("Guardar vías de alta")}
       </button>
     </form>
   );
 }
 function Renew({ data, busy, save }: FormProps) {
+  const tr = useText();
+
   const [selected, choose] = useState<number[]>([]),
     [query, filter] = useState("");
   const eligible = data.club.renewable || [];
   return (
     <div className="stack">
       <p className="hint">
-        Recupera fichas activas de la temporada anterior con su mismo número,
-        importe y puntos previstos. Los pagos y el saldo empiezan a cero.
+        {tr(
+          "Recupera fichas activas de la temporada anterior con su mismo número, importe y puntos previstos. Los pagos y el saldo empiezan a cero.",
+        )}
       </p>
       <SearchBox
         value={query}
         set={filter}
-        placeholder="Buscar responsable o número"
+        placeholder={tr("Buscar responsable o número")}
       />
       <div className="club-scroll">
         {eligible
@@ -551,7 +570,7 @@ function Renew({ data, busy, save }: FormProps) {
               <span>
                 {n}
                 <small>
-                  #{code(id)} · {size} {size === 1 ? "socio" : "socios"}
+                  #{code(id)} · {size} {size === 1 ? tr("socio") : tr("socios")}
                 </small>
               </span>
               <b className="end">{money(due)}</b>
@@ -565,12 +584,15 @@ function Renew({ data, busy, save }: FormProps) {
           save({ action: "renew", households: selected }, "Cuotas renovadas")
         }
       >
-        Renovar selección ({selected.length})
+        {tr("Renovar selección (")}
+        {selected.length})
       </button>
     </div>
   );
 }
 function ImportForm({ save, busy }: FormProps) {
+  const tr = useText();
+
   const [groups, set] = useState<Family[]>([]),
     [error, err] = useState(""),
     [loading, wait] = useState(false);
@@ -578,9 +600,9 @@ function ImportForm({ save, busy }: FormProps) {
   return (
     <div className="stack">
       <p className="hint">
-        Una fila por persona. Repite la referencia de la familia y escribe
-        primero al adulto responsable, con el importe en euros, los puntos y el
-        correo opcional.
+        {tr(
+          "Una fila por persona. Repite la referencia de la familia y escribe primero al adulto responsable, con el importe en euros, los puntos y el correo opcional.",
+        )}
       </p>
       <a
         className="link row"
@@ -591,10 +613,10 @@ function ImportForm({ save, busy }: FormProps) {
         }
       >
         <Download size={17} />
-        Descargar plantilla CSV
+        {tr("Descargar plantilla CSV")}
       </a>
       <label>
-        Excel (.xlsx) o CSV · hasta 500 personas
+        {tr("Excel (.xlsx) o CSV · hasta 500 personas")}
         <input
           type="file"
           accept=".xlsx,.csv"
@@ -620,11 +642,11 @@ function ImportForm({ save, busy }: FormProps) {
           {error}
         </p>
       )}
-      {loading && <p>Leyendo archivo…</p>}
+      {loading && <p>{tr("Leyendo archivo…")}</p>}
       {groups.length > 0 && (
         <>
           <strong>
-            {count} socios · {groups.length} cuotas ·{" "}
+            {count} {tr("socios ·")} {groups.length} {tr("cuotas ·")}{" "}
             {money(groups.reduce((sum, f) => sum + f.due, 0))}
           </strong>
           <div className="club-scroll">
@@ -632,15 +654,18 @@ function ImportForm({ save, busy }: FormProps) {
               <div key={f.reference} className="line">
                 <span>
                   {f.reference} · {f.people[0][0]}
-                  <small>{f.people.length} integrantes</small>
+                  <small>
+                    {f.people.length} {tr("integrantes")}
+                  </small>
                 </span>
                 <b>{money(f.due)}</b>
               </div>
             ))}
           </div>
           <p className="hint">
-            Solo se crearán cuotas nuevas. Si alguna referencia ya se importó en
-            esta temporada se cancelará el lote entero.
+            {tr(
+              "Solo se crearán cuotas nuevas. Si alguna referencia ya se importó en esta temporada se cancelará el lote entero.",
+            )}
           </p>
           <button
             className="primary"
@@ -652,7 +677,7 @@ function ImportForm({ save, busy }: FormProps) {
               )
             }
           >
-            Confirmar importación
+            {tr("Confirmar importación")}
           </button>
         </>
       )}
@@ -660,6 +685,8 @@ function ImportForm({ save, busy }: FormProps) {
   );
 }
 function Review({ data, busy, save }: FormProps) {
+  const tr = useText();
+
   const [target, pick] = useState<Application>();
   const [reject, decline] = useState(false);
   if (!target)
@@ -668,7 +695,7 @@ function Review({ data, busy, save }: FormProps) {
         {data.club.requests?.map((v) => (
           <button key={v.id} className="line" onClick={() => pick(v)}>
             <span>
-              {v.people[0][0]} · {v.people.length} integrantes
+              {v.people[0][0]} · {v.people.length} {tr("integrantes")}
               <small>
                 {when(v.created)} · {v.email}
               </small>
@@ -698,36 +725,37 @@ function Review({ data, busy, save }: FormProps) {
       <div className="note">
         {target.people.map(([name, m], i) => (
           <p key={i}>
-            {name} · {m ? "Menor" : i ? "Adulto" : "Responsable"}
+            {name} · {m ? tr("Menor") : i ? tr("Adulto") : tr("Responsable")}
           </p>
         ))}
         <strong>{target.email}</strong>
       </div>
       {reject ? (
-        <p>Se eliminará esta solicitud sin dar de alta a la familia.</p>
+        <p>{tr("Se eliminará esta solicitud sin dar de alta a la familia.")}</p>
       ) : (
         <>
           <div className="fields">
             <label>
-              Cuota (€)
+              {tr("Cuota (€)")}
               <input type="number" step=".01" min=".01" required name="due" />
             </label>
             <label>
-              Puntos
+              {tr("Puntos")}
               <input type="number" min={0} required name="award" />
             </label>
           </div>
           <p className="hint">
-            La aprobación crea la cuota pendiente. Desde la ficha puedes generar
-            una invitación personal para acceder a la aplicación.
+            {tr(
+              "La aprobación crea la cuota pendiente. Desde la ficha puedes generar una invitación personal para acceder a la aplicación.",
+            )}
           </p>
         </>
       )}
       <button className="primary" disabled={busy}>
-        {reject ? "Confirmar rechazo" : "Aprobar solicitud"}
+        {reject ? tr("Confirmar rechazo") : tr("Aprobar solicitud")}
       </button>
       <button type="button" className="link" onClick={() => decline(!reject)}>
-        {reject ? "Volver" : "Rechazar solicitud"}
+        {reject ? tr("Volver") : tr("Rechazar solicitud")}
       </button>
     </form>
   );
@@ -741,6 +769,8 @@ export function Families(
     filter: (v: string) => void;
   },
 ) {
+  const tr = useText();
+
   const { data, org, selected, clear, busy, card, filter, mode } = props;
   const [form, open] = useState(""),
     [error, err] = useState("");
@@ -784,24 +814,25 @@ export function Families(
                 onClick={() => open("Solicitudes pendientes")}
               >
                 <Inbox size={17} />
-                Solicitudes ({pending})
+                {tr("Solicitudes (")}
+                {pending})
               </button>
             )}
             {!!policy.manual && !!data.club.renewable?.length && (
               <button className="link" onClick={() => open("Renovar cuotas")}>
                 <RefreshCw size={17} />
-                Renovar
+                {tr("Renovar")}
               </button>
             )}
             {!!policy.imports && (
               <button className="link" onClick={() => open("Importar socios")}>
                 <FileUp size={17} />
-                Importar
+                {tr("Importar")}
               </button>
             )}
             <button className="link" onClick={() => open("Vías de alta")}>
               <SlidersHorizontal size={17} />
-              Vías de alta
+              {tr("Vías de alta")}
             </button>
           </div>
         )}

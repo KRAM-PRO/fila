@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { FormEvent, useState, useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -74,6 +75,8 @@ function GuestPass({
   name: string;
   org: string;
 }) {
+  const tr = useText();
+
   const [width, size] = useState(58),
     [copied, mark] = useState(false);
   const event = card.pass.startsWith("E-");
@@ -95,7 +98,7 @@ function GuestPass({
           }}
         >
           <Copy size={16} />
-          {copied ? "Copiado" : "Copiar código"}
+          {copied ? tr("Copiado") : "Copiar código"}
         </button>
         <select
           aria-label="Ancho del ticket"
@@ -144,7 +147,7 @@ function GuestPass({
         )}
         <button className="secondary" onClick={() => window.print()}>
           <Printer size={16} />
-          Imprimir
+          {tr("Imprimir")}
         </button>
       </div>
       {ticket && (
@@ -161,7 +164,7 @@ function GuestPass({
       )}
       {card.history?.length > 0 && (
         <details>
-          <summary>Movimientos</summary>
+          <summary>{tr("Movimientos")}</summary>
           {card.history.map(([time, pt, cents, method], i) => (
             <div className="point-split" key={i}>
               <span>
@@ -177,6 +180,8 @@ function GuestPass({
   );
 }
 export function GuestShop() {
+  const tr = useText();
+
   const [org, choose] = useState(""),
     [data, set] = useState<GuestCard>(),
     [error, err] = useState(""),
@@ -283,7 +288,7 @@ export function GuestShop() {
           <img alt="" src={data?.icon || "/fila.svg"} width={34} height={34} />
           <h1>{data?.name || "Filà"}</h1>
         </div>
-        <h2>Invitados</h2>
+        <h2>{tr("Invitados")}</h2>
         {data?.kit?.welcome && (
           <p className="kit-greeting">{data.kit.welcome}</p>
         )}
@@ -370,7 +375,7 @@ export function GuestShop() {
                   {data.online
                     ? "Preparar pago"
                     : data.pass
-                      ? "Recargar"
+                      ? tr("Recargar")
                       : "Comprar puntos"}
                 </button>
               </form>
@@ -398,6 +403,8 @@ const titles = {
 };
 type Response = GuestCard & { inside: number };
 export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
+  const tr = useText();
+
   const { data, org, busy, archived, gate } = props,
     { visitors: v, rights: r } = data;
   const {
@@ -434,7 +441,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
   const scanner = (
     <>
       <label>
-        Código QR
+        {tr("Código QR")}
         <input
           value={pass}
           required={mode !== "purchase"}
@@ -448,7 +455,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
       </label>
       <button type="button" className="link" onClick={() => scan(!camera)}>
         <ScanLine size={17} />
-        {camera ? "Cerrar cámara" : "Usar cámara"}
+        {camera ? tr("Cerrar cámara") : "Usar cámara"}
       </button>
       {camera && (
         <Scanner
@@ -525,7 +532,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
   const eventPicker = selected ? (
     <div className="stack">
       <label>
-        Evento
+        {tr("Evento")}
         <select
           value={selected.id}
           onChange={(e) => {
@@ -670,7 +677,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
               {v.visitors.map((a, i) => (
                 <div className="bill-record" key={a.pass}>
                   <strong>
-                    Monedero {i + 1} · {a.balance} pt
+                    {tr("Monedero")} {i + 1} · {a.balance} pt
                   </strong>
                   <button
                     className="link"
@@ -799,7 +806,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
               {input("Puntos por euro", "rate", p.rate, "number", false, 1)}
               {input("Límite (€) · 0 sin límite", "cap", p.cap / 100, "money")}
               {pick(
-                "Alcohol",
+                tr("Alcohol"),
                 "age",
                 {
                   block: "Bloquear",
@@ -856,7 +863,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
           )}
           {mode === "purchase" && (
             <>
-              {input("Importe (€)", "amount", 10, "number", false, 1)}
+              {input(tr("Importe (€)"), "amount", 10, "number", false, 1)}
               {pick(
                 data.local ? "Método de pago" : "Método simulado",
                 "method",

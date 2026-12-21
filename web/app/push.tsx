@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useEffect, useState } from "react";
 import { Bell, Rss, Smartphone } from "lucide-react";
 import { when } from "./model";
@@ -59,6 +60,8 @@ export function PushDevices({
   submit: Ops;
   disabled: boolean;
 }) {
+  const tr = useText();
+
   const [here, mark] = useState(""),
     [label, name] = useState("Mi móvil"),
     [preview, show] = useState(false);
@@ -237,11 +240,11 @@ export function PushDevices({
           >
             <Bell size={16} />
             {busy
-              ? "Guardando…"
+              ? tr("Guardando…")
               : changed
                 ? "Renovar suscripción"
                 : current
-                  ? "Guardar cambios"
+                  ? tr("Guardar cambios")
                   : "Activar en este dispositivo"}
           </button>
         </>

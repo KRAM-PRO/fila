@@ -103,7 +103,7 @@ pub(super) async fn status(State(db): State<AnyPool>, h: HeaderMap) -> Output {
     // Polling this endpoint must never renew an inactive session.
     let revision = if let Some(u) = active.as_ref().filter(|u| u.locked == 0) {
         let grants = sqlx::query_as::<_, (String, String, i64, String, i64,i64,i64)>(
-            "SELECT m.org,m.roles,coalesce(m.member_id,0),m.grants,p.version,c.active,coalesce(r.enabled,0) FROM membership m
+            "SELECT m.org,m.roles||':'||m.menu_locale||':'||m.language_code,coalesce(m.member_id,0),m.grants,p.version,c.active,coalesce(r.enabled,0) FROM membership m
              JOIN org_policy p ON p.org=m.org JOIN club c ON c.org=m.org
              LEFT JOIN roster r ON r.org=m.org AND r.yr=c.active AND m.member_id=r.id
              WHERE m.uid=$1 AND ($2='' OR m.org=$2) ORDER BY m.org",

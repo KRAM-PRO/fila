@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useState, FormEvent } from "react";
 import {
   Download,
@@ -51,6 +52,8 @@ function following(s: string) {
   return d.toISOString().slice(0, 10);
 }
 function Comparison({ term, terms }: { term: Term; terms: Term[] }) {
+  const tr = useText();
+
   const [yr, choose] = useState(terms[0]?.yr);
   const [book, selectBook] = useState(false);
   const other = terms.find((t) => t.yr === yr) ?? terms[0];
@@ -93,7 +96,7 @@ function Comparison({ term, terms }: { term: Term; terms: Term[] }) {
             Actividad
           </button>
           <button aria-pressed={book} onClick={() => selectBook(true)}>
-            Tesorería
+            {tr("Tesorería")}
           </button>
         </div>
         <button
@@ -181,8 +184,8 @@ function Comparison({ term, terms }: { term: Term; terms: Term[] }) {
           </div>
           {other && (
             <div className="hint">
-              En {labelYear(other.yr)} · {other.members} socios ·{" "}
-              {other.families} cuotas · {money(other.paid)} ·{" "}
+              En {labelYear(other.yr)} · {other.members} {tr("socios ·")}{" "}
+              {other.families} {tr("cuotas ·")} {money(other.paid)} ·{" "}
               {number(other.consumed)} pt
             </div>
           )}
@@ -203,6 +206,8 @@ function EventForm({
   busy: boolean;
   submit: (v: object, msg: string) => void;
 }) {
+  const tr = useText();
+
   const today = new Date(),
     date = new Date(today.getTime() - today.getTimezoneOffset() * 60000)
       .toISOString()
@@ -251,7 +256,7 @@ function EventForm({
         />
       </label>
       <label>
-        Inicio
+        {tr("Inicio")}
         <input
           name="begins"
           required
@@ -262,7 +267,7 @@ function EventForm({
         />
       </label>
       <label>
-        Fin
+        {tr("Fin")}
         <input
           name="finishes"
           required
@@ -395,6 +400,8 @@ export function Calendar({
   submit,
   goYear,
 }: { goYear: (y: number) => void } & ClubProps) {
+  const tr = useText();
+
   const { yr } = data.season,
     admin = data.rights.admin,
     active = yr === org.active,
@@ -465,7 +472,7 @@ export function Calendar({
                 {closed
                   ? "Histórico"
                   : draft
-                    ? "En preparación"
+                    ? tr("En preparación")
                     : "Temporada activa"}
               </div>
               <strong>{labelYear(yr)}</strong>
@@ -533,7 +540,7 @@ export function Calendar({
                 value={filter}
                 onChange={(e) => set(e.target.value)}
               >
-                <option value="">Todos</option>
+                <option value="">{tr("Todos")}</option>
                 <option value="open">En curso y próximos</option>
                 <option value="booked">
                   {admin ? "Con reservas" : "Mis reservas"}

@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useEffect, useRef, useState, ReactNode } from "react";
 import {
   Moon,
@@ -47,17 +48,19 @@ export function SearchBox({
   set: (s: string) => void;
   placeholder?: string;
 }) {
+  const tr = useText();
+
   return (
     <div className="search">
       <Search size={17} />
       <input
-        aria-label={placeholder}
-        placeholder={placeholder}
+        aria-label={tr(placeholder)}
+        placeholder={tr(placeholder)}
         value={value}
         onChange={(e) => set(e.target.value)}
       />
       {value && (
-        <button aria-label="Borrar búsqueda" onClick={() => set("")}>
+        <button aria-label={tr("Borrar búsqueda")} onClick={() => set("")}>
           <X size={15} />
         </button>
       )}
@@ -97,6 +100,8 @@ export function Modal({
   close: () => void;
   children: ReactNode;
 }) {
+  const tr = useText();
+
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
@@ -114,7 +119,7 @@ export function Modal({
     >
       <div className="line">
         <h2>{title}</h2>
-        <button aria-label="Cerrar" className="icon" onClick={close}>
+        <button aria-label={tr("Cerrar")} className="icon" onClick={close}>
           <X size={20} />
         </button>
       </div>
@@ -134,8 +139,10 @@ export function History({
   entries: Entry[];
   members: Member[];
   limit?: number;
-  open?: (m: Member) => void;
+  open?: (m: Member, source?: HTMLElement | null) => void;
 }) {
+  const tr = useText();
+
   const [more, setMore] = useState(25);
   const count = limit || more;
   return (
@@ -144,11 +151,11 @@ export function History({
         <table className="history">
           <thead>
             <tr>
-              <th>Socio</th>
-              <th>Concepto</th>
-              <th>Método</th>
-              <th>Fecha</th>
-              <th className="right">Importe</th>
+              <th>{tr("Socio")}</th>
+              <th>{tr("Concepto")}</th>
+              <th>{tr("Método")}</th>
+              <th>{tr("Fecha")}</th>
+              <th className="right">{tr("Importe")}</th>
             </tr>
           </thead>
           <tbody>
@@ -160,20 +167,27 @@ export function History({
                     <button
                       className="person"
                       disabled={!open}
-                      onClick={() => open?.(m)}
+                      onClick={(e) =>
+                        open?.(
+                          m,
+                          e.currentTarget.querySelector<HTMLElement>(
+                            ".member-name",
+                          ),
+                        )
+                      }
                     >
                       <Avatar m={m} />
                       <span>
-                        {m.fullname}
+                        <span className="member-name">{m.fullname}</span>
                         <small className="mobile">
-                          {e.detail} · {e.method}
+                          {e.detail} · {tr(e.method)}
                         </small>
                       </span>
                     </button>
                   </td>
                   <td>{e.detail}</td>
                   <td>
-                    <span className="pill">{e.method}</span>
+                    <span className="pill">{tr(e.method)}</span>
                   </td>
                   <td>{when(e.instant)}</td>
                   <td className="right">
@@ -195,7 +209,7 @@ export function History({
                         : e.points
                           ? e.points + " pt"
                           : e.detail.includes("Pendiente de confirmación")
-                            ? "En trámite"
+                            ? tr("En trámite")
                             : "—"}
                     </span>
                     <small className="mobile">{when(e.instant)}</small>
@@ -206,10 +220,12 @@ export function History({
           </tbody>
         </table>
       </div>
-      {!entries.length && <p className="empty">Todavía no hay movimientos.</p>}
+      {!entries.length && (
+        <p className="empty">{tr("Todavía no hay movimientos.")}</p>
+      )}
       {!limit && entries.length > more && (
         <button className="more" onClick={() => setMore(more + 30)}>
-          Ver más movimientos
+          {tr("Ver más movimientos")}
         </button>
       )}
     </>

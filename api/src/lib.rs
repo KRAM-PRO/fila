@@ -190,6 +190,10 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
             "/api/visitor/{org}",
             axum::routing::post(auth::visitors::web),
         )
+        .route(
+            "/api/languages/{org}",
+            get(auth::languages::read).post(auth::languages::change),
+        )
         .route("/api/demo", get(auth::team::index))
         .route(
             "/api/demo/icon/preview",

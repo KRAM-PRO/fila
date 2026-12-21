@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.20/Fila-0.15.20-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.21/Fila-0.15.21-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.20 · BETA</strong>
+  <strong>Filà 0.15.21 · BETA</strong>
   <br>
-  <sub>63,7 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.20/Fila-0.15.20-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.20">Notas de versión</a></sub>
+  <sub>63,8 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.21/Fila-0.15.21-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.21">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 
 **Filà Beta** reúne el censo, las cuotas familiares, el carnet digital y las ventas de barra. Cada cábila tiene su propio escudo, colores, equipo, calendario y tesorería. Una persona puede pertenecer a varias entidades y mantener saldos y permisos independientes.
 
-La cábila gestiona su propia instalación. Socios y personal acceden desde el móvil o el ordenador con el navegador.
+La cábila gestiona su propia instalación. Socios y personal acceden desde el móvil o el ordenador con el navegador. Cada persona puede [elegir su idioma](docs/produccion.md#idiomas-y-textos) y la administración puede adaptar términos como «Socios» o «Cuotas» a su asociación.
 
 ## Despliegue en producción
 
@@ -46,6 +46,8 @@ Una familia comparte una cuota de **300 €** que incluye **150 puntos**. Cada i
 | El banco confirma los 100 € del recibo | **300 €** | **150** |
 
 La administración fija los importes por adulto y menor, descuentos, plazos, prórrogas y recargos. El titular puede compartir los puntos, repartirlos o combinar ambas opciones. También puede limitar consumos por día o producto y consultar los movimientos de cada carnet.
+
+**Para enseñar el carnet en la barra**, toca el QR. Se amplía sobre el fondo desenfocado y, si usas un código temporal, sigue renovándose mientras está abierto. Toca otra vez para volver al carnet.
 
 ## Barra y cocina
 

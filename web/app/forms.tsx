@@ -1,3 +1,4 @@
+import { useText } from "./language";
 import { useEffect, useRef, useState, FormEvent } from "react";
 import { PassCode, PointTools, Ops } from "./points";
 import type { Data } from "./model";
@@ -45,9 +46,11 @@ function cents(s: string) {
   return Math.round(Number(s.replace(",", ".")) * 100);
 }
 function FormButton({ busy, label }: { busy: boolean; label: string }) {
+  const tr = useText();
+
   return (
     <button disabled={busy} className="primary full">
-      {busy ? "Guardando…" : label}
+      {busy ? tr("Guardando…") : label}
     </button>
   );
 }
@@ -87,6 +90,8 @@ export function Payment({
   setPerson: (n: number) => void;
   season: Season;
 }) {
+  const tr = useText();
+
   const f = fees.find((x) => x.household === member.household)!;
   const people = members.filter((x) => x.household === member.household);
   const quote = (m: Member) =>
@@ -117,7 +122,8 @@ export function Payment({
   const deferred =
     method === "Domiciliación" ||
     (method === "TPV" ? billing.rules.tpv : billing.rules.cash) === "manual";
-  if (!pending.length) return <p>No hay cuotas que se puedan cobrar ahora.</p>;
+  if (!pending.length)
+    return <p>{tr("No hay cuotas que se puedan cobrar ahora.")}</p>;
   return (
     <form
       onSubmit={(e) => {
@@ -135,27 +141,34 @@ export function Payment({
         );
       }}
     >
-      {choose(pending, member, (n) => {
-        setPerson(n);
-        const target = quote(members.find((p) => p.id === n)!);
-        setAmount(String((target.next || target.left) / 100));
-        setKey(id());
-      })}
+      {choose(
+        pending,
+        member,
+        (n) => {
+          setPerson(n);
+          const target = quote(members.find((p) => p.id === n)!);
+          setAmount(String((target.next || target.left) / 100));
+          setKey(id());
+        },
+        tr("Socio"),
+      )}
       <div className="note">
         <strong>
           {people.length > 1
-            ? "Cuota familiar · " + people.length + " socios"
-            : "Cuota individual"}
+            ? tr("Cuota familiar") + " · " + people.length + " " + tr("socios")
+            : tr("Cuota individual")}
         </strong>
         <p>
-          {money(f.paid)} de {money(f.due)} pagados
+          {money(f.paid)} {tr("de")} {money(f.due)} {tr("pagados")}
         </p>
-        <p>Por cobrar · {money(left)}</p>
+        <p>
+          {tr("Por cobrar ·")} {money(left)}
+        </p>
         <Schedule q={q} />
       </div>
       <div className="fields">
         <label>
-          Importe (€)
+          {tr("Importe (€)")}
           <input
             type="number"
             required
@@ -172,9 +185,9 @@ export function Payment({
           />
         </label>
         <label>
-          Método
+          {tr("Método")}
           <Select
-            label="Método"
+            label={tr("Método")}
             value={method}
             onChange={(v) => {
               setMethod(v);
@@ -182,7 +195,9 @@ export function Payment({
             }}
           >
             {season.methods.split(",").map((m) => (
-              <option key={m}>{m}</option>
+              <option key={m} value={m}>
+                {tr(m)}
+              </option>
             ))}
           </Select>
         </label>
@@ -191,11 +206,12 @@ export function Payment({
         <>
           {stripe ? (
             <strong>
-              Tarjeta · {production ? "Stripe" : "Stripe de pruebas"}
+              {tr("Tarjeta ·")}{" "}
+              {production ? "Stripe" : tr("Stripe de pruebas")}
             </strong>
           ) : (
             <label>
-              {production ? "Redsys" : "Redsys de pruebas"}
+              {production ? "Redsys" : tr("Redsys de pruebas")}
               <select
                 value={channel}
                 onChange={(e) => {
@@ -203,7 +219,7 @@ export function Payment({
                   setKey(id());
                 }}
               >
-                <option value="redsys_card">Tarjeta</option>
+                <option value="redsys_card">{tr("Tarjeta")}</option>
                 {billing.terminal?.bizum && (
                   <option value="redsys_bizum">Bizum</option>
                 )}
@@ -211,30 +227,36 @@ export function Payment({
             </label>
           )}
           <p className="hint">
-            Al continuar, el importe quedará reservado. El pago se realizará en{" "}
-            {!production ? "el entorno de pruebas de " : ""}
+            {tr(
+              "Al continuar, el importe quedará reservado. El pago se realizará en",
+            )}{" "}
+            {!production ? tr("el entorno de pruebas de ") : ""}
             {stripe ? "Stripe" : "Redsys"}.{" "}
-            {production ? "Es un pago real. " : ""}Los puntos dependen de la
-            autorización y del pago completo.
+            {production ? tr("Es un pago real. ") : ""}
+            {tr("Los puntos dependen de la autorización y del pago completo.")}
           </p>
         </>
       ) : (
         <p className="hint">
           {deferred
-            ? "El recibo quedará pendiente de confirmación."
+            ? tr("El recibo quedará pendiente de confirmación.")
             : grant
               ? "Se liberarán " + (f.award - q.spent) + " puntos."
-              : "Los puntos seguirán bloqueados hasta confirmar toda la cuota."}{" "}
+              : tr(
+                  "Los puntos seguirán bloqueados hasta confirmar toda la cuota.",
+                )}{" "}
           {production
             ? method === "Efectivo"
-              ? "Registra el importe recibido en caja."
-              : "Prepara el recibo para la gestión bancaria."
-            : "Pago simulado. No se moverá dinero real."}
+              ? tr("Registra el importe recibido en caja.")
+              : tr("Prepara el recibo para la gestión bancaria.")
+            : tr("Pago simulado. No se moverá dinero real.")}
         </p>
       )}
       <FormButton
         label={
-          (online ? "Preparar pago de " : "Confirmar ") + money(cents(value))
+          tr(online ? "Preparar pago de" : "Confirmar") +
+          " " +
+          money(cents(value))
         }
         busy={busy || !amount}
       />
@@ -242,6 +264,8 @@ export function Payment({
   );
 }
 export function Enrol({ save, busy }: Props) {
+  const tr = useText();
+
   const [people, set] = useState<[string, boolean][]>([["", false]]);
   return (
     <form
@@ -261,14 +285,15 @@ export function Enrol({ save, busy }: Props) {
       }}
     >
       <p className="hint">
-        Empieza por el adulto responsable. Todos los integrantes compartirán la
-        cuota y el saldo.
+        {tr(
+          "Empieza por el adulto responsable. Todos los integrantes compartirán la cuota y el saldo.",
+        )}
       </p>
       {people.map(([name, minor], i) => (
         <div className="line" key={i}>
           <input
-            aria-label={"Nombre " + (i + 1)}
-            placeholder={"Nombre y apellidos " + (i + 1)}
+            aria-label={tr("Nombre") + " " + (i + 1)}
+            placeholder={tr("Nombre y apellidos") + " " + (i + 1)}
             required
             maxLength={70}
             value={name}
@@ -289,13 +314,13 @@ export function Enrol({ save, busy }: Props) {
                   )
                 }
               />
-              Menor
+              {tr("Menor")}
             </label>
           )}
           {i > 0 && (
             <button
               type="button"
-              aria-label="Quitar integrante"
+              aria-label={tr("Quitar integrante")}
               onClick={() => set(people.filter((_, j) => i !== j))}
             >
               <X size={16} />
@@ -310,12 +335,12 @@ export function Enrol({ save, busy }: Props) {
           onClick={() => set([...people, ["", false]])}
         >
           <Plus size={16} />
-          Añadir familiar
+          {tr("Añadir familiar")}
         </button>
       )}
       <div className="fields">
         <label>
-          Cuota total (€)
+          {tr("Cuota total (€)")}
           <input
             name="due"
             required
@@ -326,7 +351,7 @@ export function Enrol({ save, busy }: Props) {
           />
         </label>
         <label>
-          Puntos incluidos
+          {tr("Puntos incluidos")}
           <input
             name="award"
             required
@@ -337,19 +362,21 @@ export function Enrol({ save, busy }: Props) {
         </label>
       </div>
       <label>
-        Correo del responsable
+        {tr("Correo del responsable")}
         <input
           name="contact"
           type="email"
-          placeholder="Opcional"
+          placeholder={tr("Opcional")}
           maxLength={240}
         />
       </label>
-      <FormButton label="Crear cuota" busy={busy} />
+      <FormButton label={tr("Crear cuota")} busy={busy} />
     </form>
   );
 }
 export function Product({ save, item, busy }: Props & { item: Item }) {
+  const tr = useText();
+
   return (
     <form
       onSubmit={(e) => {
@@ -370,20 +397,22 @@ export function Product({ save, item, busy }: Props & { item: Item }) {
       }}
     >
       <label>
-        Nombre
+        {tr("Nombre")}
         <input name="label" required maxLength={50} defaultValue={item.label} />
       </label>
       <label>
-        Categoría
+        {tr("Categoría")}
         <select name="category" defaultValue={item.category}>
           {["Bebida", "Comida", "Alcohol"].map((s) => (
-            <option key={s}>{s}</option>
+            <option key={s} value={s}>
+              {tr(s)}
+            </option>
           ))}
         </select>
       </label>
       <div className="fields">
         <label>
-          Precio en puntos
+          {tr("Precio en puntos")}
           <input
             type="number"
             min={1}
@@ -393,7 +422,7 @@ export function Product({ save, item, busy }: Props & { item: Item }) {
           />
         </label>
         <label>
-          Stock (uds.)
+          {tr("Stock (uds.)")}
           <input
             type="number"
             min={0}
@@ -403,7 +432,7 @@ export function Product({ save, item, busy }: Props & { item: Item }) {
           />
         </label>
       </div>
-      <FormButton label="Guardar producto" busy={busy} />
+      <FormButton label={tr("Guardar producto")} busy={busy} />
     </form>
   );
 }
@@ -436,6 +465,8 @@ export function Wallet({
   pay: (m: Member) => void;
   archived: boolean;
 }) {
+  const tr = useText();
+
   const [copied, copy] = useState(false);
   const family = members.filter((m) => m.household === member.household);
   const balance = data.purse.balances[member.id];
@@ -451,7 +482,7 @@ export function Wallet({
               setPerson(n);
               copy(false);
             },
-            "Carnet de socio",
+            tr("Carnet de socio"),
           )}
           <div
             className="pass"
@@ -463,7 +494,7 @@ export function Wallet({
               <div className="row pass-brand">
                 {balance.photo ? (
                   <img
-                    alt="Foto del carnet"
+                    alt={tr("Foto del carnet")}
                     className="purse-photo"
                     src={"data:image/png;base64," + balance.photo}
                   />
@@ -473,12 +504,19 @@ export function Wallet({
                 {org.label}
               </div>
               <small>
-                {org.kit.card_title ? org.kit.card_title + " · " : ""}SOCIO #
-                {code(member.id)} {member.minor ? " · MENOR" : ""}
+                {org.kit.card_title ? org.kit.card_title + " · " : ""}
+                {tr("SOCIO #")}
+                {code(member.id)} {member.minor ? tr(" · MENOR") : ""}
               </small>
-              <h2>{member.fullname}</h2>
+              <h2>
+                <span className="holder-name">{member.fullname}</span>
+              </h2>
               <b>{balance.total} pt</b>
-              <p>{balance.blocked ? "Carnet bloqueado" : "Saldo disponible"}</p>
+              <p>
+                {balance.blocked
+                  ? tr("Carnet bloqueado")
+                  : tr("Saldo disponible")}
+              </p>
             </div>
             {!archived && (
               <PassCode
@@ -502,7 +540,9 @@ export function Wallet({
               }}
             >
               {copied ? <Check size={16} /> : <Copy size={16} />}
-              {copied ? "Código copiado" : "Copiar código para la barra"}
+              {copied
+                ? tr("Código copiado")
+                : tr("Copiar código para la barra")}
             </button>
           )}
           <PointTools
@@ -516,16 +556,18 @@ export function Wallet({
           />
         </section>
         <section className="card padding stack">
-          <h2>{family.length > 1 ? "Cuota familiar" : "Cuota individual"}</h2>
+          <h2>
+            {family.length > 1 ? tr("Cuota familiar") : tr("Cuota individual")}
+          </h2>
           <div className="row">
-            <strong>{money(fee.paid)}</strong> de {money(fee.due)}
+            <strong>{money(fee.paid)}</strong> {tr("de")} {money(fee.due)}
           </div>
           <progress value={fee.paid} max={fee.due} />
           <p className="hint">{family.map((m) => m.fullname).join(" · ")}</p>
           <div className="hint row">
             {done ? <Check size={16} /> : <LockKeyhole size={16} />}
-            {fee.award} puntos{" "}
-            {done ? "asignados" : "bloqueados hasta completar la cuota"}
+            {fee.award} {tr("puntos")}{" "}
+            {done ? tr("asignados") : tr("bloqueados hasta completar la cuota")}
           </div>
           {(!done || q.calculation) && <Schedule q={q} />}
           {!archived &&
@@ -543,16 +585,16 @@ export function Wallet({
             <button className="primary" onClick={() => pay(member)}>
               {data.local
                 ? data.rights.cash
-                  ? "Registrar cobro"
-                  : "Pagar por TPV"
-                : "Simular pago"}{" "}
+                  ? tr("Registrar cobro")
+                  : tr("Pagar por TPV")
+                : tr("Simular pago")}{" "}
               · {money(q.next || q.left)}
             </button>
           )}
         </section>
       </div>
       <section className="card activity">
-        <h2 className="padding">Movimientos de la cuota</h2>
+        <h2 className="padding">{tr("Movimientos de la cuota")}</h2>
         <History
           members={members}
           entries={entries.filter((e) =>
@@ -578,6 +620,8 @@ export function Items({
   edit?: (i: Item) => void;
   cart?: Record<string, number>;
 }) {
+  const tr = useText();
+
   return (
     <div className="items">
       {items.map((i) => {
@@ -621,11 +665,15 @@ export function Items({
             <strong>{i.label}</strong>
             <small>
               {i.category} ·{" "}
-              {guest ? (i.stock ? "Disponible" : "Agotado") : i.stock + " uds."}
+              {guest
+                ? i.stock
+                  ? tr("Disponible")
+                  : tr("Agotado")
+                : i.stock + " uds."}
             </small>
             {data?.inventory?.products[i.id]?.allergens && (
               <small>
-                Alérgenos · {data.inventory.products[i.id].allergens}
+                {tr("Alérgenos ·")} {data.inventory.products[i.id].allergens}
               </small>
             )}
             <b>
@@ -638,6 +686,8 @@ export function Items({
   );
 }
 export function Scanner({ onRead }: { onRead: (token: string) => void }) {
+  const tr = useText();
+
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState(false);
   const callback = useRef(onRead);
@@ -694,7 +744,9 @@ export function Scanner({ onRead }: { onRead: (token: string) => void }) {
     };
   }, []);
   return error ? (
-    <p className="hint">Cámara no disponible. Pega el código de un carnet.</p>
+    <p className="hint">
+      {tr("Cámara no disponible. Pega el código de un carnet.")}
+    </p>
   ) : (
     <video ref={video} muted playsInline />
   );

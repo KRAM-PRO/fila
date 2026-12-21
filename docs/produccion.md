@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.20 Beta
+# Servicios de producción · Filà 0.15.21 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -22,6 +22,24 @@ En una instalación dedicada, usa el dominio de la cábila en [la configuración
 - Crea el registro DNS y el certificado para el dominio de entrada. Copia `/opt/fila/cabila.conf` a un fichero propio de Nginx junto al sitio principal. Sustituye ambos dominios, el identificador de cábila y las rutas del certificado. Repite con otro fichero para cada alias.
 - Revisa la configuración con `sudo nginx -t` antes de recargar Nginx. La plantilla solo redirige la raíz por HTTPS a una dirección fija. No reenvía parámetros ni rutas adicionales.
 - Conserva `FILA_PUBLIC_ORIGIN`, la configuración de las llaves de acceso, los avisos del TPV, las invitaciones y los enlaces privados en el dominio principal. Utiliza el alias solo para anunciar la entrada pública.
+
+## Idiomas y textos
+
+En **Mi cuenta → Idioma**, cada persona puede elegir el idioma de la cábila o guardar una preferencia para esa entidad. La instalación incluye castellano, valenciano e inglés. La preferencia se conserva al cambiar de temporada.
+
+1. Abre **Configuración → Idiomas y textos** como administrador de la cábila. Si has cambiado los colores o las fechas, guarda o deshaz esos cambios primero. En el panel central, utiliza el icono de idiomas junto a la configuración de cada entidad.
+2. Elige un idioma, busca una frase y escribe la forma que prefieres. Por ejemplo, sustituye «Mi carnet» por «Mi tarjeta». Borra el valor para recuperar el texto de referencia. Los títulos comunes de **Plataforma → Navegación** prevalecen para todos los idiomas.
+3. Para incorporar otro idioma pulsa **Añadir**, indica un código como `fr` o `pt-br`, un nombre y uno de los tres idiomas de referencia. Cuando falte una traducción se usará la referencia.
+4. Si necesitas traducir fuera de Filà, pulsa **Exportar JSON**. Conserva las claves en castellano y edita los valores. Al importar, las claves omitidas mantienen su traducción. Un valor vacío o idéntico al de referencia recupera el original. La importación se puede revisar antes de guardar.
+5. Marca **Usar por defecto en esta cábila** si procede y pulsa **Guardar idioma**. Hay espacio para 12 idiomas adicionales por cábila. Para retirar uno, selecciona antes otro predeterminado. Las personas que usaban el idioma retirado volverán al de la cábila.
+
+El catálogo cubre la navegación, el panel, las familias, el carnet, las recargas, las cuotas y las operaciones habituales de barra. Algunos textos de administración, mensajes del servidor y documentos permanecen en castellano. El idioma de referencia se mantiene en los controles de seguridad de la cuenta. Las traducciones se aplican a etiquetas de la interfaz y conservan los datos registrados y los valores que se envían al servidor.
+
+### Navegación y lectura del carnet
+
+En navegadores compatibles, las secciones cambian con un fundido y el nombre del socio acompaña el paso del listado o el historial al carnet. Al abrir una ventana se desenfoca el fondo. Filà respeta las preferencias del dispositivo para reducir movimiento y transparencia.
+
+Pulsa el QR fijo o temporal del carnet para ampliarlo. El código temporal sigue renovándose. Puedes volver a pulsar el QR, usar el botón de cierre o pulsar Escape. La vista ampliada se cierra al ocultar la pestaña. Los carnets bloqueados no muestran un código para ampliar.
 
 ## Cuotas por edad y descuentos
 
