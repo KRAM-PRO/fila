@@ -369,3 +369,5 @@ mod club;
 
 #[path = "access/billing.rs"]
 mod billing;
+#[path = "access/wallet.rs"]
+mod wallet;

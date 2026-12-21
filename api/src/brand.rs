@@ -191,7 +191,7 @@ fn revision(o: &Org) -> String {
         o.revision.clone()
     }
 }
-fn icon_path(o: &Org, side: u32) -> String {
+pub(crate) fn icon_path(o: &Org, side: u32) -> String {
     format!("/api/demo/{}/icon/{}/{}", o.org, revision(o), side)
 }
 fn preset(o: &Org) -> Result<Vec<u8>, Problem> {
@@ -215,7 +215,7 @@ pub async fn icon(
     State(pool): State<AnyPool>,
     Path((org, rev, side)): Path<(String, String, u32)>,
 ) -> Result<Response, Problem> {
-    if !matches!(side, 64 | 180 | 192 | 512) {
+    if !matches!(side, 29 | 58 | 87 | 64 | 180 | 192 | 512) {
         return Err(Problem(StatusCode::NOT_FOUND, "Tamaño no disponible."));
     }
     let png = if rev.starts_with("preset-") {

@@ -25,8 +25,10 @@ mod accounts;
 pub mod billing;
 pub mod club;
 mod keys;
+pub mod ops;
 pub mod platform;
 pub mod team;
+pub mod wallet;
 pub type Result<T> = std::result::Result<T, Problem>;
 pub fn now() -> i64 {
     OffsetDateTime::now_utc().unix_timestamp()
@@ -55,7 +57,7 @@ fn fail<T>(_: T) -> Problem {
         "No se ha podido procesar el acceso.",
     )
 }
-fn digest(s: &str) -> String {
+pub(crate) fn digest(s: &str) -> String {
     B64.encode(Sha256::digest(s.as_bytes()))
 }
 fn token() -> String {
@@ -224,7 +226,7 @@ async fn verify(value: String, encoded: String) -> Result<()> {
     .await
     .map_err(fail)?
 }
-async fn limit(db: &AnyPool, tag: &str, max: i64) -> Result<()> {
+pub(crate) async fn limit(db: &AnyPool, tag: &str, max: i64) -> Result<()> {
     let t = now();
     let tries:i64=sqlx::query_scalar("INSERT INTO auth_limit (tag,first_try,attempts) VALUES ($1,$2,1) ON CONFLICT(tag) DO UPDATE SET attempts=CASE WHEN auth_limit.first_try<$3 THEN 1 ELSE auth_limit.attempts+1 END, first_try=CASE WHEN auth_limit.first_try<$3 THEN $2 ELSE auth_limit.first_try END RETURNING attempts").bind(digest(tag)).bind(t).bind(t-300).fetch_one(db).await?;
     if tries > max {

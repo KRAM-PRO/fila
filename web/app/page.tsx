@@ -78,6 +78,7 @@ import { Calendar } from "./calendar";
 import { Platform, screenTitle } from "./platform";
 import { Billing } from "./billing";
 import type { BillResult } from "./billing-model";
+import { PointTools } from "./points";
 const screens = [
   ["Resumen", LayoutDashboard],
   ["Socios y cuotas", Users],
@@ -375,14 +376,17 @@ function Workspace() {
       setBusy(false);
     }
   };
-  async function bill(change: object): Promise<BillResult> {
+  async function operate(module: string, change: object): Promise<BillResult> {
     if (busy) throw Error("Hay una operación en curso.");
     setBusy(true);
     try {
-      const result = await api<BillResult>("/api/billing/" + org + "/" + yr, {
-        revision: data!.revision,
-        change,
-      });
+      const result = await api<BillResult>(
+        "/api/" + module + "/" + org + "/" + yr,
+        {
+          revision: data!.revision,
+          change,
+        },
+      );
       try {
         setData(await api<Data>(url(org, yr)));
       } catch {
@@ -665,6 +669,21 @@ function Workspace() {
             </p>
           )}
           {!form && notice}
+          {screen === 1 &&
+            r.cash &&
+            !archived &&
+            members.length > 0 &&
+            data.purse?.rules.reload !== "off" && (
+              <PointTools
+                counter
+                data={data}
+                member={members[0]}
+                org={org}
+                submit={operate}
+                busy={busy}
+                archived={archived}
+              />
+            )}
           {data.supportPending && r.admin && screen !== 7 && (
             <div className="broadcast line">
               <span>Hay una solicitud de soporte pendiente.</span>
@@ -848,7 +867,9 @@ function Workspace() {
                               {["Al día", "Parcial", "Sin pagar"][state(f)]}
                             </span>
                           </td>
-                          <td>{f.balance}</td>
+                          <td>
+                            {data.purse?.balances[m.id]?.total ?? f.balance}
+                          </td>
                           <td className="right">
                             {state(f) &&
                             payable(f) &&
@@ -930,6 +951,10 @@ function Workspace() {
           )}
           {screen === 5 && fee && (
             <Wallet
+              key={member.id}
+              data={data}
+              busy={busy}
+              submit={operate}
               q={quote(fee)}
               org={current}
               {...{
@@ -950,6 +975,7 @@ function Workspace() {
               items={items}
               members={r.admin ? members.filter((m) => m.pass) : []}
               fees={r.admin ? fees : []}
+              data={data}
             />
           )}
           {screen === 7 && (
@@ -964,7 +990,7 @@ function Workspace() {
             <Billing
               data={data}
               busy={busy}
-              submit={bill}
+              submit={(change) => operate("billing", change)}
               archived={archived}
               pay={pay}
             />

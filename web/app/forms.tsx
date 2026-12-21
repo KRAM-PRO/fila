@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, FormEvent } from "react";
-import { QRCodeSVG } from "qrcode.react";
+import { PassCode, PointTools, Ops } from "./points";
+import type { Data } from "./model";
 import {
   ScanLine,
   Camera,
@@ -353,6 +354,9 @@ export function Product({ save, item, busy }: Props & { item: Item }) {
   );
 }
 export function Wallet({
+  data,
+  busy,
+  submit,
   q,
   org,
   canPay,
@@ -366,6 +370,9 @@ export function Wallet({
 }: {
   org: Org;
   canPay: boolean;
+  data: Data;
+  busy: boolean;
+  submit: Ops;
   q: Quote;
   member: Member;
   fee: Fee;
@@ -377,6 +384,7 @@ export function Wallet({
 }) {
   const [copied, copy] = useState(false);
   const family = members.filter((m) => m.household === member.household);
+  const balance = data.purse.balances[member.id];
   const done = fee.paid === fee.due;
   return (
     <>
@@ -395,23 +403,34 @@ export function Wallet({
             <Scene />
             <div>
               <div className="row pass-brand">
-                <Emblem type={org.emblem} src={logoUrl(org)} />
+                {balance.photo ? (
+                  <img
+                    alt="Foto del carnet"
+                    className="purse-photo"
+                    src={"data:image/png;base64," + balance.photo}
+                  />
+                ) : (
+                  <Emblem type={org.emblem} src={logoUrl(org)} />
+                )}
                 {org.label}
               </div>
               <small>
                 SOCIO #{code(member.id)} {member.minor ? " · MENOR" : ""}
               </small>
               <h2>{member.fullname}</h2>
-              <b>{fee.balance} pt</b>
-              <p>{family.length > 1 ? "Saldo familiar" : "Saldo disponible"}</p>
+              <b>{balance.total} pt</b>
+              <p>{balance.blocked ? "Carnet bloqueado" : "Saldo disponible"}</p>
             </div>
             {!archived && (
-              <div className="qr">
-                <QRCodeSVG size={118} value={member.pass} level="M" />
-              </div>
+              <PassCode
+                key={member.pass}
+                member={member}
+                data={data}
+                org={org}
+              />
             )}
           </div>
-          {!archived && (
+          {!archived && !balance.blocked && (
             <button
               className="link"
               onClick={async () => {
@@ -427,6 +446,14 @@ export function Wallet({
               {copied ? "Código copiado" : "Copiar código para la barra"}
             </button>
           )}
+          <PointTools
+            org={org.org}
+            data={data}
+            busy={busy}
+            member={member}
+            submit={submit}
+            archived={archived}
+          />
         </section>
         <section className="card padding stack">
           <h2>{family.length > 1 ? "Cuota familiar" : "Cuota individual"}</h2>
@@ -512,7 +539,7 @@ export function Items({
     </div>
   );
 }
-function Scanner({ onRead }: { onRead: (token: string) => void }) {
+export function Scanner({ onRead }: { onRead: (token: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState(false);
   const callback = useRef(onRead);
@@ -575,19 +602,22 @@ function Scanner({ onRead }: { onRead: (token: string) => void }) {
   );
 }
 export function Bar({
+  data,
   items,
   members,
   fees,
   save,
   busy,
   archived,
-}: Props & { items: Item[]; members: Member[]; fees: Fee[] }) {
+}: Props & { data: Data; items: Item[]; members: Member[]; fees: Fee[] }) {
   const [cart, set] = useState<Record<string, number>>({}),
     [pass, identify] = useState(""),
+    [pin, setPin] = useState(""),
     [camera, scan] = useState(false),
     [key, setKey] = useState(id);
   function token(s: string) {
     identify(s.trim());
+    setPin("");
     scan(false);
     setKey(id());
   }
@@ -605,16 +635,16 @@ export function Bar({
   const restriction =
     m?.minor && lines.some((i) => i.category === "Alcohol")
       ? "Venta de alcohol bloqueada para menores."
-      : f && f.balance < cost
-        ? "Puntos insuficientes."
-        : members.length > 0 && pass && !m
-          ? "QR desconocido."
+      : m && data.purse?.balances[m.id]?.blocked
+        ? "Carnet bloqueado."
+        : m && data.purse?.balances[m.id]?.total < cost
+          ? "Puntos insuficientes."
           : "";
   async function charge(e: FormEvent) {
     e.preventDefault();
     if (
       await save(
-        { action: "sale", cart, pass, key },
+        { action: "sale", cart, pass, key, pin },
         "Venta registrada · " + cost + " puntos",
       )
     ) {
@@ -708,8 +738,21 @@ export function Bar({
             )}
             {m && f && (
               <div className="note">
-                {m.fullname} · {f.balance} pt {m.minor ? "· Menor" : ""}
+                {m.fullname} · {data.purse?.balances[m.id]?.total ?? f.balance}{" "}
+                pt {m.minor ? "· Menor" : ""}
               </div>
+            )}
+            {pass && (
+              <input
+                type="password"
+                autoComplete="new-password"
+                aria-label="PIN del carnet"
+                placeholder="PIN si lo requiere el carnet"
+                maxLength={6}
+                inputMode="numeric"
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+              />
             )}
             {restriction && <div className="error">{restriction}</div>}
             <button

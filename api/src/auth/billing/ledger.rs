@@ -105,6 +105,11 @@ pub struct Rate {
     pub grace: i64,
     pub penalty: i64,
     pub percent: bool,
+    #[serde(default = "shared")]
+    pub balance_mode: String,
+}
+fn shared() -> String {
+    "shared".into()
 }
 impl Rate {
     pub fn validate(&self) -> Result<()> {
@@ -112,6 +117,10 @@ impl Rate {
         ensure(
             (1..=12).contains(&self.min)
                 && (self.min..=12).contains(&self.max)
+                && matches!(
+                    self.balance_mode.as_str(),
+                    "shared" | "mixed" | "individual"
+                )
                 && (0..=24).contains(&self.plan)
                 && [
                     self.base,
@@ -215,6 +224,8 @@ impl Ledger<'_> {
             (v.min..=v.max).contains(&size) && (v.plan.max(1)..=100000000).contains(&due),
             "El número de integrantes o el importe calculado no es válido.",
         )?;
+        sqlx::query("INSERT INTO purse_family VALUES($1,$2,$3,$4,0) ON CONFLICT(org,yr,household) DO UPDATE SET mode=excluded.mode,expires=0").bind(self.org).bind(self.yr).bind(h).bind(&v.balance_mode).execute(&mut *self.c).await?;
+        sqlx::query("UPDATE purse_person SET reserved=0 WHERE org=$1 AND yr=$2 AND member IN (SELECT id FROM roster WHERE org=$1 AND yr=$2 AND household=$3)").bind(self.org).bind(self.yr).bind(h).execute(&mut *self.c).await?;
         sqlx::query("UPDATE demo_fee SET due=$4,award=$5 WHERE org=$1 AND yr=$2 AND household=$3")
             .bind(self.org)
             .bind(self.yr)

@@ -1,0 +1,141 @@
+.wallet .card {
+  min-width: 0;
+}
+.wallet-detail {
+  display: grid;
+  gap: 7px;
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.point-split {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  gap: 10px;
+}
+.point-split small {
+  display: block;
+  color: var(--muted);
+}
+.point-split b {
+  white-space: nowrap;
+}
+.wallet details summary {
+  font-weight: 680;
+  cursor: pointer;
+  color: var(--link);
+}
+.wallet details .point-split {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.purse-buttons .secondary {
+  font-size: 13px;
+  min-height: 38px;
+  padding: 7px 12px;
+}
+.purse-buttons {
+  flex-wrap: wrap;
+}
+.qr-wrap {
+  display: grid;
+  gap: 7px;
+  justify-items: center;
+  flex: none;
+}
+.qr-wrap .qr small {
+  color: #243532;
+}
+.qr-mode {
+  font-size: 12px;
+  color: #fff;
+  gap: 6px;
+}
+.qr-off {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  font-size: 12px;
+}
+.purse-photo {
+  height: 36px;
+  width: 36px;
+  background: white;
+  object-fit: contain;
+  border-radius: 10px;
+}
+.pass-print {
+  display: none;
+}
+@media print {
+  body:has(.pass-print) * {
+    visibility: hidden !important;
+  }
+  body:has(.pass-print) dialog {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    border: 0;
+    inset: 0 auto auto 0;
+    position: fixed;
+    overflow: visible;
+  }
+  body:has(.pass-print) dialog::backdrop {
+    background: none;
+  }
+  body:has(.pass-print) dialog > *:not(.pass-print):not(:has(.pass-print)),
+  body:has(.pass-print) dialog .stack > *:not(.pass-print) {
+    display: none;
+  }
+  .pass-print,
+  .pass-print * {
+    visibility: visible !important;
+  }
+  body:has(.pass-print) .pass-print,
+  body:has(.pass-print) .pass-print * {
+    visibility: visible !important;
+  }
+  .pass-print {
+    display: grid;
+    justify-items: center;
+    gap: 5mm;
+    color: black;
+    background: white;
+    padding: 2mm;
+    text-align: center;
+  }
+}
+@media (max-width: 550px) {
+  .wallet .pass {
+    gap: 7px;
+    padding: 13px;
+  }
+  .wallet .pass h2 {
+    overflow-wrap: anywhere;
+  }
+  .wallet .pass .qr {
+    padding: 8px;
+  }
+  .qr-mode {
+    font-size: 11px;
+  }
+}
+button,
+a,
+input,
+select,
+textarea,
+summary {
+  touch-action: manipulation;
+}
+@media (max-width: 680px) {
+  .app input:not([type="checkbox"], [type="radio"]),
+  .app textarea,
+  .app select {
+    font-size: 16px;
+  }
+}

@@ -1,6 +1,6 @@
 # Arquitectura de Filà
 
-## Versión local de la fase 6
+## Versión local de la fase 7
 
 El navegador utiliza un único origen local. Next.js sirve la interfaz y reenvía las peticiones de `/api` al proceso Axum. El backend controla precios en puntos, estado de la cuota, permisos de venta por edad y disponibilidad. SQLx ejecuta migraciones versionadas. La demo utiliza SQLite con claves foráneas activas y una conexión para serializar escrituras. La ruta de PostgreSQL emplea el mismo esquema, marcadores de parámetros numerados y tipos comunes.
 
@@ -125,3 +125,11 @@ La migración 0008 conserva los cobros existentes como recibos confirmados. En l
 La importación sigue el [formato de la Norma 43](https://docs.bankinter.com/stf/plataformas/empresas/gestion/ficheros/formatos_fichero/norma_43_castellano.pdf). El cliente lee UTF-8 o Windows-1252 y el servidor verifica registros de 80 caracteres, cuenta, divisa, totales y saldos. Se admiten extractos de hasta 1 MiB. La huella por cábila impide repetir un apunte y cada recibo admite una vinculación por signo. Un ingreso requiere importe y referencia únicos para la conciliación automática. Conviene revisar las coincidencias que el banco no identifique de forma inequívoca.
 
 El XML de prueba usa adeudos recurrentes CORE en euros. Referencias de diseño y validación estructural en la [guía del EPC](https://www.europeanpaymentscouncil.eu/document-library/implementation-guidelines/sepa-direct-debit-core-customer-psp-implementation-1) y el [esquema pain.008.001.08](https://app.unpkg.com/sepa%402.0.0/files/schema/pain.008.001.08.xsd). El servidor cifra los datos sensibles de cuenta, las remesas y los conceptos de los movimientos bancarios. La exportación XML requiere administración y contiene los datos completos. La validación del esquema no comprueba su aceptación por una entidad financiera. Quedan pendientes el conector de envío, los adaptadores de pago externos, la validación del mandato con el proveedor y la automatización de avisos.
+
+## Monederos y carnets
+
+La migración 0009 conserva el saldo de cuota en `demo_fee`. Las reservas de `purse_person` son parte de ese saldo. Nunca se suman dos veces. Las compras y los envíos se contabilizan aparte en lotes personales. Las operaciones de barra, las salidas de stock, el detalle de los lotes consumidos y el movimiento de cuota se confirman en la misma transacción. Las transferencias requieren contrapartida y vuelven a comprobar las reglas al aceptarse. Los lotes conservan origen y vencimiento. Los topes diarios se calculan en UTC y los importes se expresan en céntimos. La modalidad sin caducidad mantiene los puntos hasta el cierre de la temporada. La renovación comienza sin saldo.
+
+`POST /api/wallet/{org}/{yr}` exige la revisión y los permisos del ámbito activo. La generación de QR temporal añade el número de socio a esa ruta y guarda una huella con caducidad. El terminal y el control de acceso comparten la comprobación de credenciales. La fotografía se normaliza y cifra y el PIN se guarda mediante Argon2. Los pagos de barra conservan una huella de la operación sin el PIN.
+
+`POST /passes` verifica el origen y pide a Rust la ficha mediante `POST /api/pass/{org}/{yr}/{member}`. La sesión debe ser válida y la persona debe poder ver el QR. Las claves de emisor se configuran en el proceso web. Se comprueban localmente la estructura y la firma de prueba de ambos formatos. Falta validar la cadena del emisor y los dispositivos. Para ejecutar la batería web completa se requieren OpenSSL, zip y unzip.

@@ -16,6 +16,8 @@ pub(crate) enum Action {
     Sale {
         key: String,
         pass: String,
+        #[serde(default, skip_serializing)]
+        pin: String,
         cart: BTreeMap<String, i64>,
     },
     Settings {
@@ -80,6 +82,11 @@ pub(crate) async fn change(
     {
         *value = crate::brand::prepare(std::mem::take(value)).await?;
     }
+    if let Action::Sale { pin, pass, .. } = &action
+        && !pin.is_empty()
+    {
+        auth::limit(&pool, &format!("carnet:{org}:{pass}"), 10).await?
+    }
     let mut tx = pool.begin().await?;
     sqlx::query("UPDATE org_policy SET data_rev=data_rev+1 WHERE org=$1")
         .bind(&org)
@@ -131,6 +138,10 @@ pub(crate) async fn change(
     let mut payload = String::new();
     if let Action::Payment { key, .. } | Action::Sale { key, .. } = &action {
         payload = serde_json::to_string(&action).unwrap();
+        let legacy = payload.clone();
+        if matches!(action, Action::Sale { .. }) {
+            payload = auth::digest(&payload);
+        }
         ensure(
             Uuid::parse_str(key).is_ok(),
             "Identificador de operación no válido.",
@@ -145,7 +156,7 @@ pub(crate) async fn change(
         .await?;
         if let Some(previous) = previous {
             ensure(
-                previous == payload,
+                previous == payload || previous == legacy,
                 "La operación ya existe con datos diferentes.",
             )?;
             return Ok(Json(json!({"ok":true,"repeated":true})));
@@ -177,18 +188,18 @@ pub(crate) async fn change(
             .await?;
             None
         }
-        Action::Sale { key, pass, cart } => {
+        Action::Sale {
+            key,
+            pass,
+            cart,
+            pin,
+        } => {
             ensure(
                 !cart.is_empty() && cart.len() <= 80,
                 "La cesta debe contener entre 1 y 80 referencias.",
             )?;
-            let m =
-                sqlx::query_as::<_, Member>("SELECT r.*,d.pass FROM demo_member d JOIN roster r ON r.org=d.org AND r.id=d.id WHERE d.org=$1 AND d.pass=$2 AND r.yr=$3 AND r.enabled=1")
-                    .bind(&org)
-                    .bind(&pass).bind(yr)
-                    .fetch_optional(&mut *tx)
-                    .await?
-                    .ok_or(invalid("QR no válido para esta cábila."))?;
+            let m = auth::wallet::resolve(&mut tx, &org, yr, &pass).await?;
+            let mut products = vec![];
             let mut total = 0;
             let mut details = vec![];
             for (id, qty) in cart {
@@ -216,11 +227,24 @@ pub(crate) async fn change(
                     .bind(id)
                     .execute(&mut *tx)
                     .await?;
+                products.push((item.id.clone(), item.category.clone()));
                 total += item.cost * qty;
                 details.push(format!("{qty} × {}", item.label));
             }
-            let affected=sqlx::query("UPDATE demo_fee SET balance=balance-$1 WHERE org=$2 AND yr=$3 AND household=$4 AND balance>=$1 AND paid=due").bind(total).bind(&org).bind(yr).bind(m.household).execute(&mut *tx).await?.rows_affected();
-            ensure(affected == 1, "Saldo insuficiente o cuota pendiente.")?;
+            auth::wallet::spend(
+                &mut tx,
+                &org,
+                yr,
+                &m,
+                auth::wallet::Debit {
+                    operation: &key,
+                    points: total,
+                    target: 0,
+                    items: &products,
+                    pin: &pin,
+                },
+            )
+            .await?;
             Some((
                 key,
                 m.id,

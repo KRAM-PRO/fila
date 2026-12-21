@@ -1,0 +1,958 @@
+use super::{ops::*, *};
+use crate::{Fee, Member, write::ensure};
+use std::collections::BTreeMap;
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+struct Pack {
+    title: String,
+    cents: i64,
+    points: i64,
+    bonus: i64,
+    meeting: String,
+    until: String,
+    cap: i64,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Rules {
+    reload: String,
+    rate: i64,
+    guest_rate: i64,
+    cap: i64,
+    pending: String,
+    transfer: String,
+    limit: i64,
+    origins: Vec<String>,
+    minors: bool,
+    first_expiry: bool,
+    days: i64,
+    promo_days: i64,
+    warning: i64,
+    packs: Vec<Pack>,
+}
+impl Default for Rules {
+    fn default() -> Self {
+        Self {
+            reload: "off".into(),
+            rate: 1,
+            guest_rate: 1,
+            cap: 0,
+            pending: "block".into(),
+            transfer: "off".into(),
+            limit: 50,
+            origins: vec!["purchase".into()],
+            minors: false,
+            first_expiry: true,
+            days: 0,
+            promo_days: 30,
+            warning: 7,
+            packs: vec![],
+        }
+    }
+}
+#[derive(FromRow, Serialize, Default)]
+struct Profile {
+    member: i64,
+    reserved: i64,
+    daily: i64,
+    denied: String,
+    denied_item: String,
+}
+#[derive(FromRow, Serialize, Default)]
+struct Family {
+    household: i64,
+    mode: String,
+    expires: i64,
+}
+#[derive(FromRow, Serialize, Clone)]
+pub(crate) struct Lot {
+    id: String,
+    origin: String,
+    remaining: i64,
+    expires: i64,
+    meeting: String,
+}
+#[derive(FromRow, Serialize)]
+struct RequestRow {
+    id: String,
+    sender: i64,
+    recipient: i64,
+    points: i64,
+    status: String,
+    initiator: i64,
+    created: i64,
+}
+#[derive(FromRow, Serialize)]
+struct Movement {
+    member: i64,
+    instant: i64,
+    delta: i64,
+    kind: String,
+    cents: i64,
+    method: String,
+    other: i64,
+}
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum Change {
+    Rules {
+        rules: Rules,
+    },
+    Family {
+        member: i64,
+        mode: String,
+        until: String,
+    },
+    Share {
+        member: i64,
+        reserved: i64,
+        daily: i64,
+        denied: String,
+        denied_item: String,
+    },
+    Reload {
+        member: i64,
+        cents: i64,
+        package: i64,
+        method: String,
+    },
+    Offer {
+        member: i64,
+        target: String,
+        points: i64,
+        request: bool,
+    },
+    Answer {
+        member: i64,
+        id: String,
+        accept: bool,
+    },
+    Card {
+        member: i64,
+        operation: String,
+        #[serde(default)]
+        value: String,
+    },
+}
+fn can_manage(r: &team::Rights, m: &Member) -> bool {
+    r.wallet && (r.admin || r.member == m.id || r.member == m.household && m.minor == 1)
+}
+fn can_pay(r: &team::Rights, m: &Member) -> bool {
+    r.wallet && (r.admin || r.member == m.id)
+}
+async fn person(c: &mut AnyConnection, o: &str, y: i64, id: i64) -> Result<Member> {
+    sqlx::query_as("SELECT r.*,d.pass FROM roster r JOIN demo_member d ON d.org=r.org AND d.id=r.id WHERE r.org=$1 AND r.yr=$2 AND r.id=$3 AND r.enabled=1")
+ .bind(o).bind(y).bind(id).fetch_optional(c).await?.ok_or(invalid("Socio no disponible."))
+}
+async fn policy(c: &mut AnyConnection, o: &str, y: i64) -> Result<Rules> {
+    let raw: Option<String> =
+        sqlx::query_scalar("SELECT settings FROM purse_config WHERE org=$1 AND yr=$2")
+            .bind(o)
+            .bind(y)
+            .fetch_optional(c)
+            .await?;
+    raw.map(|s| decode(&s))
+        .transpose()
+        .map(Option::unwrap_or_default)
+}
+async fn family(c: &mut AnyConnection, o: &str, y: i64, h: i64) -> Result<Family> {
+    Ok(
+        sqlx::query_as("SELECT * FROM purse_family WHERE org=$1 AND yr=$2 AND household=$3")
+            .bind(o)
+            .bind(y)
+            .bind(h)
+            .fetch_optional(c)
+            .await?
+            .unwrap_or(Family {
+                household: h,
+                mode: "shared".into(),
+                expires: 0,
+            }),
+    )
+}
+fn new_expiry(days: i64) -> i64 {
+    if days == 0 { 0 } else { now() + 86400 * days }
+}
+fn valid(exp: i64) -> bool {
+    exp == 0 || exp > now()
+}
+fn available(f: &Fee, mode: &str, member: i64, reserved: i64, all: i64) -> i64 {
+    if f.paid != f.due {
+        return 0;
+    }
+    let shared = (f.balance - all).max(0);
+    match mode {
+        "individual" if member != f.household => reserved,
+        _ => reserved + shared,
+    }
+}
+fn check_transfer(p: &Rules, from: &Member, to: &Member, points: i64) -> Result<()> {
+    ensure(
+        from.id != to.id && points > 0 && points <= p.limit,
+        "Comprueba destinatario y límite de envío.",
+    )?;
+    ensure(
+        p.transfer == "club" || p.transfer == "family" && from.household == to.household,
+        "Transferencia no permitida entre estos socios.",
+    )?;
+    ensure(
+        p.minors || from.minor == 0 && to.minor == 0,
+        "Las transferencias con menores están desactivadas.",
+    )
+}
+pub(crate) async fn resolve(c: &mut AnyConnection, o: &str, y: i64, pass: &str) -> Result<Member> {
+    let i:Option<i64>=sqlx::query_scalar("SELECT d.id FROM demo_member d LEFT JOIN credential k ON k.org=d.org AND k.member=d.id WHERE d.org=$1 AND COALESCE(k.blocked,0)=0 AND (d.pass=$2 OR EXISTS(SELECT 1 FROM rotating x WHERE x.org=d.org AND x.member=d.id AND x.fingerprint=$3 AND x.expires>$4))")
+ .bind(o).bind(pass).bind(digest(pass)).bind(now()).fetch_optional(&mut *c).await?;
+    person(
+        c,
+        o,
+        y,
+        i.ok_or(invalid("Carnet no válido, bloqueado o caducado."))?,
+    )
+    .await
+}
+
+pub async fn temporary(
+    State(pool): State<AnyPool>,
+    h: HeaderMap,
+    Path((o, y, i)): Path<(String, i64, i64)>,
+) -> Output {
+    let u = user(&pool, &h).await?;
+    let mut c = pool.begin().await?;
+    sqlx::query("UPDATE org_policy SET data_rev=data_rev WHERE org=$1")
+        .bind(&o)
+        .execute(&mut *c)
+        .await?;
+    let r = team::scope(&mut c, &u, &o).await?;
+    require(r.wallet && club::active(&mut c, &o).await? == y)?;
+    let m = person(&mut c, &o, y, i).await?;
+    require(can_manage(&r, &m))?;
+    resolve(&mut c, &o, y, &m.pass).await?;
+    let key = format!("T-{}", token());
+    sqlx::query("DELETE FROM rotating WHERE expires<=$1 OR (org=$2 AND member=$3)")
+        .bind(now())
+        .bind(&o)
+        .bind(i)
+        .execute(&mut *c)
+        .await?;
+    sqlx::query("INSERT INTO rotating VALUES($1,$2,$3,$4)")
+        .bind(digest(&key))
+        .bind(&o)
+        .bind(i)
+        .bind(now() + 60)
+        .execute(&mut *c)
+        .await?;
+    c.commit().await?;
+    Ok(Json(json!({"pass":key,"seconds":60})))
+}
+
+struct Book<'a> {
+    c: &'a mut AnyConnection,
+    o: &'a str,
+    y: i64,
+    p: Rules,
+}
+#[derive(Default)]
+pub(crate) struct Debit<'a> {
+    pub operation: &'a str,
+    pub points: i64,
+    pub target: i64,
+    pub items: &'a [(String, String)],
+    pub pin: &'a str,
+}
+struct Move<'a> {
+    member: i64,
+    delta: i64,
+    kind: &'a str,
+    cents: i64,
+    method: &'a str,
+    meeting: &'a str,
+    other: i64,
+    operation: &'a str,
+    parts: &'a [Lot],
+}
+impl Book<'_> {
+    async fn movement(&mut self, v: Move<'_>) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO point_movement VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
+        )
+        .bind(id())
+        .bind(self.o)
+        .bind(self.y)
+        .bind(v.member)
+        .bind(now())
+        .bind(v.delta)
+        .bind(v.kind)
+        .bind(v.cents)
+        .bind(v.method)
+        .bind(v.meeting)
+        .bind(v.other)
+        .bind(v.operation)
+        .bind(encode(&v.parts)?)
+        .execute(&mut *self.c)
+        .await?;
+        Ok(())
+    }
+    async fn mint(&mut self, member: i64, lot: &Lot, source: &str) -> Result<()> {
+        sqlx::query("INSERT INTO point_lot VALUES($1,$2,$3,$4,$5,$6,$6,$7,$8,$9)")
+            .bind(id())
+            .bind(self.o)
+            .bind(self.y)
+            .bind(member)
+            .bind(&lot.origin)
+            .bind(lot.remaining)
+            .bind(lot.expires)
+            .bind(source)
+            .bind(&lot.meeting)
+            .execute(&mut *self.c)
+            .await?;
+        Ok(())
+    }
+    async fn fee(&mut self, h: i64) -> Result<(Fee, String)> {
+        let f = sqlx::query_as("SELECT * FROM demo_fee WHERE org=$1 AND yr=$2 AND household=$3")
+            .bind(self.o)
+            .bind(self.y)
+            .bind(h)
+            .fetch_one(&mut *self.c)
+            .await?;
+        let status = sqlx::query_scalar(
+            "SELECT recovery FROM fee_terms WHERE org=$1 AND yr=$2 AND household=$3",
+        )
+        .bind(self.o)
+        .bind(self.y)
+        .bind(h)
+        .fetch_optional(&mut *self.c)
+        .await?;
+        Ok((f, status.unwrap_or_default()))
+    }
+    async fn reserved(&mut self, h: i64) -> Result<i64> {
+        Ok(sqlx::query_scalar("SELECT CAST(COALESCE(SUM(p.reserved),0) AS BIGINT) FROM purse_person p JOIN roster r ON r.org=p.org AND r.yr=p.yr AND r.id=p.member WHERE p.org=$1 AND p.yr=$2 AND r.household=$3").bind(self.o).bind(self.y).bind(h).fetch_one(&mut *self.c).await?)
+    }
+    async fn reload(&mut self, m: &Member, cents: i64, package: i64, method: String) -> Result<()> {
+        let (f, rec) = self.fee(m.household).await?;
+        let p = &self.p;
+        ensure(
+            rec != "debt" && (f.paid == f.due || p.pending != "block"),
+            "Esta cuota no admite recargas pendientes.",
+        )?;
+        let methods: String =
+            sqlx::query_scalar("SELECT methods FROM demo_season WHERE org=$1 AND yr=$2")
+                .bind(self.o)
+                .bind(self.y)
+                .fetch_one(&mut *self.c)
+                .await?;
+        ensure(
+            matches!(method.as_str(), "Efectivo" | "TPV")
+                && methods.split(',').any(|v| v == method),
+            "Método no habilitado.",
+        )?;
+        let guest = f.paid != f.due && p.pending == "guest";
+        let (points, bonus, event, limit, expiry) = if p.reload == "packs" && !guest {
+            let a = p
+                .packs
+                .get(package as usize)
+                .ok_or(invalid("Selecciona un paquete vigente."))?;
+            let end = deadline(&a.until)?;
+            ensure(
+                valid(end) && a.cents == cents,
+                "Paquete caducado o precio incorrecto.",
+            )?;
+            if !a.meeting.is_empty() {
+                let n: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM meeting WHERE org=$1 AND yr=$2 AND id=$3 AND cancelled=0",
+                )
+                .bind(self.o)
+                .bind(self.y)
+                .bind(&a.meeting)
+                .fetch_one(&mut *self.c)
+                .await?;
+                ensure(n == 1, "El evento no está disponible.")?;
+            }
+            (a.points, a.bonus, a.meeting.clone(), a.cap, end)
+        } else {
+            ensure(
+                p.reload != "off" && (100..=1000000).contains(&cents) && cents % 100 == 0,
+                "Usa un importe en euros enteros con las recargas activas.",
+            )?;
+            (
+                cents / 100 * if guest { p.guest_rate } else { p.rate },
+                0,
+                String::new(),
+                0,
+                0,
+            )
+        };
+        let (total,partial):(i64,i64)=sqlx::query_as("SELECT CAST(COALESCE(sum(cents),0) AS BIGINT),CAST(COALESCE(sum(CASE WHEN meeting=$4 THEN cents ELSE 0 END),0) AS BIGINT) FROM point_movement WHERE org=$1 AND yr=$2 AND member=$3 AND kind='Recarga'").bind(self.o).bind(self.y).bind(m.id).bind(&event).fetch_one(&mut *self.c).await?;
+        ensure(
+            (p.cap == 0 || total + cents <= p.cap) && (limit == 0 || partial + cents <= limit),
+            "La recarga excede el límite de la temporada o del evento.",
+        )?;
+        let key = id();
+        let mut parts = vec![];
+        for (origin, n, days) in [("purchase", points, p.days), ("bonus", bonus, p.promo_days)] {
+            if n > 0 {
+                let until = new_expiry(days);
+                let expires = if expiry != 0 && (until == 0 || expiry < until) {
+                    expiry
+                } else {
+                    until
+                };
+                let lot = Lot {
+                    id: id(),
+                    origin: origin.into(),
+                    remaining: n,
+                    expires,
+                    meeting: event.clone(),
+                };
+                self.mint(m.id, &lot, &key).await?;
+                parts.push(lot)
+            }
+        }
+        self.movement(Move {
+            member: m.id,
+            delta: points + bonus,
+            kind: "Recarga",
+            cents,
+            method: &method,
+            meeting: &event,
+            other: 0,
+            operation: &key,
+            parts: &parts,
+        })
+        .await
+    }
+    async fn debit(&mut self, m: &Member, d: Debit<'_>) -> Result<()> {
+        let o = self.o;
+        let y = self.y;
+        let (f, rec) = self.fee(m.household).await?;
+        ensure(
+            rec != "debt" && (f.paid == f.due || self.p.pending != "block"),
+            "Saldo insuficiente o cuota pendiente.",
+        )?;
+        let w = family(self.c, o, y, m.household).await?;
+        let a: Profile =
+            sqlx::query_as("SELECT * FROM purse_person WHERE org=$1 AND yr=$2 AND member=$3")
+                .bind(o)
+                .bind(y)
+                .bind(m.id)
+                .fetch_optional(&mut *self.c)
+                .await?
+                .unwrap_or_default();
+        let all = self.reserved(m.household).await?;
+        let fee = available(&f, &w.mode, m.id, a.reserved, all);
+        let sent = d.target > 0;
+        if !sent {
+            let hash: String =
+                sqlx::query_scalar("SELECT pin FROM credential WHERE org=$1 AND member=$2")
+                    .bind(o)
+                    .bind(m.id)
+                    .fetch_optional(&mut *self.c)
+                    .await?
+                    .unwrap_or_default();
+            if !hash.is_empty() {
+                ensure(!d.pin.is_empty(), "El carnet requiere PIN.")?;
+                verify(d.pin.into(), hash)
+                    .await
+                    .map_err(|_| invalid("PIN del carnet incorrecto."))?
+            }
+            for (id, category) in d.items {
+                ensure(
+                    !a.denied.split(',').any(|s| s == category)
+                        && !a.denied_item.split(',').any(|s| s == id),
+                    "Producto restringido por el responsable.",
+                )?;
+            }
+        }
+        if a.daily > 0 || sent {
+            let (out,sends):(i64,i64)=sqlx::query_as("SELECT CAST(COALESCE(SUM(-delta),0) AS BIGINT),CAST(COALESCE(SUM(CASE WHEN other>0 THEN -delta ELSE 0 END),0) AS BIGINT) FROM point_movement WHERE org=$1 AND yr=$2 AND member=$3 AND delta<0 AND instant>=$4").bind(o).bind(y).bind(m.id).bind(now()/86400*86400).fetch_one(&mut *self.c).await?;
+            ensure(
+                (a.daily == 0 || out + d.points <= a.daily)
+                    && (!sent || sends + d.points <= self.p.limit),
+                "Se supera el límite diario.",
+            )?;
+        }
+        let mut lots:Vec<Lot>=sqlx::query_as("SELECT * FROM point_lot WHERE org=$1 AND yr=$2 AND member=$3 AND remaining>0 AND (expires=0 OR expires>$4) ORDER BY id").bind(o).bind(y).bind(m.id).bind(now()).fetch_all(&mut *self.c).await?;
+        if fee > 0 && valid(w.expires) {
+            lots.push(Lot {
+                id: String::new(),
+                origin: "fee".into(),
+                remaining: fee,
+                expires: w.expires,
+                meeting: String::new(),
+            })
+        }
+        if self.p.first_expiry {
+            lots.sort_by_key(|l| if l.expires == 0 { i64::MAX } else { l.expires })
+        }
+        let mut left = d.points;
+        let mut parts = vec![];
+        for mut lot in lots {
+            if left == 0 {
+                break;
+            }
+            if sent && !self.p.origins.contains(&lot.origin) {
+                continue;
+            }
+            let n = lot.remaining.min(left);
+            if lot.id.is_empty() {
+                sqlx::query("UPDATE demo_fee SET balance=balance-$4 WHERE org=$1 AND yr=$2 AND household=$3").bind(o).bind(y).bind(f.household).bind(n).execute(&mut *self.c).await?;
+                sqlx::query("UPDATE purse_person SET reserved=reserved-$4 WHERE org=$1 AND yr=$2 AND member=$3").bind(o).bind(y).bind(m.id).bind(n.min(a.reserved)).execute(&mut *self.c).await?;
+            } else {
+                sqlx::query("UPDATE point_lot SET remaining=remaining-$2 WHERE id=$1")
+                    .bind(&lot.id)
+                    .bind(n)
+                    .execute(&mut *self.c)
+                    .await?;
+            }
+            lot.remaining = n;
+            if sent {
+                self.mint(d.target, &lot, d.operation).await?
+            }
+            parts.push(lot);
+            left -= n;
+        }
+        ensure(left == 0, "Saldo insuficiente o puntos no transferibles.")?;
+        self.movement(Move {
+            member: m.id,
+            delta: -d.points,
+            kind: if sent { "Envío" } else { "Consumo" },
+            cents: 0,
+            method: "Puntos",
+            meeting: "",
+            other: d.target,
+            operation: d.operation,
+            parts: &parts,
+        })
+        .await?;
+        if sent {
+            self.movement(Move {
+                member: d.target,
+                delta: d.points,
+                kind: "Recepción",
+                cents: 0,
+                method: "Puntos",
+                meeting: "",
+                other: m.id,
+                operation: d.operation,
+                parts: &parts,
+            })
+            .await?
+        }
+        Ok(())
+    }
+}
+pub(crate) async fn spend(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    m: &Member,
+    d: Debit<'_>,
+) -> Result<()> {
+    let p = policy(c, o, y).await?;
+    Book { c, o, y, p }.debit(m, d).await
+}
+pub(crate) async fn change(
+    State(pool): State<AnyPool>,
+    Extension(vault): Extension<Vault>,
+    h: HeaderMap,
+    Path((o, y)): Path<(String, i64)>,
+    Json(input): Json<Command<Change>>,
+) -> Output {
+    let u = user(&pool, &h).await?;
+    let mut tx = pool.begin().await?;
+    let r = ops::lock(&mut tx, &o, y, &u, input.revision).await?;
+    require(r.wallet || r.cash)?;
+    let p = policy(&mut tx, &o, y).await?;
+    let mut b = Book {
+        c: &mut tx,
+        o: &o,
+        y,
+        p,
+    };
+    let log = match input.change {
+        Change::Rules { rules: p } => {
+            require(r.admin && r.wallet)?;
+            ensure(
+                matches!(p.reload.as_str(), "off" | "fixed" | "packs")
+                    && matches!(p.pending.as_str(), "block" | "allow" | "guest")
+                    && matches!(p.transfer.as_str(), "off" | "family" | "club")
+                    && (1..=1000).contains(&p.rate)
+                    && (1..=1000).contains(&p.guest_rate)
+                    && (0..=100000000).contains(&p.cap)
+                    && (1..=1000000).contains(&p.limit)
+                    && [p.days, p.promo_days, p.warning]
+                        .iter()
+                        .all(|v| (0..=3650).contains(v))
+                    && p.packs.len() <= 30
+                    && (p.reload != "packs" || !p.packs.is_empty())
+                    && p.origins
+                        .iter()
+                        .all(|v| matches!(v.as_str(), "fee" | "purchase" | "bonus")),
+                "Revisa los importes, orígenes y límites.",
+            )?;
+            for a in &p.packs {
+                name(&a.title)?;
+                deadline(&a.until)?;
+                ensure(
+                    (1..=1000000).contains(&a.cents)
+                        && (1..=1000000).contains(&a.points)
+                        && (0..=1000000).contains(&a.bonus)
+                        && (0..=100000000).contains(&a.cap)
+                        && a.meeting.len() <= 48,
+                    "Paquete de puntos no válido.",
+                )?
+            }
+            sqlx::query("INSERT INTO purse_config VALUES($1,$2,$3) ON CONFLICT(org,yr) DO UPDATE SET settings=excluded.settings").bind(&o).bind(y).bind(encode(&p)?).execute(&mut *b.c).await?;
+            "Reglas de puntos".into()
+        }
+        Change::Family {
+            member,
+            mode,
+            until,
+        } => {
+            require(r.admin && r.wallet)?;
+            let m = person(b.c, &o, y, member).await?;
+            ensure(
+                matches!(mode.as_str(), "shared" | "individual" | "mixed"),
+                "Modalidad no válida.",
+            )?;
+            let expires = deadline(&until)?;
+            sqlx::query("INSERT INTO purse_family VALUES($1,$2,$3,$4,$5) ON CONFLICT(org,yr,household) DO UPDATE SET mode=excluded.mode,expires=excluded.expires").bind(&o).bind(y).bind(m.household).bind(&mode).bind(expires).execute(&mut *b.c).await?;
+            if mode == "shared" {
+                sqlx::query("UPDATE purse_person SET reserved=0 WHERE org=$1 AND yr=$2 AND member IN (SELECT id FROM roster WHERE org=$1 AND yr=$2 AND household=$3)").bind(&o).bind(y).bind(m.household).execute(&mut *b.c).await?;
+            }
+            format!("Saldo {mode} · #{}", m.household)
+        }
+        Change::Share {
+            member,
+            reserved,
+            daily,
+            denied,
+            denied_item,
+        } => {
+            let m = person(b.c, &o, y, member).await?;
+            require(r.wallet && (r.admin || r.member == m.household))?;
+            let w = family(b.c, &o, y, m.household).await?;
+            let (fee, _) = b.fee(m.household).await?;
+            ensure(
+                (0..=fee.award).contains(&reserved)
+                    && (0..=1000000).contains(&daily)
+                    && (w.mode != "shared" || reserved == 0)
+                    && denied.len() < 64
+                    && denied_item.len() < 4096,
+                "Revisa las asignaciones y los límites.",
+            )?;
+            sqlx::query("INSERT INTO purse_person VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(org,yr,member) DO UPDATE SET reserved=excluded.reserved,daily=excluded.daily,denied=excluded.denied,denied_item=excluded.denied_item").bind(&o).bind(y).bind(member).bind(reserved).bind(daily).bind(denied).bind(denied_item).execute(&mut *b.c).await?;
+            let spent: i64 = sqlx::query_scalar(
+                "SELECT spent FROM fee_terms WHERE org=$1 AND yr=$2 AND household=$3",
+            )
+            .bind(&o)
+            .bind(y)
+            .bind(m.household)
+            .fetch_optional(&mut *b.c)
+            .await?
+            .unwrap_or_default();
+            ensure(
+                b.reserved(m.household).await?
+                    <= if fee.paid == fee.due {
+                        fee.balance
+                    } else {
+                        fee.award - spent
+                    },
+                "No quedan suficientes puntos de cuota sin asignar.",
+            )?;
+            format!("Límites y asignación · #{member}")
+        }
+        Change::Reload {
+            member,
+            cents,
+            package,
+            method,
+        } => {
+            let m = person(b.c, &o, y, member).await?;
+            require(
+                r.allows_payment(&method)
+                    && (r.cash
+                        || method == "TPV"
+                            && can_manage(&r, &m)
+                            && !(r.member == member && m.minor == 1)),
+            )?;
+            b.reload(&m, cents, package, method).await?;
+            format!("Recarga simulada · #{member} · {cents} céntimos")
+        }
+        Change::Offer {
+            member,
+            target,
+            points,
+            request,
+        } => {
+            let m = person(b.c, &o, y, member).await?;
+            require(can_pay(&r, &m))?;
+            let other = if let Ok(i) = target.trim().trim_start_matches('#').parse::<i64>() {
+                person(b.c, &o, y, i).await?
+            } else {
+                resolve(b.c, &o, y, target.trim()).await?
+            };
+            let (from, to) = if request { (&other, &m) } else { (&m, &other) };
+            check_transfer(&b.p, from, to, points)?;
+            let open:i64=sqlx::query_scalar("SELECT COUNT(*) FROM point_request WHERE org=$1 AND yr=$2 AND initiator=$3 AND status='open'").bind(&o).bind(y).bind(member).fetch_one(&mut *b.c).await?;
+            ensure(open < 30, "Resuelve primero las solicitudes pendientes.")?;
+            sqlx::query("INSERT INTO point_request VALUES($1,$2,$3,$4,$5,$6,'open',$7,$8)")
+                .bind(id())
+                .bind(&o)
+                .bind(y)
+                .bind(from.id)
+                .bind(to.id)
+                .bind(points)
+                .bind(member)
+                .bind(now())
+                .execute(&mut *b.c)
+                .await?;
+            format!("Solicitud de {points} puntos · #{member}")
+        }
+        Change::Answer { member, id, accept } => {
+            let a: RequestRow = sqlx::query_as(
+                "SELECT * FROM point_request WHERE org=$1 AND yr=$2 AND id=$3 AND status='open'",
+            )
+            .bind(&o)
+            .bind(y)
+            .bind(&id)
+            .fetch_optional(&mut *b.c)
+            .await?
+            .ok_or(invalid("Solicitud ya procesada."))?;
+            let m = person(b.c, &o, y, member).await?;
+            require(can_pay(&r, &m) && [a.sender, a.recipient].contains(&member))?;
+            if accept {
+                require(a.initiator != member)?;
+                let sender = person(b.c, &o, y, a.sender).await?;
+                let recipient = person(b.c, &o, y, a.recipient).await?;
+                check_transfer(&b.p, &sender, &recipient, a.points)?;
+                b.debit(
+                    &sender,
+                    Debit {
+                        operation: &id,
+                        points: a.points,
+                        target: recipient.id,
+                        ..Default::default()
+                    },
+                )
+                .await?;
+            }
+            sqlx::query("UPDATE point_request SET status=$2 WHERE id=$1")
+                .bind(&id)
+                .bind(if accept { "accepted" } else { "declined" })
+                .execute(&mut *b.c)
+                .await?;
+            format!("Resolución de transferencia · {id}")
+        }
+        Change::Card {
+            member,
+            operation,
+            value,
+        } => {
+            let m = person(b.c, &o, y, member).await?;
+            require(can_manage(&r, &m))?;
+            sqlx::query("INSERT INTO credential(org,member) VALUES($1,$2) ON CONFLICT DO NOTHING")
+                .bind(&o)
+                .bind(member)
+                .execute(&mut *b.c)
+                .await?;
+            match operation.as_str() {
+                "block" | "renew" => {
+                    require(
+                        operation == "block"
+                            || r.admin
+                            || r.member == m.household
+                            || r.member == m.id && m.minor == 0,
+                    )?;
+                    sqlx::query("UPDATE credential SET blocked=$3 WHERE org=$1 AND member=$2")
+                        .bind(&o)
+                        .bind(member)
+                        .bind(i64::from(operation == "block"))
+                        .execute(&mut *b.c)
+                        .await?;
+                    sqlx::query("DELETE FROM rotating WHERE org=$1 AND member=$2")
+                        .bind(&o)
+                        .bind(member)
+                        .execute(&mut *b.c)
+                        .await?;
+                    sqlx::query("UPDATE demo_member SET pass=$3 WHERE org=$1 AND id=$2")
+                        .bind(&o)
+                        .bind(member)
+                        .bind(token())
+                        .execute(&mut *b.c)
+                        .await?;
+                }
+                "photo" => {
+                    let photo = if value.is_empty() {
+                        String::new()
+                    } else {
+                        vault.seal(crate::brand::prepare(value).await?.as_bytes())?
+                    };
+                    sqlx::query("UPDATE credential SET photo=$3 WHERE org=$1 AND member=$2")
+                        .bind(&o)
+                        .bind(member)
+                        .bind(photo)
+                        .execute(&mut *b.c)
+                        .await?;
+                }
+                "pin" => {
+                    require(r.admin || m.minor == 0 || r.member == m.household)?;
+                    ensure(
+                        value.is_empty()
+                            || value.len() == 6 && value.bytes().all(|v| v.is_ascii_digit()),
+                        "El PIN debe tener seis dígitos.",
+                    )?;
+                    let pin = if value.is_empty() {
+                        String::new()
+                    } else {
+                        hash(value).await?
+                    };
+                    sqlx::query("UPDATE credential SET pin=$3 WHERE org=$1 AND member=$2")
+                        .bind(&o)
+                        .bind(member)
+                        .bind(pin)
+                        .execute(&mut *b.c)
+                        .await?;
+                }
+                _ => return Err(invalid("Acción de carnet no válida.")),
+            }
+            format!("Cambios de carnet · #{member} · {operation}")
+        }
+    };
+    audit(&mut tx, &u.uid, &o, &log).await?;
+    tx.commit().await?;
+    Ok(Json(json!({"ok":true})))
+}
+pub(crate) async fn overview(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    r: &team::Rights,
+    members: &[Member],
+    fees: &[Fee],
+    vault: &Vault,
+) -> Result<Value> {
+    if !r.wallet && !r.cash {
+        return Ok(Value::Null);
+    }
+    let rules = policy(c, o, y).await?;
+    let families: Vec<Family> = sqlx::query_as("SELECT * FROM purse_family WHERE org=$1 AND yr=$2")
+        .bind(o)
+        .bind(y)
+        .fetch_all(&mut *c)
+        .await?;
+    let profiles: Vec<Profile> =
+        sqlx::query_as("SELECT * FROM purse_person WHERE org=$1 AND yr=$2")
+            .bind(o)
+            .bind(y)
+            .fetch_all(&mut *c)
+            .await?;
+    let credentials: Vec<(i64, i64, i64, String)> = sqlx::query_as(
+        "SELECT member,blocked,CAST(length(pin) AS BIGINT),photo FROM credential WHERE org=$1",
+    )
+    .bind(o)
+    .fetch_all(&mut *c)
+    .await?;
+    let mut lots: BTreeMap<i64, Vec<Lot>> = BTreeMap::new();
+    for (member,id,origin,remaining,expires,meeting) in sqlx::query_as::<_,(i64,String,String,i64,i64,String)>("SELECT member,id,origin,remaining,expires,meeting FROM point_lot WHERE org=$1 AND yr=$2 AND remaining>0 ORDER BY expires").bind(o).bind(y).fetch_all(&mut *c).await?{
+ lots.entry(member).or_default().push(Lot{id,origin,remaining,expires,meeting});
+ }
+    let debts: Vec<i64> = sqlx::query_scalar(
+        "SELECT household FROM fee_terms WHERE org=$1 AND yr=$2 AND recovery='debt'",
+    )
+    .bind(o)
+    .bind(y)
+    .fetch_all(&mut *c)
+    .await?;
+    let mut balances = BTreeMap::new();
+    let mut visible = vec![];
+    for m in members {
+        if !can_manage(r, m) && !(r.wallet && r.member == m.household) && !r.cash {
+            continue;
+        }
+        let Some(f) = fees.iter().find(|f| f.household == m.household) else {
+            continue;
+        };
+        let w = families.iter().find(|w| w.household == m.household);
+        let (mode, expires) = w
+            .map(|a| (a.mode.as_str(), a.expires))
+            .unwrap_or(("shared", 0));
+        let profile = profiles.iter().find(|p| p.member == m.id);
+        let all = profiles
+            .iter()
+            .filter(|p| {
+                members
+                    .iter()
+                    .any(|a| a.id == p.member && a.household == m.household)
+            })
+            .map(|a| a.reserved)
+            .sum();
+        let fee = if valid(expires) {
+            available(f, mode, m.id, profile.map_or(0, |p| p.reserved), all)
+        } else {
+            0
+        };
+        let owned = lots.remove(&m.id).unwrap_or_default();
+        let extra: i64 = owned
+            .iter()
+            .filter(|a| valid(a.expires))
+            .map(|a| a.remaining)
+            .sum();
+        let credential = credentials.iter().find(|a| a.0 == m.id);
+        let blocked = credential.is_some_and(|a| a.1 == 1);
+        let locked = debts.contains(&m.household) || rules.pending == "block" && f.paid < f.due;
+        let mut v = json!({"mode":mode,"expires":expires,"fee":fee,"extra":extra,"locked":locked,"total":if locked{0}else{fee+extra},"blocked":blocked});
+        if r.wallet && (r.admin || r.member == m.id || r.member == m.household) {
+            visible.push(m.id);
+            v["profile"] = json!(profile);
+            v["lots"] = json!(owned);
+            if let Some((_, _, pin, photo)) = credential {
+                v["pin"] = json!(*pin > 0);
+                if !photo.is_empty() && can_manage(r, m) {
+                    v["photo"] = json!(String::from_utf8(vault.open(photo)?).map_err(fail)?)
+                }
+            }
+        }
+        balances.insert(m.id, v);
+    }
+    let mut requests: Vec<RequestRow> =
+        sqlx::query_as("SELECT * FROM point_request WHERE org=$1 AND yr=$2 ORDER BY created DESC")
+            .bind(o)
+            .bind(y)
+            .fetch_all(&mut *c)
+            .await?;
+    requests.retain(|a| visible.contains(&a.sender) || visible.contains(&a.recipient));
+    let mut history: Vec<Movement> = sqlx::query_as(
+        "SELECT * FROM point_movement WHERE org=$1 AND yr=$2 ORDER BY instant DESC,id",
+    )
+    .bind(o)
+    .bind(y)
+    .fetch_all(&mut *c)
+    .await?;
+    history.retain(|a| visible.contains(&a.member));
+    Ok(json!({"rules":rules,"balances":balances,"requests":requests,"history":history}))
+}
+pub async fn issue(
+    State(pool): State<AnyPool>,
+    h: HeaderMap,
+    Path((o, y, i)): Path<(String, i64, i64)>,
+) -> Output {
+    let u = user(&pool, &h).await?;
+    let mut c = pool.begin().await?;
+    let r = team::scope(&mut c, &u, &o).await?;
+    require(r.wallet && club::active(&mut c, &o).await? == y)?;
+    let m = person(&mut c, &o, y, i).await?;
+    require(can_manage(&r, &m))?;
+    resolve(&mut c, &o, y, &m.pass).await?;
+    let org: crate::Org = sqlx::query_as(&format!("{} WHERE o.org=$1", crate::ORG_SELECT))
+        .bind(&o)
+        .fetch_one(&mut *c)
+        .await?;
+    let icons = [29, 58, 87].map(|size| crate::brand::icon_path(&org, size));
+    let result = json!({"name":m.fullname,"pass":m.pass,"serial":digest(&m.pass),"club":org.label,"accent":org.accent,"icons":icons,"number":i});
+    audit(&mut c, &u.uid, &o, &format!("Solicitud de pase · #{i}")).await?;
+    c.commit().await?;
+    Ok(Json(result))
+}

@@ -41,6 +41,12 @@ El equipo puede combinar roles, delegar funciones concretas e invitar a nuevos u
 
 Cada entidad puede elegir colores, cargar su escudo como imagen o SVG y personalizar los nombres del menú. La navegación está disponible en castellano, valenciano e inglés. La interfaz se adapta al móvil y al escritorio y ofrece modo claro y oscuro.
 
+### Monederos y pases
+
+Una familia puede utilizar un fondo común, distribuirlo en saldos individuales o combinar las dos modalidades. El titular asigna puntos y fija límites diarios y restricciones por producto. La cábila decide si permite recargas con la cuota pendiente, cómo se aplican las bonificaciones y qué puntos pueden transferirse.
+
+Cada socio puede consultar el origen y la caducidad de sus puntos, solicitar un envío y confirmar transferencias. El carnet admite fotografía, PIN de compra, QR fijo o temporal, bloqueo, reemisión e impresión. La emisión para Apple Wallet y Google Wallet requiere configurar las credenciales de cada proveedor.
+
 ### Administración de la plataforma
 
 - Alta, suspensión y reactivación de cábilas, con módulos configurables por entidad.
@@ -50,7 +56,7 @@ Cada entidad puede elegir colores, cargar su escudo como imagen o SVG y personal
 - Seguimiento de sesiones pendientes de actualización, actividad y errores.
 - Copias locales cifradas y restauración en un archivo independiente.
 
-**Versión actual de demostración.** Incluye tres cábilas, tres temporadas por entidad, eventos con reservas de ejemplo y 500 socios ficticios. Permite registrar pagos simulados en efectivo, por TPV y por domiciliación. Los cobros bancarios reales, los pases para Apple Wallet y Google Wallet y la sincronización entre servidores están pendientes.
+**Versión actual de demostración.** Incluye tres cábilas, tres temporadas por entidad, eventos con reservas de ejemplo y 500 socios ficticios. Permite registrar pagos simulados en efectivo, por TPV y por domiciliación. Los cobros reales, la validación de pases con los emisores y la sincronización entre servidores están pendientes.
 
 ## Licencia
 

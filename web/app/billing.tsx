@@ -323,6 +323,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
             min: n("min"),
             max: n("max"),
             plan: n("plan"),
+            balance_mode: field("balance_mode"),
             opens: field("opens"),
             closes: field("closes"),
             grace: n("grace"),
@@ -917,6 +918,14 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                       value={0}
                     />
                   </div>
+                  <label>
+                    Saldo de puntos
+                    <select name="balance_mode">
+                      <option value="shared">Común</option>
+                      <option value="individual">Individual</option>
+                      <option value="mixed">Mixto</option>
+                    </select>
+                  </label>
                   <small>
                     0 para aportaciones libres, 1 para pago único o hasta 24
                     plazos.

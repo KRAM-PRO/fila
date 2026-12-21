@@ -419,6 +419,8 @@ pub async fn check(
     let mut conn = db.acquire().await?;
     let rights = scope(&mut conn, &u, &org).await?;
     require(rights.gate)?;
-    let (name,minor,paid):(String,i64,i64)=sqlx::query_as("SELECT m.fullname,m.minor,CAST(CASE WHEN f.paid=f.due THEN 1 ELSE 0 END AS BIGINT) FROM roster m JOIN demo_fee f ON f.org=m.org AND f.household=m.household AND m.yr=f.yr JOIN demo_member d ON d.id=m.id AND d.org=m.org JOIN club c ON c.org=m.org AND c.active=m.yr WHERE m.org=$1 AND d.pass=$2 AND m.enabled=1").bind(org).bind(input.pass).fetch_optional(&mut *conn).await?.ok_or(invalid("Carnet no válido."))?;
+    let active = club::active(&mut conn, &org).await?;
+    let m = wallet::resolve(&mut conn, &org, active, &input.pass).await?;
+    let (name,minor,paid):(String,i64,i64)=sqlx::query_as("SELECT m.fullname,m.minor,CAST(CASE WHEN f.paid=f.due THEN 1 ELSE 0 END AS BIGINT) FROM roster m JOIN demo_fee f ON f.org=m.org AND f.household=m.household AND m.yr=f.yr JOIN demo_member d ON d.id=m.id AND d.org=m.org JOIN club c ON c.org=m.org AND c.active=m.yr WHERE m.org=$1 AND d.pass=$2 AND m.enabled=1").bind(org).bind(m.pass).fetch_optional(&mut *conn).await?.ok_or(invalid("Carnet no válido."))?;
     Ok(Json(json!({"name":name,"minor":minor!=0,"paid":paid!=0})))
 }

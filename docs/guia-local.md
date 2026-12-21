@@ -86,7 +86,7 @@ El color y el icono se aplican por cábila. El modo claro u oscuro se elige con 
 
 ## Datos de prueba y recuperación
 
-SQLite persiste en `data/fila-demo.sqlite`, excluido de Git. La carga inicial crea tres cábilas, tres temporadas y 500 socios ficticios en total. Las cuotas familiares de esta versión comparten saldo. El inicio de la temporada de muestra es el 1 de septiembre y las fechas de cobro se comparan en UTC.
+SQLite persiste en `data/fila-demo.sqlite`, excluido de Git. La carga inicial crea tres cábilas, tres temporadas y 500 socios ficticios en total. Las cuotas familiares comparten saldo por defecto. El inicio de la temporada de muestra es el 1 de septiembre y las fechas de cobro se comparan en UTC.
 
 El directorio de datos se puede separar del código con `FILA_DATA_DIR`. Usa un directorio dedicado a Filà. El servidor limita sus permisos al usuario en sistemas Unix. Si omites la variable se utiliza `data/`. Por ejemplo, para probar una instalación independiente desde la raíz del proyecto puedes usar `FILA_DATA_DIR=data/prueba ./scripts/demo.sh`. Así se mantienen los datos fuera de los archivos que se reemplazarán al actualizar el futuro instalable.
 
@@ -122,6 +122,23 @@ El código original incorpora seis referencias estáticas de procedencia en la c
 - Con la web detenida, `./scripts/demo.sh check` ejecuta las pruebas de integración sobre SQLite en memoria y en archivos temporales, prueba la lectura de las importaciones, revisa los tipos y compila Next.js.
 - La API se inicia exclusivamente con `FILA_DEMO=1`. Los scripts lo activan para el proceso local.
 - El controlador PostgreSQL está incluido. Para probarlo utiliza una base nueva y exclusiva de demostración en `FILA_DEMO_DATABASE_URL`. Al arrancar se aplican migraciones y se cargan datos ficticios. No apuntes a información real. Cambiar la conexión no copia los datos de SQLite.
-- La web tiene manifiesto e icono. Quedan pendientes el funcionamiento desconectado, la sincronización entre puestos, los accesos con Google y Apple, el envío de enlaces de inicio de sesión, los proveedores de pagos, los pases Wallet y las comunicaciones externas.
+- La web tiene manifiesto e icono. Quedan pendientes el funcionamiento desconectado, la sincronización entre puestos, los accesos con Google y Apple, el envío de enlaces de inicio de sesión, los proveedores de pagos, la validación en dispositivos Wallet y las comunicaciones externas.
 
 Consulta [las 45 decisiones](requisitos.md) y [el diseño técnico](arquitectura.md) para distinguir la versión ejecutable del alcance completo.
+
+## Monederos
+
+1. En **Mi carnet**, elige una ficha de prueba. En **Reglas de puntos** activa las recargas en euros enteros o añade paquetes con bonificación. Define los límites de temporada y de evento. Configura si se permite usar puntos comprados antes de pagar la cuota. De forma inicial no se puede recargar ni transferir.
+2. En **Tipo de saldo** revisa el modelo de la cuota y la caducidad. En modo individual el titular conserva el remanente. En mixto se utiliza primero la reserva del integrante. Desde **Límites** se puede reservar una parte de los puntos de cuota y bloquear consumos por día, categoría y producto. En modo común se liberan las reservas individuales.
+3. En **Recargar** ensaya la compra en caja o con el TPV simulado. Las recargas se confirman inmediatamente y se guardan en la ficha personal. El socio ve el origen, los avisos de vencimiento y el historial de puntos. Las transferencias por número o código de carnet requieren la confirmación de la otra persona. El saldo se comprueba al aceptar.
+4. Pulsa **QR fijo** para generar un código válido 60 segundos. Se renueva cada 45 segundos con la pantalla activa. El QR fijo sigue disponible para el carnet impreso y los pases. **Carnet → Bloquear** invalida los dos formatos. Vuelve a emitir para reemplazar el código conservando el saldo.
+5. En **Carnet** añade una foto de prueba o configura un PIN de seis cifras para pagar en barra. Es independiente del PIN de cambio de turno. **Guardar en el móvil o imprimir** permite imprimir el carnet desde el navegador. Utiliza únicamente datos de prueba.
+
+### Emisores de pases
+
+El servidor web recoge el QR de la ficha autorizada en Rust. No se incluyen credenciales en el repositorio. Antes de iniciar la web, configura las variables solo en el servidor si dispones de un emisor de pruebas. Utiliza rutas absolutas y permisos privados. Sin esa configuración la emisión se detiene.
+
+- Para [Apple Wallet](https://developer.apple.com/documentation/walletpasses/building-a-pass) se necesitan `FILA_APPLE_TYPE`, `FILA_APPLE_TEAM`, `FILA_APPLE_CERT`, `FILA_APPLE_KEY`, `FILA_APPLE_WWDR` y la contraseña de clave `FILA_APPLE_PASSWORD` si procede. El servidor usa certificados PEM, OpenSSL y zip.
+- Para [Google Wallet](https://developers.google.com/wallet/generic/web) se necesitan `FILA_GOOGLE_KEY_FILE` con la ruta al JSON de servicio, `FILA_GOOGLE_ISSUER` con el número del emisor y `FILA_GOOGLE_CLASS` con el sufijo de una clase genérica existente. Al continuar se abre el enlace firmado de Google.
+
+Las pruebas usan certificados y claves temporales. No acreditan la aceptación por Apple o Google, la impresión física ni las actualizaciones automáticas. Los pases incluyen el identificador de socio y el QR fijo. El saldo actualizado se consulta en la web.
