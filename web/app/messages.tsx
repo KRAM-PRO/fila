@@ -19,7 +19,8 @@ const channels: Record<string, string> = {
   email: "Correo electrónico",
   sms: "SMS",
   whatsapp: "WhatsApp Business",
-  wallet: "Actualización de pase",
+  wallet: "Actualización de pase por relé",
+  google_wallet: "Mensaje directo en Google Wallet",
 };
 const groups: Record<string, string> = {
   all: "Todas las cuentas",
@@ -71,7 +72,25 @@ const phoneIssues: Record<string, string> = {
   lookup: "No se pudo actualizar el estado. Se muestra el último recibido.",
   undelivered: "El proveedor informó de un fallo de entrega.",
 };
+const googleIssues: Record<string, string> = {
+  quota:
+    "Se ha alcanzado el límite de tres notificaciones por pase en 24 horas.",
+  changed: "El carnet se ha bloqueado o cambiado, o se retiró la autorización.",
+  missing: "El pase no existe en la cuenta del emisor.",
+  inactive:
+    "El pase no está activo, no se ha guardado o no coincide con el carnet.",
+  invalid: "Google rechazó el formato del mensaje.",
+  configuration: "Revisa los permisos de la cuenta de servicio y la clase.",
+  unknown:
+    "Google podría haber añadido el mensaje. Comprueba el pase antes de volver a publicar.",
+  network: "No se pudo consultar la pasarela.",
+  limited: "Google ha limitado las solicitudes.",
+  full: "El pase ya contiene diez mensajes. Revisa el historial en Google Wallet.",
+  route: "El emisor o la clase han cambiado.",
+  expired: "Se ha agotado el plazo del aviso o ha terminado la temporada.",
+};
 const titles = {
+  resolve_google: "Cerrar incidencia de Google Wallet",
   publish: "Nuevo comunicado",
   template: "Nueva plantilla",
   preferences: "Mis preferencias",
@@ -182,8 +201,15 @@ export function MessagesPanel(props: PanelProps) {
       body = v("body"),
       channels = all("channels");
     if (action === "template") await send({ action, title, body });
-    if (action === "resolve_mail" || action === "resolve_phone")
+    if (
+      action === "resolve_mail" ||
+      action === "resolve_phone" ||
+      action === "resolve_google"
+    )
       await send({ action, id: key, note: v("note") }, "Revisión guardada");
+    const google_class = channels.includes("google_wallet")
+      ? s.google_wallet?.class_id || ""
+      : "";
     if (action === "publish") {
       const delivery = v("mail");
       if (delivery === "direct" || delivery === "relay") channels.push("email");
@@ -201,6 +227,7 @@ export function MessagesPanel(props: PanelProps) {
           title,
           body,
           channels,
+          google_class,
           sender: delivery === "direct" ? s.sender : "",
           sms_route,
           whatsapp_route,
@@ -213,7 +240,7 @@ export function MessagesPanel(props: PanelProps) {
       );
     }
     if (action === "preferences")
-      await send({ action, channels, phone: v("phone") });
+      await send({ action, channels, google_class, phone: v("phone") });
     if (action === "remove" || action === "cancel")
       await send({ action, id: key });
   }
@@ -292,12 +319,23 @@ export function MessagesPanel(props: PanelProps) {
                 <h2>Mis canales</h2>
                 {button("preferences", "", "Editar")}
               </div>
-              {Object.entries(channels).map(([k, label]) => (
-                <div key={k} className="bill-record">
-                  <strong>{label}</strong>
-                  <small>{pref.includes(k) ? "Activado" : "Desactivado"}</small>
-                </div>
-              ))}
+              {Object.entries(channels)
+                .filter(([k]) => k !== "google_wallet" || !!s.google_wallet)
+                .map(([k, label]) => (
+                  <div key={k} className="bill-record">
+                    <strong>{label}</strong>
+                    <small>
+                      {pref.includes(k) ? "Activado" : "Desactivado"}
+                    </small>
+                  </div>
+                ))}
+              {s.google_wallet?.class_id && (
+                <p className="hint">
+                  {s.google_wallet.eligible
+                    ? "Guarda primero el carnet en Google Wallet. El permiso de envío está vinculado a ese carnet. Si lo sustituyes, vuelve a autorizarlo en Editar."
+                    : "Los mensajes de Google Wallet necesitan un carnet de socio activo para una persona adulta."}
+                </p>
+              )}
               {!!s.changed && (
                 <small>Preferencias actualizadas el {when(s.changed)}</small>
               )}
@@ -352,6 +390,17 @@ export function MessagesPanel(props: PanelProps) {
                 <h2>Envíos y programación</h2>
                 {button("publish", "", "Redactar", "primary")}
               </div>
+              {s.google_wallet?.class_id && (
+                <div className="bill-record stack">
+                  <strong>Google Wallet · Mensajes en el pase</strong>
+                  <span>Clase {s.google_wallet.class_id}</span>
+                  <small>
+                    Elige el canal al redactar. Cada persona debe autorizarlo
+                    para su carnet. El contenido se muestra a todos los que
+                    hayan guardado el mismo pase.
+                  </small>
+                </div>
+              )}
               {s.sender && (
                 <div className="bill-record stack">
                   <strong>Correo directo · Resend</strong>
@@ -439,6 +488,34 @@ export function MessagesPanel(props: PanelProps) {
                   <PushStats
                     stats={s.push_stats?.filter((row) => row[0] === c.id) || []}
                   />
+                  {!!c.google_class &&
+                    s.google_deliveries?.some((row) => row[0] === c.id) && (
+                      <details>
+                        <summary>Seguimiento de Google Wallet</summary>
+                        {s.google_deliveries
+                          .filter((row) => row[0] === c.id)
+                          .map(([, id, state, issue, name]) => (
+                            <div className="bill-record stack" key={id}>
+                              <strong>
+                                {name} · {statuses[state] || state}
+                              </strong>
+                              <small style={{ overflowWrap: "anywhere" }}>
+                                Mensaje fila_{id}
+                              </small>
+                              {issue && (
+                                <small>{googleIssues[issue] || issue}</small>
+                              )}
+                              {state === "review" &&
+                                button(
+                                  "resolve_google",
+                                  id,
+                                  "Cerrar incidencia",
+                                  "link",
+                                )}
+                            </div>
+                          ))}
+                      </details>
+                    )}
                   {!!c.sender && s.mail?.some((a) => a[0] === c.id) && (
                     <details>
                       <summary>Seguimiento del correo</summary>
@@ -607,8 +684,9 @@ export function MessagesPanel(props: PanelProps) {
               {Object.entries(channels)
                 .filter(
                   ([k]) =>
-                    mode !== "publish" ||
-                    !["email", "sms", "whatsapp"].includes(k),
+                    k !== "google_wallet" &&
+                    (mode !== "publish" ||
+                      !["email", "sms", "whatsapp"].includes(k)),
                 )
                 .map(([k, label]) =>
                   check(
@@ -617,6 +695,25 @@ export function MessagesPanel(props: PanelProps) {
                     mode === "publish" ? k === "inbox" : pref.includes(k),
                     k,
                   ),
+                )}
+              {s.google_wallet?.class_id &&
+                (mode === "publish" || s.google_wallet.eligible) && (
+                  <div className="note stack">
+                    {check(
+                      mode === "publish"
+                        ? "Publicar en Google Wallet y solicitar notificación"
+                        : "Autorizo mensajes en mi pase de Google Wallet",
+                      "channels",
+                      mode === "preferences" && s.google_wallet.active,
+                      "google_wallet",
+                    )}
+                    <small>
+                      Todos los que hayan guardado el pase podrán leer el aviso.{" "}
+                      {mode === "publish"
+                        ? "Usa solo información relacionada con el carnet y evita datos personales. Elige un único canal de pases. Se admiten tres avisos en 24 horas y diez mensajes en el pase."
+                        : "Si desactivas este canal, los mensajes ya publicados permanecerán en el pase."}
+                    </small>
+                  </div>
                 )}
               {s.push && (
                 <p className="hint">
@@ -645,13 +742,19 @@ export function MessagesPanel(props: PanelProps) {
               )}
             </>
           )}
-          {(mode === "resolve_mail" || mode === "resolve_phone") && (
+          {(mode === "resolve_mail" ||
+            mode === "resolve_phone" ||
+            mode === "resolve_google") && (
             <>
               <p>
                 Revisa el envío en{" "}
-                {mode === "resolve_mail" ? "Resend" : "Twilio"} antes de cerrar
-                la incidencia. El cierre queda registrado y conserva el
-                historial sin reenviar el mensaje.
+                {mode === "resolve_google"
+                  ? "Google Wallet"
+                  : mode === "resolve_mail"
+                    ? "Resend"
+                    : "Twilio"}{" "}
+                antes de cerrar la incidencia. El cierre queda registrado y
+                conserva el historial sin reenviar el mensaje.
               </p>
               <small style={{ overflowWrap: "anywhere" }}>{key}</small>
               <label>

@@ -4,6 +4,7 @@ export type Campaign = Template & {
   id: string;
   segment: string;
   sender: string;
+  google_class: string;
   sms_route: string;
   whatsapp_route: string;
   channels: string;
@@ -34,6 +35,18 @@ export type State = {
   campaigns: Campaign[];
   stats: [string, string, string, number, number][];
   sender?: string | null;
+  google_wallet?: {
+    class_id: string | null;
+    eligible: boolean;
+    active: boolean;
+  };
+  google_deliveries?: [
+    campaign: string,
+    id: string,
+    status: string,
+    issue: string,
+    name: string,
+  ][];
   mail_pause?: number;
   twilio?: {
     sms: string | null;

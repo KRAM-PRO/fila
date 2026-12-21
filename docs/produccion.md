@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.16 Beta
+# Servicios de producción · Filà 0.15.17 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -262,6 +262,8 @@ FILA_GOOGLE_CLASS=<sufijo-de-la-clase>
 
 Reinicia Filà con `sudo systemctl restart fila`. El titular puede solicitar el pase desde su carnet. El servidor aplica el estado y saldo actuales al leer el QR.
 
+Si quieres enviar mensajes a quienes guardan el carnet, consulta [Mensajes directos en Google Wallet](#mensajes-directos-en-google-wallet). La emisión de un pase y el consentimiento para enviar mensajes son independientes.
+
 ### Estado y renovación de Wallet
 
 Abre **Administración de plataforma → Estado del sistema → Pases de Wallet**. Pulsa **Actualizar** tras cambiar los archivos. Si cambias variables de entorno, reinicia primero el servicio.
@@ -357,7 +359,7 @@ Crear el enlace no envía el mensaje. La aceptación del proveedor se muestra al
 
 ## Correo, SMS, WhatsApp y avisos de Wallet
 
-El buzón de Filà es interno. Para recibir notificaciones con Filà cerrada activa [Web Push](#avisos-web-push). Para las campañas por correo puedes habilitar Resend, un relé HTTPS propio o ambos. Para SMS y WhatsApp Business puedes elegir Twilio o el relé. Las actualizaciones de Wallet siguen utilizando el relé. Cada destinatario elige sus canales en **Comunicaciones → Preferencias**. El canal externo empieza desactivado para el usuario.
+El buzón de Filà es interno. Para recibir notificaciones con Filà cerrada activa [Web Push](#avisos-web-push). Para las campañas por correo puedes habilitar Resend, un relé HTTPS propio o ambos. Para SMS y WhatsApp Business puedes elegir Twilio o el relé. Para Wallet puedes enviar [mensajes directos a Google Wallet](#mensajes-directos-en-google-wallet) o utilizar la integración de tu relé. Los avisos de Apple Wallet requieren un relé que implemente esa integración. Cada destinatario elige sus canales en **Comunicaciones → Preferencias**. El canal externo empieza desactivado para el usuario.
 
 ### Preparar el servidor de comunicaciones
 
@@ -453,6 +455,37 @@ FILA_TWILIO_KEYS='{"<Account SID AC>":{"key":"<API Key SID SK>","secret":"<secre
 **Seguimiento de SMS y WhatsApp** muestra el último estado comunicado por el proveedor. Un mensaje aceptado puede seguir en cola y un mensaje enviado al operador puede carecer de confirmación de entrega. Filà consulta cada referencia hasta diez veces durante las primeras 24 horas. La lectura depende de los ajustes del destinatario en WhatsApp. Consulta la [lista de estados de Twilio](https://www.twilio.com/docs/messaging/api/message-resource#message-status-values) para interpretar los acuses.
 
 Si se interrumpe una petición de envío, busca el mensaje en la consola del proveedor antes de volver a publicarlo. Filà deja las respuestas ambiguas para revisión manual. **Cerrar incidencia** registra la resolución y conserva el historial sin reenviar. Revisa los avisos programados antes de cambiar de cuenta, remitente, plantilla o prefijos. Un cambio en esos datos detiene los envíos afectados para revisión.
+
+### Mensajes directos en Google Wallet
+
+La opción publica el comunicado en el pase genérico de cada socio que autorice el envío. Google puede mostrar una notificación en el móvil si el usuario la ha habilitado. **Todas las personas que hayan guardado el mismo pase pueden leer sus mensajes.** Utiliza solo contenido relacionado con el carnet y evita saldos, datos personales o información confidencial.
+
+**Configuración del servidor**
+
+1. Configura [la emisión de pases](#carnets-en-apple-wallet-y-google-wallet), habilita la API de Google Wallet y autoriza una [cuenta de servicio](https://developers.google.com/wallet/generic/getting-started/auth/rest) para el emisor. El proceso de envíos necesita acceso de lectura al pase y permiso para [añadir mensajes](https://developers.google.com/wallet/reference/rest/v1/genericobject/addmessage). Utiliza el alcance `https://www.googleapis.com/auth/wallet_object.issuer`.
+2. Sigue [Preparar el servidor de comunicaciones](#preparar-el-servidor-de-comunicaciones). Conserva `FILA_RELAY_KEY`. Coloca `FILA_GOOGLE_ISSUER` y `FILA_GOOGLE_CLASS` en `/etc/fila/cola.env` para que los lean ambos servicios. Si ya están en `fila.env`, mueve esas dos variables y conserva allí `FILA_GOOGLE_KEY_FILE`. Autoriza expresamente las cábilas que usarán el envío directo.
+
+```ini
+FILA_GOOGLE_ISSUER=<número-del-emisor>
+FILA_GOOGLE_CLASS=<sufijo-de-la-clase>
+FILA_GOOGLE_NOTIFY_ORGS=la-estrella,la-torre
+```
+
+3. En `/etc/fila/canales.env` añade la ruta absoluta de la credencial de envío. Puede ser una cuenta de servicio independiente con permisos en el mismo emisor. Conserva el JSON fuera del programa, como archivo regular de usuario `fila` y modo `0600`. El proceso de envíos necesita poder leerlo.
+
+```ini
+FILA_GOOGLE_NOTIFY_KEY_FILE=/etc/fila/wallet/mensajes.json
+```
+
+4. Permite HTTPS de salida a `oauth2.googleapis.com` y `walletobjects.googleapis.com` y sigue [Activar los envíos](#activar-los-envíos). El proceso de envío solicita un [token de acceso de corta duración](https://developers.google.com/identity/protocols/oauth2/service-account). Las claves de Google Wallet y las del acceso con Google se configuran por separado.
+
+**Uso en la cábila**
+
+- El socio adulto guarda el pase y abre **Comunicaciones → Preferencias → Editar**. Marca **Autorizo mensajes en mi pase de Google Wallet** y guarda. La autorización se vincula al carnet y a la clase del emisor. Si cambia el QR del carnet o la clase, guarda el nuevo pase y vuelve a autorizarlo. El permiso del antiguo relé no activa el envío directo.
+- En **Comunicaciones → Comunicados → Redactar** elige la audiencia, escribe el texto y selecciona **Publicar en Google Wallet y solicitar notificación**. Puedes combinarlo con el buzón interno. Elige un único canal para el pase, directo o por relé.
+- Filà comprueba la autorización y el estado del carnet. Después consulta en Google si el pase sigue activo, tiene usuarios y coincide con el identificador, la clase y el QR previstos. Solo se añade un mensaje al objeto individual. El administrador puede consultar el resultado en **Seguimiento de Google Wallet**.
+- Google admite [hasta tres notificaciones por pase en 24 horas](https://developers.google.com/wallet/generic/use-cases/trigger-push-notifications) y [diez mensajes en cada objeto](https://developers.google.com/wallet/reference/rest/v1/genericobject). Filà cuenta sus propios envíos y reservas. Otros sistemas pueden haber consumido parte de ese límite. Si el historial está completo, revísalo con el emisor. Filà conserva los mensajes existentes.
+- Si la respuesta de publicación se pierde, comprueba la referencia `fila_…` en el pase y registra la resolución en **Cerrar incidencia**. Filà evita repetir automáticamente esa publicación. Los fallos temporales anteriores a la publicación y las respuestas de límite de solicitudes admiten hasta cuatro intentos en 24 horas. Retirar el canal o cancelar la campaña detiene los trabajos en cola. Los mensajes ya añadidos permanecen en el pase.
 
 ### Relé HTTPS del operador
 

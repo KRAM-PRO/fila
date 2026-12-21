@@ -1,14 +1,14 @@
-# Filà 0.15.16 Beta · Despliegue en producción
+# Filà 0.15.17 Beta · Despliegue en producción
 
 Instala Filà en un servidor **Linux x86-64** (amd64). La aplicación se entrega con la web, el servidor Rust, SQLite, Node y el agente de tickets. Los socios acceden desde el navegador por HTTPS. El primer acceso se hace en privado para que solo el responsable del servidor pueda crear la cuenta administradora.
 
-[Descargar el instalador](https://github.com/KRAM-PRO/fila/releases/download/v0.15.16/Fila-0.15.16-Linux-x86_64.run) · [SHA-256](https://github.com/KRAM-PRO/fila/releases/download/v0.15.16/Fila-0.15.16-Linux-x86_64.run.sha256) · [Configurar los servicios externos](produccion.md) · [Caja Rural y otros bancos](bancos.md)
+[Descargar el instalador](https://github.com/KRAM-PRO/fila/releases/download/v0.15.17/Fila-0.15.17-Linux-x86_64.run) · [SHA-256](https://github.com/KRAM-PRO/fila/releases/download/v0.15.17/Fila-0.15.17-Linux-x86_64.run.sha256) · [Configurar los servicios externos](produccion.md) · [Caja Rural y otros bancos](bancos.md)
 
 | Componente | Ubicación |
 |---|---|
 | Web y API | `127.0.0.1:3275` y `127.0.0.1:4275` |
 | Acceso de los usuarios | `https://fila.ejemplo.es`, sustituido por tu dominio |
-| Programa | `/opt/fila` apunta a `/opt/fila-0.15.16` |
+| Programa | `/opt/fila` apunta a `/opt/fila-0.15.17` |
 | Configuración privada | `/etc/fila/fila.env` |
 | Datos y clave de cifrado | `/var/lib/fila/local/` |
 | Arranque automático | `fila.service` |
@@ -37,15 +37,15 @@ Usa un directorio de trabajo privado. La suma comprueba la integridad del archiv
 
 ```sh
 umask 077
-base=https://github.com/KRAM-PRO/fila/releases/download/v0.15.16
-pkg=Fila-0.15.16-Linux-x86_64.run
+base=https://github.com/KRAM-PRO/fila/releases/download/v0.15.17
+pkg=Fila-0.15.17-Linux-x86_64.run
 curl -fLO "$base/$pkg"
 curl -fLO "$base/$pkg.sha256"
 sha256sum -c "$pkg.sha256" &&
-  sudo sh "$pkg" --destino /opt/fila-0.15.16
-sudo chown -R root:fila /opt/fila-0.15.16
-sudo chmod -R g+rX,o-rwx /opt/fila-0.15.16
-sudo ln -sT /opt/fila-0.15.16 /opt/fila
+  sudo sh "$pkg" --destino /opt/fila-0.15.17
+sudo chown -R root:fila /opt/fila-0.15.17
+sudo chmod -R g+rX,o-rwx /opt/fila-0.15.17
+sudo ln -sT /opt/fila-0.15.17 /opt/fila
 sudo install -m 0644 /opt/fila/fila.service /etc/systemd/system/fila.service
 sudo systemctl daemon-reload
 ```
@@ -113,7 +113,7 @@ Entra por tu dominio y abre **Nueva cábila**. Introduce el nombre, el identific
 1. En **Configuración → Icono y color** sube el escudo y elige el color principal. En **Diseño y textos** ajusta el carnet y los documentos. Consulta la [guía de identidad y dominio](produccion.md#identidad-de-la-cábila). En **Cobros** elige los métodos de pago.
 2. En **Cobros y banco** define las cuotas, plazos y puntos. Para domiciliaciones, registra la cuenta de cobro y los mandatos firmados. Consulta la [guía de banca y Ruralvía](bancos.md).
 3. Prepara artículos, stock y turnos. Invita a los responsables de la cábila. Puedes habilitar el [acceso y las invitaciones por correo](produccion.md#acceso-e-invitaciones-por-correo) y el [inicio de sesión con Google y Apple](produccion.md#acceso-con-google-y-apple). Cuando una cuenta de la entidad asuma la administración, la cuenta central dejará de tener acceso directo a sus datos.
-4. Para avisar a los socios puedes configurar [Web Push en móviles y ordenadores](produccion.md#avisos-web-push), el [correo directo con Resend](produccion.md#correo-directo-con-resend), [SMS y WhatsApp Business con Twilio](produccion.md#sms-y-whatsapp-business-con-twilio) o un relé propio. Activa solo los servicios contratados siguiendo la [guía de TPV, Wallet, mensajería y dispositivos](produccion.md). La instalación inicial no envía comunicaciones externas ni inicia cobros por tarjeta. Para vender puntos sigue los pasos de [activación de recargas](produccion.md#recargas-por-tpv). Activa por separado los [pedidos por TPV](produccion.md#pedidos-por-tpv) en la carta móvil y en barra.
+4. Para avisar a los socios puedes configurar [mensajes en Google Wallet](produccion.md#mensajes-directos-en-google-wallet), [Web Push en móviles y ordenadores](produccion.md#avisos-web-push), el [correo directo con Resend](produccion.md#correo-directo-con-resend), [SMS y WhatsApp Business con Twilio](produccion.md#sms-y-whatsapp-business-con-twilio) o un relé propio. Activa solo los servicios contratados siguiendo la [guía de TPV, Wallet, mensajería y dispositivos](produccion.md). La instalación inicial no envía comunicaciones externas ni inicia cobros por tarjeta. Para vender puntos sigue los pasos de [activación de recargas](produccion.md#recargas-por-tpv). Activa por separado los [pedidos por TPV](produccion.md#pedidos-por-tpv) en la carta móvil y en barra.
 
 ## Operación diaria
 
@@ -130,9 +130,9 @@ Los dos primeros comandos muestran el estado y el registro. Usa el tercero tras 
 1. Planifica una ventana de mantenimiento. Si el relé está activo, detén `fila-canales.timer` y `fila-canales.service`. Detén Filà con `sudo systemctl stop fila`.
 2. Conserva una copia cifrada de `/var/lib/fila` y `/etc/fila`, con permisos y propietarios. Incluye la base SQLite, los archivos auxiliares que existan y **`fila.key`**. Protege una copia separada de la clave. Para PostgreSQL conserva también una copia coherente hecha con las herramientas del motor. Guarda las copias fuera del servidor y mantén una política de recuperación.
 3. Para migrar desde una instalación por usuario, conserva el perfil de producción completo. La ruta habitual es `~/.local/share/fila/local/`. Con el servicio detenido copia ese directorio al destino vacío `/var/lib/fila/local/`, conserva su clave y asigna `fila:fila` con directorios `0700` y archivos `0600`. Configura el mismo motor y crea el administrador en privado solo si la base está vacía.
-4. Instala la nueva versión en una carpeta distinta de `/opt`, con los permisos del paso 2. Cambia el enlace `/opt/fila` con `sudo ln -sfnT /opt/fila-0.15.16 /opt/fila` para esta versión. Actualiza la unidad de systemd, revisa los cambios de Nginx y conserva la configuración privada.
+4. Instala la nueva versión en una carpeta distinta de `/opt`, con los permisos del paso 2. Cambia el enlace `/opt/fila` con `sudo ln -sfnT /opt/fila-0.15.17 /opt/fila` para esta versión. Actualiza la unidad de systemd, revisa los cambios de Nginx y conserva la configuración privada.
 5. Ejecuta `sudo systemctl daemon-reload` y `sudo systemctl start fila`. El arranque aplica las migraciones. Reactiva el temporizador si procede. Para retroceder, recupera juntos el programa, la base y la clave de la misma copia antes de reabrir el acceso.
 
 ## Otros supervisores de Linux
 
-Puedes usar un supervisor que ejecute `/opt/fila/fila servicio` en primer plano como usuario `fila`, con `FILA_HOME=/var/lib/fila`, máscara `0077` y las variables privadas de los pasos 3 y 4. Configura el reinicio automático y la entrega de SIGTERM al detenerlo. El programa no lee por sí solo el archivo de systemd. El supervisor debe inyectar el entorno. En una instalación sin privilegios, `sh Fila-0.15.16-Linux-x86_64.run` extrae el programa en `~/.local/opt/fila-0.15.16` y `fila iniciar` arranca en la interfaz local.
+Puedes usar un supervisor que ejecute `/opt/fila/fila servicio` en primer plano como usuario `fila`, con `FILA_HOME=/var/lib/fila`, máscara `0077` y las variables privadas de los pasos 3 y 4. Configura el reinicio automático y la entrega de SIGTERM al detenerlo. El programa no lee por sí solo el archivo de systemd. El supervisor debe inyectar el entorno. En una instalación sin privilegios, `sh Fila-0.15.17-Linux-x86_64.run` extrae el programa en `~/.local/opt/fila-0.15.17` y `fila iniciar` arranca en la interfaz local.

@@ -31,11 +31,23 @@ if (process.env.FILA_PUSH_FILE || process.env.FILA_PUSH_CONTACT) {
     );
   }
 }
+let googleModule, google;
+if (process.env.FILA_GOOGLE_NOTIFY_KEY_FILE) {
+  try {
+    googleModule = await import("./google-wallet.mjs");
+    google = await googleModule.configure(process.env);
+  } catch {
+    paused = true;
+    console.error(
+      "Google Wallet en pausa. Revisa la clave de la cuenta de servicio y la clase.",
+    );
+  }
+}
 const relay = !!(token && endpoint && https(endpoint));
 if (
   !key ||
   key.length < 32 ||
-  (!relay && !resend && !twilio && !push) ||
+  (!relay && !resend && !twilio && !push && !google) ||
   (!!(token || endpoint) && !relay) ||
   (resend && !/^re_[a-zA-Z0-9_-]+$/.test(resend))
 )
@@ -122,6 +134,7 @@ async function mail(message) {
 // An empty queue or a provider error removes that driver for this run.
 const drivers = [
   ...(push ? ["web_push"] : []),
+  ...(google ? ["google_wallet"] : []),
   ...(resend ? ["resend"] : []),
   ...(relay ? [""] : []),
   ...(twilio ? ["twilio", "twilio_status"] : []),
@@ -131,11 +144,13 @@ for (let n = 0; n < 100 && drivers.length; n++) {
   let message;
   try {
     message = await job(
-      driver === "web_push"
-        ? { driver, reference: push.publicKey }
-        : driver
-          ? { driver }
-          : {},
+      driver === "google_wallet"
+        ? { driver, reference: google.classId }
+        : driver === "web_push"
+          ? { driver, reference: push.publicKey }
+          : driver
+            ? { driver }
+            : {},
     );
   } catch {
     paused = true;
@@ -146,7 +161,14 @@ for (let n = 0; n < 100 && drivers.length; n++) {
   if (!message.skipped) {
     if ((message.driver || "") !== driver || !uuid.test(message.id))
       throw Error("Ruta de comunicación no válida.");
-    if (driver === "web_push") {
+    if (driver === "google_wallet") {
+      const ack = await googleModule.exchange(message, google);
+      await job(ack);
+      proceed = !["network", "limited", "configuration", "unknown"].includes(
+        ack.issue,
+      );
+      await delay(250);
+    } else if (driver === "web_push") {
       const ack = await pushModule.exchange(message, push);
       await job(ack);
       proceed = !["limited", "configuration", "service", "network"].includes(
