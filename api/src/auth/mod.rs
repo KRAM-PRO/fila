@@ -28,6 +28,7 @@ pub mod inventory;
 mod keys;
 pub mod ops;
 pub mod platform;
+pub mod pos;
 pub mod team;
 pub mod wallet;
 pub type Result<T> = std::result::Result<T, Problem>;

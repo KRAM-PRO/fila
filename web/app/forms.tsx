@@ -488,11 +488,13 @@ export function Wallet({
   );
 }
 export function Items({
+  data,
   guest = false,
   items,
   edit,
   cart,
 }: {
+  data?: Data;
   items: Item[];
   guest?: boolean;
   edit?: (i: Item) => void;
@@ -519,7 +521,15 @@ export function Items({
           >
             <div className="line">
               <span className={"itemIcon " + i.category}>
-                <Icon size={25} />
+                {data?.pos?.photos[i.id] ? (
+                  <img
+                    className="item-image"
+                    src={"data:image/png;base64," + data.pos.photos[i.id]}
+                    alt=""
+                  />
+                ) : (
+                  <Icon size={25} />
+                )}
               </span>
               {cart ? (
                 <span className="add">{cart[i.id] || <Plus size={16} />}</span>
@@ -532,7 +542,17 @@ export function Items({
               {i.category} ·{" "}
               {guest ? (i.stock ? "Disponible" : "Agotado") : i.stock + " uds."}
             </small>
-            <b>{i.cost} pt</b>
+            {data?.inventory?.products[i.id]?.allergens && (
+              <small>
+                Alérgenos · {data.inventory.products[i.id].allergens}
+              </small>
+            )}
+            <b>
+              {i.cost} pt{" "}
+              {data?.inventory?.products[i.id]?.price
+                ? " · " + money(data.inventory.products[i.id].price)
+                : ""}
+            </b>
           </button>
         );
       })}
@@ -599,198 +619,5 @@ export function Scanner({ onRead }: { onRead: (token: string) => void }) {
     <p className="hint">Cámara no disponible. Pega el código de un carnet.</p>
   ) : (
     <video ref={video} muted playsInline />
-  );
-}
-export function Bar({
-  data,
-  items: base,
-  members,
-  fees,
-  save,
-  busy,
-  archived,
-}: Props & { data: Data; items: Item[]; members: Member[]; fees: Fee[] }) {
-  const [site, selectSite] = useState("main");
-  const items = base.map((i) => ({
-    ...i,
-    stock: data.inventory?.locations[site]?.[i.id] ?? i.stock,
-  }));
-  const [cart, set] = useState<Record<string, number>>({}),
-    [pass, identify] = useState(""),
-    [pin, setPin] = useState(""),
-    [camera, scan] = useState(false),
-    [key, setKey] = useState(id);
-  function token(s: string) {
-    identify(s.trim());
-    setPin("");
-    scan(false);
-    setKey(id());
-  }
-  function adjust(i: Item, qty: number) {
-    const next = { ...cart };
-    next[i.id] = (next[i.id] || 0) + qty;
-    if (!next[i.id]) delete next[i.id];
-    set(next);
-    setKey(id());
-  }
-  const lines = items.filter((i) => cart[i.id]),
-    cost = lines.reduce((n, i) => n + i.cost * cart[i.id], 0);
-  const m = members.find((x) => x.pass === pass),
-    f = fees.find((x) => x.household === m?.household);
-  const restriction =
-    m?.minor && lines.some((i) => i.category === "Alcohol")
-      ? "Venta de alcohol bloqueada para menores."
-      : m && data.purse?.balances[m.id]?.blocked
-        ? "Carnet bloqueado."
-        : m && data.purse?.balances[m.id]?.total < cost
-          ? "Puntos insuficientes."
-          : "";
-  async function charge(e: FormEvent) {
-    e.preventDefault();
-    if (
-      await save(
-        { action: "sale", cart, pass, key, pin, site },
-        "Venta registrada · " + cost + " puntos",
-      )
-    ) {
-      set({});
-      token("");
-    }
-  }
-  return (
-    <div className="bar">
-      <Items
-        items={items}
-        cart={cart}
-        edit={archived || busy ? undefined : (i) => adjust(i, 1)}
-      />
-      <form className="card padding basket" onSubmit={charge}>
-        {data.inventory?.sites &&
-          Object.keys(data.inventory.sites).length > 1 && (
-            <label>
-              Barra
-              <select
-                value={site}
-                disabled={busy}
-                onChange={(e) => {
-                  selectSite(e.target.value);
-                  set({});
-                  token("");
-                }}
-              >
-                {Object.entries(data.inventory.sites).map(([k, t]) => (
-                  <option key={k} value={k}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        <div className="line">
-          <h2>Pedido</h2>
-          {cost > 0 && (
-            <button
-              type="button"
-              aria-label="Vaciar cesta"
-              onClick={() => {
-                set({});
-                setKey(id());
-              }}
-            >
-              <Trash2 size={17} />
-            </button>
-          )}
-        </div>
-        {lines.map((i) => (
-          <div key={i.id} className="line">
-            <span>{i.label}</span>
-            <div className="qty">
-              <button
-                type="button"
-                aria-label={"Quitar " + i.label}
-                onClick={() => adjust(i, -1)}
-              >
-                <Minus size={14} />
-              </button>
-              {cart[i.id]}
-              <button
-                type="button"
-                aria-label={"Añadir " + i.label}
-                disabled={i.stock <= cart[i.id]}
-                onClick={() => adjust(i, 1)}
-              >
-                <Plus size={14} />
-              </button>
-            </div>
-            <b>{cart[i.id] * i.cost} pt</b>
-          </div>
-        ))}
-        {!cost && (
-          <p className="hint">Toca un producto para añadirlo al pedido.</p>
-        )}
-        <div className="line subtotal">
-          Total <strong>{cost} pt</strong>
-        </div>
-        {!archived && (
-          <>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => scan(!camera)}
-            >
-              <Camera size={18} />
-              {camera ? "Cerrar cámara" : "Escanear QR"}
-            </button>
-            {camera && <Scanner onRead={token} />}
-            <input
-              placeholder="Pegar código del carnet"
-              aria-label="Código del carnet"
-              value={pass}
-              onChange={(e) => token(e.target.value)}
-            />
-            {members.length > 0 && (
-              <Select
-                label="Usar carnet de prueba"
-                value={m?.pass || ""}
-                onChange={token}
-              >
-                <option value="">Usar carnet de prueba</option>
-                {members.map((p) => (
-                  <option value={p.pass} key={p.id}>
-                    {memberLabel(p)}
-                  </option>
-                ))}
-              </Select>
-            )}
-            {m && f && (
-              <div className="note">
-                {m.fullname} · {data.purse?.balances[m.id]?.total ?? f.balance}{" "}
-                pt {m.minor ? "· Menor" : ""}
-              </div>
-            )}
-            {pass && (
-              <input
-                type="password"
-                autoComplete="new-password"
-                aria-label="PIN del carnet"
-                placeholder="PIN si lo requiere el carnet"
-                maxLength={6}
-                inputMode="numeric"
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-              />
-            )}
-            {restriction && <div className="error">{restriction}</div>}
-            <button
-              disabled={!pass || !cost || !!restriction || busy}
-              className="primary"
-            >
-              <ScanLine size={18} />
-              Cobrar {cost} pt
-            </button>
-          </>
-        )}
-      </form>
-    </div>
   );
 }

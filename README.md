@@ -53,6 +53,12 @@ Las barras y almacenes tienen existencias independientes. Filà permite registra
 
 La administración puede comparar precios, preparar pedidos, registrar albaranes, adjuntar documentos, revisar el texto reconocido en macOS y liquidar fianzas, sobrantes y pagos. La previsión semanal se basa en los consumos registrados durante los últimos 30 días.
 
+### Caja, comandas y pedidos móviles
+
+El terminal admite puntos, efectivo, tarjeta simulada y pagos mixtos, con equivalencia y redondeo configurables. Cada ubicación puede abrir una caja, registrar un fondo inicial, consultar y reimprimir tickets y cerrar con un arqueo. La administración puede devolver una venta y decidir si repone las existencias.
+
+Los socios pueden consultar la carta y los alérgenos, pedir desde el móvil o abrir el enlace QR de una mesa. La cocina recibe comandas por zona y puede modificar las indicaciones y actualizar el estado de cada preparación. La pantalla de recogida muestra los números de pedido sin identificar a los clientes.
+
 ### Administración de la plataforma
 
 - Alta, suspensión y reactivación de cábilas, con módulos configurables por entidad.

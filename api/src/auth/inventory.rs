@@ -371,19 +371,29 @@ pub(crate) async fn overview(
         }
         specs.insert(item.id.clone(),json!({"price":a.price,"zone":a.zone,"allergens":a.allergens,"controlled":a.controlled}));
     }
-    if r.catalog || r.bar || r.kitchen {
+    if r.catalog || r.bar || r.kitchen || r.cash || r.wallet || r.guest {
         for k in s.sites.keys() {
             locations.insert(
                 k.clone(),
                 s.skus
                     .keys()
-                    .map(|i| (i.clone(), s.stock(k, i)))
+                    .filter(|i| r.catalog || !i.starts_with("mat-"))
+                    .map(|i| {
+                        (
+                            i.clone(),
+                            if r.catalog || r.kitchen || r.bar {
+                                s.stock(k, i)
+                            } else {
+                                i64::from(s.stock(k, i) > 0)
+                            },
+                        )
+                    })
                     .collect::<Map<_, _>>(),
             );
         }
     }
     let mut value = json!({"products":specs,"locations":locations});
-    if r.catalog || r.bar || r.kitchen {
+    if r.catalog || r.bar || r.kitchen || r.cash || r.wallet || r.guest {
         value["sites"] = json!(s.sites);
     }
     if r.catalog {
@@ -840,4 +850,20 @@ pub(crate) async fn renew(c: &mut AnyConnection, o: &str, old: i64, y: i64) -> R
     s.lots.clear();
     s.orders.clear();
     save(c, o, y, "stock", &s).await
+}
+pub(crate) async fn restore(c: &mut AnyConnection, o: &str, y: i64, ticket: &str) -> Result<()> {
+    let mut s = Stock::load(c, o, y).await?;
+    let rows:Vec<String>=sqlx::query_scalar("SELECT details FROM warehouse_event WHERE org=$1 AND yr=$2 AND operation=$3 AND reason='Venta'").bind(o).bind(y).bind(ticket).fetch_all(&mut *c).await?;
+    let mut db = Db {
+        c,
+        o,
+        y,
+        key: ticket,
+    };
+    for data in rows {
+        for lot in decode::<Vec<Batch>>(&data)? {
+            s.add(&mut db, lot, "Anulación").await?;
+        }
+    }
+    s.persist(&mut db).await
 }

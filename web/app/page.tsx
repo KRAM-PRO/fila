@@ -31,6 +31,9 @@ import {
   Contact,
   Landmark,
   Warehouse,
+  ChefHat,
+  ReceiptText,
+  Smartphone,
 } from "lucide-react";
 import {
   api,
@@ -56,7 +59,7 @@ import {
   matches,
 } from "./common";
 import { Scene } from "./scene";
-import { Enrol, Payment, Product, Wallet, Bar, Items, Save } from "./forms";
+import { Enrol, Payment, Product, Wallet, Items, Save } from "./forms";
 
 import {
   Config,
@@ -81,6 +84,7 @@ import { Billing } from "./billing";
 import type { BillResult } from "./billing-model";
 import { PointTools } from "./points";
 import { InventoryPanel } from "./inventory";
+import { Terminal, Counter, Kitchen } from "./pos";
 const screens = [
   ["Resumen", LayoutDashboard],
   ["Socios y cuotas", Users],
@@ -96,6 +100,9 @@ const screens = [
   ["Temporadas y eventos", CalendarDays],
   ["Cobros y banco", Landmark],
   ["Almacén y compras", Warehouse],
+  ["Caja y tickets", ReceiptText],
+  ["Cocina", ChefHat],
+  ["Pedir desde el móvil", Smartphone],
 ] as const;
 type Form = "payment" | "enrol" | "product" | null;
 const blankItem: Item = {
@@ -270,22 +277,32 @@ function Workspace() {
     !!data.club.events,
     r.admin,
     r.catalog,
+    r.cash || r.admin || r.bar,
+    r.kitchen || r.admin || r.bar,
+    r.wallet &&
+      !!r.member &&
+      members.some((m) => m.id === r.member && !!m.pass),
   ];
-  const defaultScreen = r.admin
-    ? 0
-    : r.bar
-      ? 6
-      : r.cash
-        ? 1
-        : pages[5]
-          ? 5
-          : r.gate
-            ? 10
-            : pages[3]
-              ? 3
-              : pages[11]
-                ? 11
-                : 8;
+  const defaultScreen =
+    pages[16] && new URLSearchParams(location.search).has("mesa")
+      ? 16
+      : r.kitchen && !r.admin
+        ? 15
+        : r.admin
+          ? 0
+          : r.bar
+            ? 6
+            : r.cash
+              ? 1
+              : pages[5]
+                ? 5
+                : r.gate
+                  ? 10
+                  : pages[3]
+                    ? 3
+                    : pages[11]
+                      ? 11
+                      : 8;
   const screen = pages[selected] ? selected : defaultScreen;
   const member =
     members.find((m) => m.id === person && (screen !== 5 || m.pass)) ||
@@ -350,6 +367,7 @@ function Workspace() {
         pending?: boolean;
         grant?: number;
         repeated?: boolean;
+        ticket?: number;
       }>(url(org, yr), body);
       setForm(null);
       try {
@@ -360,13 +378,15 @@ function Workspace() {
         setData(d);
         setIdx(i);
         message(
-          receipt?.repeated
-            ? "Operación ya registrada"
-            : receipt?.pending
-              ? "Recibo pendiente de confirmación"
-              : receipt?.grant
-                ? "Cuota completada · +" + receipt.grant + " puntos"
-                : msg,
+          receipt?.ticket
+            ? "Ticket #" + receipt.ticket + " · " + msg
+            : receipt?.repeated
+              ? "Operación ya registrada"
+              : receipt?.pending
+                ? "Recibo pendiente de confirmación"
+                : receipt?.grant
+                  ? "Cuota completada · +" + receipt.grant + " puntos"
+                  : msg,
         );
       } catch {
         setData(undefined);
@@ -538,8 +558,10 @@ function Workspace() {
             <small>Gestión</small>
           )}
           {[0, 1, 12, 11, 2, 3, 13, 7, 9].map(group)}
-          {(pages[5] || pages[6] || pages[10]) && <small>Operaciones</small>}
-          {[5, 6, 10].map(group)}
+          {(pages[5] || pages[6] || pages[10] || pages[14] || pages[15]) && (
+            <small>Operaciones</small>
+          )}
+          {[5, 16, 6, 14, 15, 10].map(group)}
         </nav>
         <nav className="bottom">
           {group(4)}
@@ -938,6 +960,7 @@ function Workspace() {
           )}
           {screen === 3 && (
             <Items
+              data={data}
               items={items}
               edit={archived || !r.catalog ? undefined : edit}
               guest={r.guest && !r.catalog && !r.kitchen && !r.bar}
@@ -973,13 +996,31 @@ function Workspace() {
               canPay={allowPayment}
             />
           )}
-          {screen === 6 && (
-            <Bar
-              {...controls}
-              items={items}
-              members={r.admin ? members.filter((m) => m.pass) : []}
-              fees={r.admin ? fees : []}
+          {(screen === 6 || screen === 16) && (
+            <Terminal
+              key={screen}
               data={data}
+              {...controls}
+              mobile={screen === 16}
+            />
+          )}
+          {screen === 14 && (
+            <Counter
+              data={data}
+              org={current}
+              archived={archived}
+              busy={busy}
+              submit={operate}
+            />
+          )}
+          {screen === 15 && (
+            <Kitchen
+              data={data}
+              org={current}
+              archived={archived}
+              busy={busy}
+              submit={operate}
+              refresh={() => setRefresh((v) => v + 1)}
             />
           )}
           {screen === 7 && (

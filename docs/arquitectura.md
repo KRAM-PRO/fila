@@ -1,6 +1,6 @@
 # Arquitectura de Filà
 
-## Versión local de la fase 8
+## Versión local de la fase 9
 
 El navegador utiliza un único origen local. Next.js sirve la interfaz y reenvía las peticiones de `/api` al proceso Axum. El backend controla precios en puntos, estado de la cuota, permisos de venta por edad y disponibilidad. SQLx ejecuta migraciones versionadas. La demo utiliza SQLite con claves foráneas activas y una conexión para serializar escrituras. La ruta de PostgreSQL emplea el mismo esquema, marcadores de parámetros numerados y tipos comunes.
 
@@ -73,7 +73,7 @@ Las migraciones 0003 y 0004 añaden cuentas y permisos sin regenerar las tablas 
 | Cajero | Consultar las cuotas y registrar cobros. Este rol por sí solo no da acceso a los QR. |
 | Camarero | Ver productos, leer el QR y cobrar en puntos. Sin listado de socios. |
 | Control de acceso | Validar nombre, minoría de edad y estado de la cuota por QR. |
-| Cocina | Consultar los productos y existencias. Las comandas corresponden a otra fase. |
+| Cocina | Consultar y actualizar comandas por zona y revisar disponibilidad y alérgenos. |
 | Invitado | Consultar la carta y disponibilidad. Las recargas y tickets corresponden a otra fase. |
 
 Se pueden combinar roles y delegar la edición de productos, los ajustes de la cábila y el alta de socios desde caja. Las sesiones de PIN están limitadas al terminal bloqueado y a los roles expresos de caja o barra. Los permisos adicionales y la administración quedan excluidos. El calendario de turnos sigue pendiente.
@@ -108,7 +108,7 @@ En SQLite, [VACUUM INTO](https://www.sqlite.org/lang_vacuum.html) genera una ins
 | Cuotas | Versionar las reglas por temporada, planes de vencimientos, titulares y personas cubiertas. Mantener el importe contratado aunque cambien las tarifas. |
 | Tesorería | Adaptadores por proveedor. Conciliar identificadores externos y extractos Norma 43 con pagos y recibos. Registrar devoluciones y correcciones como movimientos compensatorios. |
 | Monederos | Distinguir puntos por origen, vencimiento y titular. Aplicar primero el lote elegible que venza antes. Registrar transferencias con sus dos anotaciones. |
-| Barra y cocina | Guardar cada línea de venta con el precio aplicado. Descontar recetas y registrar consumos por almacén. Enviar comandas por zona después de confirmar la operación. |
+| Barra y cocina | Validar las impresoras, cajones y pantallas físicas en las ubicaciones de la cábila. |
 | Carnets y eventos | Emitir credenciales revocables por persona, entradas, pases de cartera y mensajes según preferencias y consentimiento. |
 | Conectividad | Designar la autoridad de saldo durante el evento. Al aislar un dispositivo aplicar bloqueo, límite de riesgo o reservas exclusivas antes de desconectarlo. Deduplicar los eventos pendientes en la reconexión. |
 | Infraestructura | Separar datos reales y de prueba, probar la paridad con PostgreSQL, ensayar migración y restauración en un entorno temporal, y preparar contenedores y despliegues reproducibles. |
@@ -141,3 +141,11 @@ La migración 0010 separa la configuración y los lotes por organización, tempo
 Cada movimiento tiene una fila de `warehouse_event`, con ubicación, cantidades, lotes afectados y operación de origen. Las ventas agrupan todos los ingredientes repetidos antes de descontarlos, se consumen primero los que caducan antes y se comprueba la edad también para recetas. La escritura comparte la transacción con el monedero. El precio y el coste del último envase se expresan en céntimos. La comparación de precios normaliza el tamaño del envase y excluye impuestos y transporte. El margen mostrado es el precio de venta menos el coste de sus ingredientes.
 
 La carga de catálogos anteriores crea lotes iniciales sin fecha de caducidad en la ubicación principal. Al renovar el catálogo se conservan las recetas, proveedores y ubicaciones. Los pedidos y movimientos permanecen en su temporada y el nuevo inventario comienza vacío.
+
+## Terminal, cajas y cocina
+
+La migración 0011 añade cajas, tickets con las líneas y precios aplicados, fotografías y comandas por zona. Los parámetros de venta se guardan por cábila, temporada y destino. La resolución sigue el orden de ubicación con evento, evento, ubicación y regla general. La equivalencia de un producto prevalece sobre su categoría. Los importes se expresan en céntimos. En la modalidad proporcional, para una unidad de precio en puntos P y precio en céntimos C, aplicar A puntos deja C × (P − A) / P céntimos antes de redondear. Cuando hay varias unidades se cubren primero las unidades completas.
+
+La acción de venta de `POST /api/demo/{org}/{yr}` verifica el importe esperado por el cliente, el QR, las restricciones de consumo, el estado de la caja y la capacidad de cocina. Una sola transacción actualiza stock, puntos, ticket y comanda. El pedido móvil se vincula a la ficha de la sesión. La confirmación de tarjeta es una simulación local. La devolución compensa los puntos en sus lotes originales y permite decidir si se recuperan los ingredientes. La aplicación conserva el ticket original con el motivo de la operación.
+
+`POST /api/pos/{org}/{yr}` administra la caja y los cambios de estado de la cocina. Las transiciones de una zona se registran con usuario y hora. La consulta pública `GET /api/board/{org}` solo devuelve número y estado agregado. El modo de cocina oculta los importes de los tickets. No se puede cerrar una temporada con una caja abierta o una comanda pendiente.

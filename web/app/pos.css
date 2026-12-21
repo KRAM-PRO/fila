@@ -1,0 +1,191 @@
+.pos .bar {
+  grid-template-columns: minmax(0, 1fr) minmax(290px, 32%);
+  gap: 18px;
+}
+.pos .bar > .stack {
+  min-width: 0;
+}
+.pos-methods,
+.product-filters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pos-methods button,
+.product-filters button {
+  border-radius: 8px;
+  padding: 9px 13px;
+  background: var(--faint);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+.pos-methods button {
+  flex: 1;
+  padding: 9px 5px;
+}
+.pos-methods [aria-pressed="true"],
+.product-filters [aria-pressed="true"] {
+  color: var(--link);
+  background: var(--soft);
+  border-color: var(--link);
+}
+.pos .basket {
+  gap: 14px;
+  min-width: 0;
+  max-height: calc(100vh - 38px);
+  overflow: auto;
+}
+.pos .item b {
+  font-size: 15px;
+}
+.pos-empty {
+  padding: 32px 0;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  color: var(--muted);
+}
+.pos-line {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.pos-line .split-input {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  font-size: 12px;
+}
+.pos-line .split-input input {
+  width: 75px;
+}
+.item-image {
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+  background: white;
+  border-radius: 12px;
+}
+.pos-total {
+  font-size: 16px;
+}
+.pos-total b {
+  color: var(--link);
+}
+.kitchen-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
+  gap: 18px;
+  align-items: start;
+}
+.kitchen-ticket {
+  border-top: 5px solid #d09140;
+}
+.kitchen-ticket.working {
+  border-color: #5386b9;
+}
+.kitchen-ticket.ready {
+  border-color: var(--link);
+}
+.kitchen-ticket strong {
+  font-size: 19px;
+}
+.kitchen-line {
+  font-size: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.kitchen-line p {
+  font-size: 14px;
+  color: #a03138;
+  background: #ffeded;
+  padding: 7px 10px;
+  border-radius: 8px;
+  margin-top: 8px;
+}
+.ticket-copy {
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.pickup {
+  margin: 0 auto;
+  max-width: 1180px;
+  padding: 6vw;
+}
+.pickup section {
+  margin: 35px 0;
+}
+.pickup section div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin-top: 18px;
+}
+.pickup b {
+  font-size: clamp(28px, 5vw, 60px);
+  padding: 10px 24px;
+  border-radius: 15px;
+  background: #dcece8;
+  color: #175344;
+}
+.pickup section:last-of-type b {
+  background: #e8e9e9;
+  color: #435151;
+}
+@media (max-width: 850px) {
+  .pos .bar {
+    grid-template-columns: 1fr;
+  }
+  .pos .basket {
+    position: static;
+    max-height: none;
+  }
+  .pos .bar .items {
+    grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr));
+    gap: 10px;
+  }
+  .pos .item {
+    padding: 13px;
+  }
+}
+@media print {
+  body:has(.ticket-copy) * {
+    visibility: hidden !important;
+  }
+  body:has(.ticket-copy) dialog {
+    position: fixed;
+    inset: 0 auto auto 0;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    width: 100%;
+    overflow: visible;
+  }
+  body:has(.ticket-copy) dialog::backdrop {
+    background: none;
+  }
+  body:has(.ticket-copy) .ticket-copy,
+  body:has(.ticket-copy) .ticket-copy * {
+    visibility: visible !important;
+  }
+  body:has(.ticket-copy) .ticket-copy {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    color: black;
+    background: white;
+    margin: 0;
+    padding: 2mm;
+    border: none;
+    font-size: 11pt;
+  }
+  body:has(.ticket-copy) .ticket-copy button {
+    display: none;
+  }
+}

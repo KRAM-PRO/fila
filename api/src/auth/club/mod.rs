@@ -3,7 +3,7 @@ use crate::{
     Member,
     write::{date, ensure},
 };
-mod calendar;
+pub(crate) mod calendar;
 mod families;
 use calendar::*;
 use families::*;

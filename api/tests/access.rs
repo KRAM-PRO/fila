@@ -371,5 +371,7 @@ mod club;
 mod billing;
 #[path = "access/inventory.rs"]
 mod inventory;
+#[path = "access/pos.rs"]
+mod pos;
 #[path = "access/wallet.rs"]
 mod wallet;

@@ -1,7 +1,7 @@
 use super::*;
 use serde::Deserialize;
 use std::collections::BTreeMap;
-use time::{Date, OffsetDateTime, macros::format_description};
+use time::{Date, macros::format_description};
 use uuid::Uuid;
 
 #[derive(Serialize, Deserialize)]
@@ -21,6 +21,8 @@ pub(crate) enum Action {
         cart: BTreeMap<String, i64>,
         #[serde(default = "primary_site")]
         site: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        options: Option<auth::pos::Options>,
     },
     Settings {
         accent: String,
@@ -117,8 +119,12 @@ pub(crate) async fn change(
             }
             "Cobro de cuota"
         }
-        Action::Sale { .. } => {
-            auth::require(rights.bar)?;
+        Action::Sale { options, .. } => {
+            auth::require(if options.as_ref().is_some_and(|v| v.mobile) {
+                rights.wallet
+            } else {
+                rights.bar
+            })?;
             "Venta de barra"
         }
         Action::Enrol { .. } => {
@@ -139,7 +145,7 @@ pub(crate) async fn change(
         .bind(yr)
         .fetch_one(&mut *tx)
         .await?;
-    let now = OffsetDateTime::now_utc();
+
     let mut payload = String::new();
     if let Action::Payment { key, .. } | Action::Sale { key, .. } = &action {
         payload = serde_json::to_string(&action).unwrap();
@@ -168,7 +174,7 @@ pub(crate) async fn change(
         }
     }
     let mut result = json!({"ok":true});
-    let entry = match action {
+    match action {
         Action::Payment {
             key,
             member,
@@ -191,7 +197,6 @@ pub(crate) async fn change(
                 &season,
             )
             .await?;
-            None
         }
         Action::Sale {
             key,
@@ -199,65 +204,25 @@ pub(crate) async fn change(
             cart,
             site,
             pin,
+            options,
         } => {
-            ensure(
-                !cart.is_empty() && cart.len() <= 80,
-                "La cesta debe contener entre 1 y 80 referencias.",
-            )?;
-            let m = auth::wallet::resolve(&mut tx, &org, yr, &pass).await?;
-            let mut products = vec![];
-            let mut total = 0;
-            let mut details = vec![];
-            let mut inventory = auth::inventory::Stock::load(&mut tx, &org, yr).await?;
-            for (id, qty) in cart.clone() {
-                ensure((1..=999).contains(&qty), "Cantidad no válida.")?;
-                let item = sqlx::query_as::<_, Item>(
-                    "SELECT * FROM demo_item WHERE org=$1 AND yr=$2 AND id=$3",
-                )
-                .bind(&org)
-                .bind(yr)
-                .bind(&id)
-                .fetch_one(&mut *tx)
-                .await?;
-                ensure(
-                    m.minor == 0 || !inventory.alcohol(&id),
-                    "No se puede vender alcohol a menores.",
-                )?;
-                if inventory.alcohol(&id) {
-                    products.push((id.clone(), "Alcohol".into()))
-                }
-                for k in inventory.skus[&id].recipe.keys() {
-                    products.push((k.clone(), inventory.skus[k].category.clone()));
-                }
-                products.push((item.id.clone(), item.category.clone()));
-                total += item.cost * qty;
-                details.push(format!("{qty} × {}", item.label));
-            }
-            inventory
-                .sell(&mut tx, &org, yr, &key, &site, &cart)
-                .await?;
-            auth::wallet::spend(
+            result = auth::pos::checkout(
                 &mut tx,
-                &org,
-                yr,
-                &m,
-                auth::wallet::Debit {
-                    operation: &key,
-                    points: total,
-                    target: 0,
-                    items: &products,
+                auth::pos::Checkout {
+                    o: &org,
+                    y: yr,
+                    key: &key,
+                    site: &site,
+                    pass: &pass,
                     pin: &pin,
+                    cart,
+                    options,
+                    u: &actor,
+                    r: &rights,
+                    digest: &payload,
                 },
             )
             .await?;
-            Some((
-                key,
-                m.id,
-                0_i64,
-                -total,
-                "Puntos".to_string(),
-                details.join(", "),
-            ))
         }
         Action::Settings {
             accent,
@@ -321,7 +286,6 @@ pub(crate) async fn change(
             .bind(yr)
             .execute(&mut *tx)
             .await?;
-            None
         }
         Action::Product {
             id,
@@ -355,7 +319,6 @@ pub(crate) async fn change(
                 let n=sqlx::query("UPDATE demo_item SET label=$1,category=$2,cost=$3 WHERE org=$4 AND yr=$5 AND id=$6 AND stock=$7").bind(label.trim()).bind(category).bind(cost).bind(&org).bind(yr).bind(id).bind(stock).execute(&mut *tx).await?.rows_affected();
                 ensure(n == 1, "Ha cambiado el stock. Actualiza antes de editar.")?;
             }
-            None
         }
         Action::Enrol {
             people,
@@ -381,24 +344,8 @@ pub(crate) async fn change(
                 },
             )
             .await?;
-            None
         }
     };
-    if let Some((key, member, cents, points, method, detail)) = entry {
-        sqlx::query("INSERT INTO demo_entry VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)")
-            .bind(&org)
-            .bind(yr)
-            .bind(key)
-            .bind(member)
-            .bind(now.unix_timestamp())
-            .bind(cents)
-            .bind(points)
-            .bind(method)
-            .bind(detail)
-            .bind(payload)
-            .execute(&mut *tx)
-            .await?;
-    }
     auth::audit(&mut tx, &actor.uid, &org, event).await?;
     tx.commit().await?;
     Ok(Json(result))

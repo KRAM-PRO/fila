@@ -65,8 +65,11 @@ struct Family {
     mode: String,
     expires: i64,
 }
-#[derive(FromRow, Serialize, Clone)]
+#[derive(FromRow, Serialize, Deserialize, Clone)]
 pub(crate) struct Lot {
+    #[serde(default)]
+    #[sqlx(default)]
+    reserved: i64,
     id: String,
     origin: String,
     remaining: i64,
@@ -399,6 +402,7 @@ impl Book<'_> {
                     until
                 };
                 let lot = Lot {
+                    reserved: 0,
                     id: id(),
                     origin: origin.into(),
                     remaining: n,
@@ -427,7 +431,7 @@ impl Book<'_> {
         let y = self.y;
         let (f, rec) = self.fee(m.household).await?;
         ensure(
-            rec != "debt" && (f.paid == f.due || self.p.pending != "block"),
+            rec != "debt" && (d.points == 0 || f.paid == f.due || self.p.pending != "block"),
             "Saldo insuficiente o cuota pendiente.",
         )?;
         let w = family(self.c, o, y, m.household).await?;
@@ -464,6 +468,9 @@ impl Book<'_> {
                 )?;
             }
         }
+        if d.points == 0 {
+            return Ok(());
+        }
         if a.daily > 0 || sent {
             let (out,sends):(i64,i64)=sqlx::query_as("SELECT CAST(COALESCE(SUM(-delta),0) AS BIGINT),CAST(COALESCE(SUM(CASE WHEN other>0 THEN -delta ELSE 0 END),0) AS BIGINT) FROM point_movement WHERE org=$1 AND yr=$2 AND member=$3 AND delta<0 AND instant>=$4").bind(o).bind(y).bind(m.id).bind(now()/86400*86400).fetch_one(&mut *self.c).await?;
             ensure(
@@ -475,6 +482,7 @@ impl Book<'_> {
         let mut lots:Vec<Lot>=sqlx::query_as("SELECT * FROM point_lot WHERE org=$1 AND yr=$2 AND member=$3 AND remaining>0 AND (expires=0 OR expires>$4) ORDER BY id").bind(o).bind(y).bind(m.id).bind(now()).fetch_all(&mut *self.c).await?;
         if fee > 0 && valid(w.expires) {
             lots.push(Lot {
+                reserved: 0,
                 id: String::new(),
                 origin: "fee".into(),
                 remaining: fee,
@@ -504,6 +512,9 @@ impl Book<'_> {
                     .bind(n)
                     .execute(&mut *self.c)
                     .await?;
+            }
+            if lot.id.is_empty() && !sent {
+                lot.reserved = n.min(a.reserved);
             }
             lot.remaining = n;
             if sent {
@@ -857,7 +868,7 @@ pub(crate) async fn overview(
     .await?;
     let mut lots: BTreeMap<i64, Vec<Lot>> = BTreeMap::new();
     for (member,id,origin,remaining,expires,meeting) in sqlx::query_as::<_,(i64,String,String,i64,i64,String)>("SELECT member,id,origin,remaining,expires,meeting FROM point_lot WHERE org=$1 AND yr=$2 AND remaining>0 ORDER BY expires").bind(o).bind(y).fetch_all(&mut *c).await?{
- lots.entry(member).or_default().push(Lot{id,origin,remaining,expires,meeting});
+ lots.entry(member).or_default().push(Lot{reserved:0,id,origin,remaining,expires,meeting});
  }
     let debts: Vec<i64> = sqlx::query_scalar(
         "SELECT household FROM fee_terms WHERE org=$1 AND yr=$2 AND recovery='debt'",
@@ -955,4 +966,53 @@ pub async fn issue(
     audit(&mut c, &u.uid, &o, &format!("Solicitud de pase · #{i}")).await?;
     c.commit().await?;
     Ok(Json(result))
+}
+pub(crate) async fn refund(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    key: &str,
+    i: i64,
+) -> Result<()> {
+    let (delta,parts):(i64,String)=sqlx::query_as("SELECT delta,parts FROM point_movement WHERE org=$1 AND yr=$2 AND member=$3 AND operation=$4 AND kind='Consumo'").bind(o).bind(y).bind(i).bind(key).fetch_one(&mut *c).await?;
+    let h: i64 =
+        sqlx::query_scalar("SELECT household FROM roster WHERE org=$1 AND yr=$2 AND id=$3")
+            .bind(o)
+            .bind(y)
+            .bind(i)
+            .fetch_one(&mut *c)
+            .await?;
+    let details: Vec<Lot> = decode(&parts)?;
+    for a in &details {
+        if a.id.is_empty() {
+            let n=sqlx::query("UPDATE demo_fee SET balance=balance+$4 WHERE org=$1 AND yr=$2 AND household=$3 AND paid=due").bind(o).bind(y).bind(h).bind(a.remaining).execute(&mut *c).await?.rows_affected();
+            if n == 0 {
+                sqlx::query("UPDATE fee_terms SET spent=spent-$4 WHERE org=$1 AND yr=$2 AND household=$3 AND spent>=$4").bind(o).bind(y).bind(h).bind(a.remaining).execute(&mut *c).await?;
+            }
+            let reserved = a.reserved;
+            if reserved > 0 && family(c, o, y, h).await?.mode != "shared" {
+                sqlx::query("UPDATE purse_person SET reserved=reserved+$4 WHERE org=$1 AND yr=$2 AND member=$3").bind(o).bind(y).bind(i).bind(reserved).execute(&mut *c).await?;
+            }
+        } else {
+            sqlx::query("UPDATE point_lot SET remaining=remaining+$4 WHERE org=$1 AND yr=$2 AND member=$3 AND id=$5").bind(o).bind(y).bind(i).bind(a.remaining).bind(&a.id).execute(&mut *c).await?;
+        }
+    }
+    Book {
+        c,
+        o,
+        y,
+        p: Rules::default(),
+    }
+    .movement(Move {
+        member: i,
+        delta: -delta,
+        kind: "Devolución",
+        cents: 0,
+        method: "Puntos",
+        meeting: "",
+        other: 0,
+        operation: key,
+        parts: &details,
+    })
+    .await
 }

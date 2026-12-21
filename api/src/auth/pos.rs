@@ -1,0 +1,723 @@
+use super::{ops::*, *};
+use crate::{Item, write::ensure};
+use std::collections::BTreeMap as Map;
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Rule {
+    points: bool,
+    cash: bool,
+    card: bool,
+    mixed: String,
+    rate: i64,
+    round: String,
+    kitchen: bool,
+    mobile: bool,
+    limit: i64,
+    starts: String,
+    ends: String,
+    table: bool,
+    pickup: bool,
+}
+impl Default for Rule {
+    fn default() -> Self {
+        Self {
+            points: true,
+            cash: true,
+            card: true,
+            mixed: "proportional".into(),
+            rate: 100,
+            round: "nearest".into(),
+            kitchen: false,
+            mobile: false,
+            limit: 30,
+            starts: "".into(),
+            ends: "".into(),
+            table: true,
+            pickup: true,
+        }
+    }
+}
+#[derive(Default, Serialize, Deserialize)]
+pub(crate) struct Config {
+    pub rules: Map<String, Rule>,
+    overrides: Map<String, Conversion>,
+    guest: Map<String, (i64, i64)>,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Conversion {
+    mixed: String,
+    rate: i64,
+    round: String,
+}
+impl Config {
+    fn active(&self, site: &str, meeting: &str) -> Rule {
+        self.rules
+            .get(&format!("{site}/{meeting}"))
+            .or_else(|| self.rules.get(&format!("*/{meeting}")))
+            .or_else(|| self.rules.get(&format!("{site}/")))
+            .or_else(|| self.rules.get("*/"))
+            .cloned()
+            .unwrap_or_default()
+    }
+}
+#[derive(Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Options {
+    pub method: String,
+    pub applied: Map<String, i64>,
+    pub expected: i64,
+    pub expected_points: i64,
+    pub meeting: String,
+    pub mobile: bool,
+    pub place: String,
+    pub note: String,
+}
+#[derive(FromRow, Serialize)]
+struct Till {
+    id: String,
+    site: String,
+    operator: String,
+    opened: i64,
+    float_cents: i64,
+    closed: i64,
+    counted: i64,
+    expected: i64,
+    note: String,
+}
+#[derive(FromRow, Serialize)]
+pub(crate) struct Ticket {
+    pub id: String,
+    pub number: i64,
+    pub member: i64,
+    pub site: String,
+    pub till: String,
+    pub meeting: String,
+    pub instant: i64,
+    pub channel: String,
+    pub place: String,
+    pub detail: String,
+    pub note: String,
+    pub points: i64,
+    pub cents: i64,
+    pub method: String,
+    pub voided: i64,
+    pub reason: String,
+    pub guest: String,
+}
+#[derive(FromRow, Serialize)]
+struct Job {
+    ticket: String,
+    zone: String,
+    status: String,
+    changed: i64,
+    note: String,
+}
+#[derive(Serialize)]
+struct Line {
+    sku: String,
+    label: String,
+    quantity: i64,
+    price: i64,
+    unit_points: i64,
+    cents: i64,
+    points: i64,
+    zone: String,
+    allergens: String,
+}
+fn conversion(v: &str, rate: i64, round: &str) -> Result<()> {
+    ensure(
+        matches!(v, "fixed" | "proportional" | "none")
+            && (1..=1000000).contains(&rate)
+            && matches!(round, "up" | "down" | "nearest"),
+        "Revisa la regla de conversión.",
+    )
+}
+fn price(q: i64, points: i64, cents: i64, pay: i64, policy: &Conversion) -> Result<i64> {
+    ensure(
+        (0..=q * points).contains(&pay),
+        "Los puntos superan el importe de la línea.",
+    )?;
+    if pay == q * points {
+        return Ok(0);
+    }
+    if pay == 0 {
+        return Ok(q * cents);
+    }
+    ensure(cents > 0, "Este artículo solo se vende por puntos.")?;
+    let full = pay / points;
+    let partial = pay % points;
+    let rest = match policy.mixed.as_str() {
+        "none" => {
+            ensure(
+                partial == 0,
+                "No se pueden mezclar medios en una unidad de este producto.",
+            )?;
+            cents
+        }
+        "fixed" => {
+            let discount = partial * policy.rate;
+            ensure(
+                discount < cents,
+                "Revisa la equivalencia fija. Para cubrir el producto usa todos los puntos.",
+            )?;
+            cents - discount
+        }
+        _ => {
+            let offset = match policy.round.as_str() {
+                "up" => points - 1,
+                "down" => 0,
+                _ => points / 2,
+            };
+            ((points - partial) * cents + offset) / points
+        }
+    };
+    Ok((q - full - 1) * cents + rest)
+}
+pub(crate) struct Checkout<'a> {
+    pub o: &'a str,
+    pub y: i64,
+    pub key: &'a str,
+    pub site: &'a str,
+    pub pass: &'a str,
+    pub pin: &'a str,
+    pub cart: Map<String, i64>,
+    pub options: Option<Options>,
+    pub u: &'a User,
+    pub r: &'a team::Rights,
+    pub digest: &'a str,
+}
+async fn till(c: &mut AnyConnection, o: &str, y: i64, site: &str) -> Result<String> {
+    Ok(
+        sqlx::query_scalar("SELECT id FROM till WHERE org=$1 AND yr=$2 AND site=$3 AND closed=0")
+            .bind(o)
+            .bind(y)
+            .bind(site)
+            .fetch_optional(c)
+            .await?
+            .unwrap_or_default(),
+    )
+}
+pub(crate) async fn checkout(c: &mut AnyConnection, input: Checkout<'_>) -> Result<Value> {
+    let Checkout {
+        o,
+        y,
+        key,
+        site,
+        pass,
+        pin,
+        cart,
+        options,
+        u,
+        r,
+        digest,
+    } = input;
+    let checked = options.is_some();
+    let opt = options.unwrap_or_else(|| Options {
+        method: "Puntos".into(),
+        ..Default::default()
+    });
+    ensure(
+        !cart.is_empty()
+            && cart.len() <= 80
+            && opt.place.len() <= 64
+            && opt.note.len() <= 300
+            && opt.applied.keys().all(|k| cart.contains_key(k)),
+        "Revisa la cesta y las notas.",
+    )?;
+    let m = wallet::resolve(c, o, y, pass).await?;
+    if opt.mobile {
+        require(r.wallet && r.member == m.id)?
+    } else {
+        require(r.bar)?
+    }
+    let cfg: Config = read(c, o, y, "pos").await?;
+    let rule = cfg.active(site, &opt.meeting);
+    let stamp = club::calendar::stamp()?;
+    if !opt.meeting.is_empty() {
+        let n:i64=sqlx::query_scalar("SELECT COUNT(*) FROM meeting WHERE org=$1 AND yr=$2 AND id=$3 AND cancelled=0 AND begins<=$4 AND finishes>=$4").bind(o).bind(y).bind(&opt.meeting).bind(&stamp).fetch_one(&mut *c).await?;
+        ensure(n > 0, "El evento no está activo.")?
+    }
+    if opt.mobile {
+        ensure(
+            rule.mobile
+                && if opt.place.is_empty() {
+                    rule.pickup
+                } else {
+                    rule.table
+                },
+            "No se admiten pedidos móviles con esta entrega.",
+        )?;
+        ensure(
+            (rule.starts.is_empty() || stamp >= rule.starts)
+                && (rule.ends.is_empty() || stamp <= rule.ends),
+            "Fuera del horario de pedidos.",
+        )?;
+    }
+    let method = opt.method.as_str();
+    ensure(
+        match method {
+            "Puntos" => rule.points,
+            "Efectivo" => rule.cash && !opt.mobile,
+            "TPV" => rule.card && r.tpv && (!opt.mobile || m.minor == 0),
+            _ => false,
+        },
+        "Medio de cobro desactivado.",
+    )?;
+    let mut products = vec![];
+    let mut lines = vec![];
+    let (mut points, mut cents) = (0, 0);
+    let mut inventory = inventory::Stock::load(c, o, y).await?;
+    for (k, q) in &cart {
+        ensure((1..=999).contains(q), "Cantidad no válida.")?;
+        let a: Item = sqlx::query_as("SELECT * FROM demo_item WHERE org=$1 AND yr=$2 AND id=$3")
+            .bind(o)
+            .bind(y)
+            .bind(k)
+            .fetch_one(&mut *c)
+            .await?;
+        let spec = &inventory.skus[k];
+        ensure(
+            m.minor == 0 || !inventory.alcohol(k),
+            "No se puede vender alcohol a menores.",
+        )?;
+        let category = if inventory.alcohol(k) {
+            "Alcohol"
+        } else {
+            &a.category
+        };
+        products.push((k.clone(), category.into()));
+        for ingredient in spec.recipe.keys() {
+            products.push((
+                ingredient.clone(),
+                inventory.skus[ingredient].category.clone(),
+            ));
+        }
+        let unit_points = a.cost;
+        let unit_price = spec.price;
+        let paid = if method == "Puntos" {
+            q * unit_points
+        } else {
+            *opt.applied.get(k).unwrap_or(&0)
+        };
+        ensure(
+            paid == 0 || rule.points,
+            "El pago por puntos no está disponible.",
+        )?;
+        ensure(
+            paid == q * unit_points || unit_price > 0,
+            "Este artículo solo admite puntos.",
+        )?;
+        let default = Conversion {
+            mixed: rule.mixed.clone(),
+            rate: rule.rate,
+            round: rule.round.clone(),
+        };
+        let conv = cfg
+            .overrides
+            .get(&format!("sku:{k}"))
+            .or_else(|| cfg.overrides.get(&format!("cat:{category}")))
+            .unwrap_or(&default);
+        let due = price(*q, unit_points, unit_price, paid, conv)?;
+        points += paid;
+        cents += due;
+        lines.push(Line {
+            sku: k.clone(),
+            label: a.label,
+            quantity: *q,
+            price: unit_price,
+            unit_points,
+            cents: due,
+            points: paid,
+            zone: spec.zone.clone(),
+            allergens: spec.allergens.clone(),
+        });
+    }
+    ensure(
+        !checked || opt.expected == cents && opt.expected_points == points,
+        "Los importes han cambiado. Actualiza la carta.",
+    )?;
+    ensure(
+        method == "Puntos" || cents > 0,
+        "Selecciona el pago por puntos.",
+    )?;
+    let till = if opt.mobile {
+        String::new()
+    } else {
+        till(c, o, y, site).await?
+    };
+    ensure(
+        cents == 0 || opt.mobile || !till.is_empty(),
+        "Abre una caja en esta ubicación.",
+    )?;
+    let kitchen = rule.kitchen || opt.mobile;
+    if kitchen {
+        let n:i64=sqlx::query_scalar("SELECT COUNT(DISTINCT k.ticket) FROM kitchen k JOIN sale_ticket t ON t.id=k.ticket AND t.org=k.org AND t.yr=k.yr WHERE t.org=$1 AND t.yr=$2 AND t.site=$3 AND k.status IN ('queued','working')").bind(o).bind(y).bind(site).fetch_one(&mut *c).await?;
+        ensure(
+            n < rule.limit,
+            "Cocina ha alcanzado su capacidad. Inténtalo más tarde.",
+        )?;
+    }
+    inventory.sell(c, o, y, key, site, &cart).await?;
+    wallet::spend(
+        c,
+        o,
+        y,
+        &m,
+        wallet::Debit {
+            operation: key,
+            points,
+            target: 0,
+            items: &products,
+            pin,
+        },
+    )
+    .await?;
+    let number: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(number),0)+1 FROM sale_ticket WHERE org=$1 AND yr=$2",
+    )
+    .bind(o)
+    .bind(y)
+    .fetch_one(&mut *c)
+    .await?;
+    sqlx::query("INSERT INTO sale_ticket(org,yr,id,number,member,operator,site,till,meeting,instant,channel,place,detail,note,points,cents,method,payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)")
+ .bind(o).bind(y).bind(key).bind(number).bind(m.id).bind(&u.uid).bind(site).bind(&till).bind(&opt.meeting).bind(now()).bind(if opt.mobile{"mobile"}else{"bar"}).bind(&opt.place).bind(encode(&lines)?).bind(&opt.note).bind(points).bind(cents).bind(method).bind(digest).execute(&mut *c).await?;
+    if kitchen {
+        for line in &lines {
+            sqlx::query("INSERT INTO kitchen(org,yr,ticket,zone,status,changed,changes) VALUES($1,$2,$3,$4,'queued',$5,'[]') ON CONFLICT DO NOTHING").bind(o).bind(y).bind(key).bind(&line.zone).bind(now()).execute(&mut *c).await?;
+        }
+    }
+    let detail = lines
+        .iter()
+        .map(|l| format!("{} × {}", l.quantity, l.label))
+        .collect::<Vec<_>>()
+        .join(", ");
+    sqlx::query("INSERT INTO demo_entry VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)")
+        .bind(o)
+        .bind(y)
+        .bind(key)
+        .bind(m.id)
+        .bind(now())
+        .bind(cents)
+        .bind(-points)
+        .bind(if points > 0 { "Puntos" } else { method })
+        .bind(detail)
+        .bind(digest)
+        .execute(&mut *c)
+        .await?;
+    Ok(json!({"ok":true,"ticket":number,"points":points,"cents":cents}))
+}
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum Change {
+    Rules {
+        site: String,
+        meeting: String,
+        rule: Rule,
+    },
+    Override {
+        scope: String,
+        conversion: Option<Conversion>,
+    },
+    Guest {
+        sku: String,
+        points: i64,
+        cents: i64,
+    },
+    Photo {
+        sku: String,
+        value: String,
+    },
+    Open {
+        site: String,
+        cents: i64,
+    },
+    Close {
+        id: String,
+        cents: i64,
+        note: String,
+    },
+    Refund {
+        id: String,
+        reason: String,
+        restock: bool,
+    },
+    Step {
+        id: String,
+        zone: String,
+        status: String,
+        note: String,
+    },
+}
+async fn cash_expected(c: &mut AnyConnection, id: &str) -> Result<i64> {
+    Ok(sqlx::query_scalar("SELECT t.float_cents+CAST(COALESCE((SELECT SUM(cents) FROM sale_ticket WHERE till=t.id AND method='Efectivo' AND voided=0),0) AS BIGINT) FROM till t WHERE id=$1").bind(id).fetch_one(c).await?)
+}
+pub(crate) async fn change(
+    State(pool): State<AnyPool>,
+    h: HeaderMap,
+    Path((o, y)): Path<(String, i64)>,
+    Json(input): Json<Command<Change>>,
+) -> Output {
+    let u = user(&pool, &h).await?;
+    let mut c = pool.begin().await?;
+    let r = ops::lock(&mut c, &o, y, &u, input.revision).await?;
+    let mut cfg: Config = read(&mut c, &o, y, "pos").await?;
+    let mut result = json!({"ok":true});
+    let log = match input.change {
+        Change::Rules {
+            site,
+            meeting,
+            rule: p,
+        } => {
+            require(r.admin)?;
+            conversion(&p.mixed, p.rate, &p.round)?;
+            ensure(
+                (p.points || p.cash || p.card)
+                    && (!p.mobile || p.pickup || p.table)
+                    && (1..=500).contains(&p.limit)
+                    && (p.starts.is_empty() || p.ends.is_empty() || p.starts < p.ends)
+                    && p.starts.len() <= 16
+                    && p.ends.len() <= 16,
+                "Revisa formas de pago, horario y capacidad.",
+            )?;
+            if site != "*" {
+                let stock = inventory::Stock::load(&mut c, &o, y).await?;
+                ensure(stock.sites.contains_key(&site), "Ubicación no válida.")?;
+            }
+            if !meeting.is_empty() {
+                Uuid::parse_str(&meeting).map_err(|_| invalid("Evento no válido."))?;
+            }
+            cfg.rules.insert(format!("{site}/{meeting}"), p);
+            "Reglas del terminal".into()
+        }
+        Change::Override {
+            scope,
+            conversion: v,
+        } => {
+            require(r.admin)?;
+            ensure(
+                (scope.starts_with("cat:") || scope.starts_with("sku:")) && scope.len() < 100,
+                "Ámbito no válido.",
+            )?;
+            if let Some(a) = v {
+                conversion(&a.mixed, a.rate, &a.round)?;
+                cfg.overrides.insert(scope, a);
+            } else {
+                cfg.overrides.remove(&scope);
+            }
+            "Conversión de puntos".into()
+        }
+        Change::Guest { sku, points, cents } => {
+            require(r.admin)?;
+            ensure(
+                (1..=100000).contains(&points)
+                    && (0..=100000000).contains(&cents)
+                    && sku.len() <= 50,
+                "Tarifa no válida.",
+            )?;
+            cfg.guest.insert(sku, (points, cents));
+            "Tarifa de invitado".into()
+        }
+        Change::Photo { sku, value } => {
+            require(r.catalog)?;
+            let data = crate::brand::prepare(value).await?;
+            sqlx::query("INSERT INTO product_photo VALUES($1,$2,$3,$4) ON CONFLICT(org,yr,sku) DO UPDATE SET photo=excluded.photo").bind(&o).bind(y).bind(&sku).bind(data).execute(&mut *c).await?;
+            "Foto de producto".into()
+        }
+        Change::Open { site, cents } => {
+            require(r.cash)?;
+            let stock = inventory::Stock::load(&mut c, &o, y).await?;
+            ensure(
+                stock.sites.contains_key(&site) && (0..=100000000).contains(&cents),
+                "Revisa la ubicación y el fondo.",
+            )?;
+            let code = id();
+            let n=sqlx::query("INSERT INTO till(org,yr,id,site,operator,opened,float_cents) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING").bind(&o).bind(y).bind(&code).bind(site).bind(&u.uid).bind(now()).bind(cents).execute(&mut *c).await?.rows_affected();
+            ensure(n == 1, "Ya hay una caja abierta en esa ubicación.")?;
+            result["id"] = json!(code);
+            format!("Apertura de caja · {code}")
+        }
+        Change::Close { id, cents, note } => {
+            require(r.cash)?;
+            let drawer: Till =
+                sqlx::query_as("SELECT * FROM till WHERE org=$1 AND yr=$2 AND id=$3 AND closed=0")
+                    .bind(&o)
+                    .bind(y)
+                    .bind(&id)
+                    .fetch_one(&mut *c)
+                    .await?;
+            require(r.admin || drawer.operator == u.uid)?;
+            let expected = cash_expected(&mut c, &id).await?;
+            ensure(
+                (0..=1000000000).contains(&cents)
+                    && note.len() <= 300
+                    && (cents == expected || note.trim().len() >= 4),
+                "Revisa el importe y justifica el descuadre.",
+            )?;
+            sqlx::query("UPDATE till SET expected=$2,counted=$3,closed=$4,note=$5 WHERE id=$1")
+                .bind(&id)
+                .bind(expected)
+                .bind(cents)
+                .bind(now())
+                .bind(note)
+                .execute(&mut *c)
+                .await?;
+            result["difference"] = json!(cents - expected);
+            format!("Cierre de caja · {id}")
+        }
+        Change::Step {
+            id,
+            zone,
+            status,
+            note,
+        } => {
+            require(r.kitchen || r.admin || r.bar)?;
+            let (prev,history):(String,String)=sqlx::query_as("SELECT status,changes FROM kitchen WHERE org=$1 AND yr=$2 AND ticket=$3 AND zone=$4").bind(&o).bind(y).bind(&id).bind(&zone).fetch_one(&mut *c).await?;
+            ensure(
+                note.len() <= 280
+                    && matches!(
+                        (prev.as_str(), status.as_str()),
+                        ("queued", "working")
+                            | ("working", "ready")
+                            | ("ready", "served")
+                            | ("ready", "working")
+                            | ("queued", "queued")
+                            | ("working", "working")
+                    ),
+                "Cambio de comanda no válido.",
+            )?;
+            require(r.kitchen || r.admin || status == "served" || status == prev)?;
+            let mut list: Vec<Value> = decode(&history)?;
+            list.push(json!([now(), u.uid, prev, status, note]));
+            sqlx::query("UPDATE kitchen SET status=$5,changed=$6,changes=$7,note=$8 WHERE org=$1 AND yr=$2 AND ticket=$3 AND zone=$4").bind(&o).bind(y).bind(&id).bind(zone).bind(status).bind(now()).bind(encode(&list)?).bind(note).execute(&mut *c).await?;
+            format!("Comanda · {id}")
+        }
+        Change::Refund {
+            id,
+            reason,
+            restock,
+        } => {
+            require(r.admin)?;
+            let v: Ticket =
+                sqlx::query_as("SELECT * FROM sale_ticket WHERE org=$1 AND yr=$2 AND id=$3")
+                    .bind(&o)
+                    .bind(y)
+                    .bind(&id)
+                    .fetch_one(&mut *c)
+                    .await?;
+            ensure(
+                v.voided == 0 && reason.trim().len() >= 4 && reason.len() <= 250,
+                "Venta ya devuelta o motivo incompleto.",
+            )?;
+            if v.cents > 0 && !v.till.is_empty() {
+                ensure(
+                    till(&mut c, &o, y, &v.site).await? == v.till,
+                    "La caja de esta venta se ha cerrado.",
+                )?
+            }
+            if v.points > 0 {
+                wallet::refund(&mut c, &o, y, &id, v.member).await?;
+            }
+            if restock {
+                inventory::restore(&mut c, &o, y, &id).await?;
+            }
+            sqlx::query(
+                "UPDATE sale_ticket SET voided=$4,reason=$5 WHERE org=$1 AND yr=$2 AND id=$3",
+            )
+            .bind(&o)
+            .bind(y)
+            .bind(&id)
+            .bind(now())
+            .bind(&reason)
+            .execute(&mut *c)
+            .await?;
+            sqlx::query("UPDATE kitchen SET status='cancelled',changed=$4 WHERE org=$1 AND yr=$2 AND ticket=$3").bind(&o).bind(y).bind(&id).bind(now()).execute(&mut *c).await?;
+            sqlx::query("INSERT INTO demo_entry VALUES($1,$2,$3,$4,$5,$6,$7,'Devolución',$8,'')")
+                .bind(&o)
+                .bind(y)
+                .bind(ops::id())
+                .bind(v.member)
+                .bind(now())
+                .bind(-v.cents)
+                .bind(v.points)
+                .bind(format!("Ticket #{} · {reason}", v.number))
+                .execute(&mut *c)
+                .await?;
+            format!("Devolución del ticket #{}", v.number)
+        }
+    };
+    save(&mut c, &o, y, "pos", &cfg).await?;
+    audit(&mut c, &u.uid, &o, &log).await?;
+    c.commit().await?;
+    Ok(Json(result))
+}
+
+pub(crate) async fn overview(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    r: &team::Rights,
+    u: &User,
+) -> Result<Value> {
+    if !(r.wallet || r.guest || r.cash || r.kitchen || r.bar || r.catalog) {
+        return Ok(Value::Null);
+    }
+    let mut cfg: Config = read(c, o, y, "pos").await?;
+    cfg.rules.entry("*/".into()).or_default();
+    let photos: Map<String, String> = sqlx::query_as::<_, (String, String)>(
+        "SELECT sku,photo FROM product_photo WHERE org=$1 AND yr=$2 AND photo<>''",
+    )
+    .bind(o)
+    .bind(y)
+    .fetch_all(&mut *c)
+    .await?
+    .into_iter()
+    .collect();
+    let mut tills: Vec<Till> = vec![];
+    if r.cash || r.admin {
+        tills=sqlx::query_as("SELECT * FROM till WHERE org=$1 AND yr=$2 AND ($3=1 OR operator=$4) ORDER BY opened DESC").bind(o).bind(y).bind(i64::from(r.admin)).bind(&u.uid).fetch_all(&mut *c).await?;
+        for t in tills.iter_mut().filter(|a| a.closed == 0) {
+            t.expected = cash_expected(c, &t.id).await?;
+        }
+    }
+    let general = r.admin || r.cash || r.bar || r.kitchen;
+    let mut tickets:Vec<Ticket>=sqlx::query_as("SELECT * FROM sale_ticket WHERE org=$1 AND yr=$2 AND ($3=1 OR (member=$4 AND member>0)) ORDER BY number DESC").bind(o).bind(y).bind(i64::from(general)).bind(if r.wallet{r.member}else{0}).fetch_all(&mut *c).await?;
+    let mut jobs: Vec<Job> =
+        sqlx::query_as("SELECT * FROM kitchen WHERE org=$1 AND yr=$2 ORDER BY changed,zone")
+            .bind(o)
+            .bind(y)
+            .fetch_all(&mut *c)
+            .await?;
+    jobs.retain(|a| tickets.iter().any(|t| t.id == a.ticket));
+    if !r.admin && !r.cash {
+        for a in &mut tickets {
+            a.member = 0;
+            a.guest.clear();
+            a.till.clear();
+            if r.kitchen && !r.bar {
+                a.points = 0;
+                a.cents = 0;
+                a.method.clear();
+                a.detail=encode(&decode::<Vec<Value>>(&a.detail)?.iter().map(|l|json!({"sku":l["sku"],"label":l["label"],"quantity":l["quantity"],"zone":l["zone"],"allergens":l["allergens"]})).collect::<Vec<_>>())?;
+            }
+        }
+    }
+    let mut out = json!({"config":cfg,"photos":photos,"tickets":tickets,"jobs":jobs,"tills":tills});
+    if r.bar || r.cash || r.admin {
+        out["open"] = json!(
+            sqlx::query_scalar::<_, String>(
+                "SELECT site FROM till WHERE org=$1 AND yr=$2 AND closed=0"
+            )
+            .bind(o)
+            .bind(y)
+            .fetch_all(&mut *c)
+            .await?
+        );
+    }
+    Ok(out)
+}
+pub async fn board(State(pool): State<AnyPool>, Path(o): Path<String>) -> Output {
+    let visible:Vec<(i64,String)>=sqlx::query_as("SELECT t.number,CASE WHEN COUNT(CASE WHEN k.status IN ('queued','working') THEN 1 END)>0 THEN 'working' ELSE 'ready' END FROM sale_ticket t JOIN club c ON t.org=c.org AND t.yr=c.active JOIN org_policy p ON p.org=c.org AND p.paused=0 JOIN kitchen k ON k.org=t.org AND k.yr=t.yr AND k.ticket=t.id WHERE t.org=$1 AND t.voided=0 AND k.status NOT IN ('served','cancelled') GROUP BY t.number ORDER BY t.number LIMIT 100").bind(o).fetch_all(&pool).await?;
+    Ok(Json(json!({"orders":visible})))
+}

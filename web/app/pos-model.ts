@@ -1,0 +1,107 @@
+export type Conversion = { mixed: string; rate: number; round: string };
+export type Rule = Conversion & {
+  points: boolean;
+  cash: boolean;
+  card: boolean;
+  kitchen: boolean;
+  mobile: boolean;
+  limit: number;
+  starts: string;
+  ends: string;
+  table: boolean;
+  pickup: boolean;
+};
+export type Line = {
+  sku: string;
+  label: string;
+  quantity: number;
+  price: number;
+  unit_points: number;
+  cents: number;
+  points: number;
+  zone: string;
+  allergens: string;
+};
+export type Ticket = {
+  id: string;
+  number: number;
+  member: number;
+  site: string;
+  till: string;
+  meeting: string;
+  instant: number;
+  channel: string;
+  place: string;
+  detail: string;
+  note: string;
+  points: number;
+  cents: number;
+  method: string;
+  voided: number;
+  reason: string;
+};
+export type Job = {
+  ticket: string;
+  zone: string;
+  status: string;
+  changed: number;
+  note: string;
+};
+export type Pos = {
+  config: {
+    rules: Record<string, Rule>;
+    overrides: Record<string, Conversion>;
+    guest: Record<string, [number, number]>;
+  };
+  photos: Record<string, string>;
+  tickets: Ticket[];
+  jobs: Job[];
+  open?: string[];
+  tills: {
+    id: string;
+    site: string;
+    operator: string;
+    opened: number;
+    float_cents: number;
+    closed: number;
+    counted: number;
+    expected: number;
+    note: string;
+  }[];
+};
+export function activeRule(pos: Pos, site: string, event: string) {
+  const rules = pos.config.rules;
+  return (
+    rules[site + "/" + event] ||
+    rules["*/" + event] ||
+    rules[site + "/"] ||
+    rules["*/"]
+  );
+}
+export function linePrice(
+  q: number,
+  pt: number,
+  price: number,
+  paid: number,
+  rule: Conversion,
+) {
+  if (paid === q * pt) return 0;
+  if (paid < 0 || paid > q * pt || !Number.isInteger(paid) || price === 0)
+    return -1;
+  const whole = Math.floor(paid / pt),
+    frac = paid % pt;
+  if (rule.mixed === "none" && frac !== 0) return -1;
+  if (rule.mixed === "fixed")
+    return rule.rate * frac >= price
+      ? -1
+      : (q - whole) * price - rule.rate * frac;
+  const offset =
+    rule.round === "up"
+      ? pt - 1
+      : rule.round === "down"
+        ? 0
+        : Math.floor(pt / 2);
+  return (
+    (q - whole - 1) * price + Math.floor(((pt - frac) * price + offset) / pt)
+  );
+}

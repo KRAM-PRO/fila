@@ -2,7 +2,7 @@ use super::*;
 use time::{PrimitiveDateTime, macros::format_description};
 const FORMAT: &[time::format_description::BorrowedFormatItem<'static>] =
     format_description!("[year]-[month]-[day]T[hour]:[minute]");
-pub(super) fn stamp() -> Result<String> {
+pub(crate) fn stamp() -> Result<String> {
     OffsetDateTime::now_local()
         .map_err(fail)?
         .format(FORMAT)
@@ -127,6 +127,11 @@ pub(super) async fn activate(
     r: &team::Rights,
 ) -> Result<()> {
     let old = active(c, org).await?;
+    let pending:i64=sqlx::query_scalar("SELECT (SELECT COUNT(*) FROM till WHERE org=$1 AND yr=$2 AND closed=0)+(SELECT COUNT(*) FROM kitchen WHERE org=$1 AND yr=$2 AND status NOT IN ('served','cancelled'))").bind(org).bind(old).fetch_one(&mut *c).await?;
+    ensure(
+        pending == 0,
+        "Cierra las cajas y completa las comandas antes de cambiar de temporada.",
+    )?;
     let unfinished:i64=sqlx::query_scalar("SELECT COUNT(*) FROM receipt WHERE org=$1 AND yr=$2 AND status IN ('pending','prepared','sent','waiting')").bind(org).bind(old).fetch_one(&mut *c).await?;
     ensure(
         unfinished == 0,
