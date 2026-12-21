@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.24 Beta
+# Servicios de producción · Filà 0.15.25 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -80,6 +80,10 @@ La administración y el titular pueden consultar **Cómo se calculó la cuota** 
 **Guardar plan** conserva la cuota y los puntos. El pago es una acción independiente. Al pagar por TPV, revisa el importe y continúa en la pasarela del comercio. La cábila también puede atender al titular desde **Cobros y banco → Tipos de cuota → Vencimientos**. El historial identifica a quien realizó el cambio.
 
 La elección queda disponible durante la temporada activa hasta el final del plazo, incluida una prórroga y los días de gracia configurados, siempre que todavía no haya recibos. El primer recibo fija el calendario, incluso si queda pendiente, se anula o se devuelve. La elección del plan no cambia los métodos de pago admitidos ni la regla de confirmación de los puntos.
+
+## Recepción bancaria por cuenta
+
+Para recibir extractos depositados por un proveedor, configura `FILA_N43_DIR` en la API y autoriza cada cuenta desde **Cobros y banco → Banco y XML**. La [guía de recepción de Norma 43](bancos.md#recepción-automática-de-norma-43) detalla las carpetas privadas, los permisos, la preparación de la entrega y los dos niveles de automatización. La recepción se mantiene desactivada hasta configurar ambos extremos.
 
 ## TPV de cuotas
 

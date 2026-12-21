@@ -685,6 +685,7 @@ dependencies = [
  "reqwest",
  "resvg",
  "roxmltree",
+ "rustix",
  "sepa",
  "serde",
  "serde_json",

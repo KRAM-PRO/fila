@@ -1,6 +1,11 @@
 use super::*;
 use std::collections::BTreeMap;
 
+pub(super) enum Source {
+    Manual(bool),
+    Inbox(bool),
+}
+
 #[derive(Default)]
 struct Account {
     fingerprint: String,
@@ -349,11 +354,11 @@ impl Ledger<'_> {
         self.finish_line(line, batch).await?;
         Ok(rows.len())
     }
-    pub async fn import(
+    pub(super) async fn import(
         &mut self,
         vault: &Vault,
         raw: &str,
-        auto: bool,
+        source: Source,
         selected: Option<&str>,
     ) -> Result<Value> {
         let expected = match selected {
@@ -372,6 +377,45 @@ impl Ledger<'_> {
             None => None,
         };
         let rows = parse(raw, expected.as_deref())?;
+        let automated = matches!(source, Source::Inbox(_));
+        let auto = matches!(source, Source::Manual(true) | Source::Inbox(true));
+        let mut mentions: BTreeMap<String, usize> = BTreeMap::new();
+        if automated {
+            let account = selected.ok_or_else(denied)?;
+            let (start, end): (String, String) =
+                sqlx::query_as("SELECT begins,finishes FROM calendar WHERE org=$1 AND yr=$2")
+                    .bind(self.org)
+                    .bind(self.yr)
+                    .fetch_one(&mut *self.c)
+                    .await?;
+            let today = OffsetDateTime::now_local()
+                .map_err(fail)?
+                .date()
+                .to_string();
+            ensure(
+                rows.iter()
+                    .all(|v| v.date >= start && v.date <= end && v.date <= today),
+                "Hay apuntes futuros o fuera de la temporada. Revisa el periodo del extracto.",
+            )?;
+            if auto {
+                // Count all references before the first insert. Repeated or
+                // conflicting concepts should never be matched by file order.
+                for row in &rows {
+                    for key in references(&row.note) {
+                        *mentions.entry(key.into()).or_default() += 1;
+                    }
+                }
+                let previous:Vec<String>=sqlx::query_scalar("SELECT concept FROM bank_line WHERE org=$1 AND yr=$2 AND account=$3 AND ref=''")
+                    .bind(self.org).bind(self.yr).bind(account).fetch_all(&mut *self.c).await?;
+                for note in previous {
+                    for key in references(&concept_text(vault, &note)?) {
+                        if let Some(n) = mentions.get_mut(key) {
+                            *n += 1;
+                        }
+                    }
+                }
+            }
+        }
         let total = rows.len();
         let mut matched = 0;
         let mut added = 0;
@@ -406,7 +450,7 @@ impl Ledger<'_> {
                     "Posible duplicado de un extracto XML. Revisa los movimientos del mismo día e importe.",
                 )?;
             }
-            let n=sqlx::query("INSERT INTO bank_line(org,yr,id,account,booked,cents,concept) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING").bind(self.org).bind(self.yr).bind(&row.identity).bind(account).bind(row.date).bind(row.cents).bind(vault.seal(row.note.as_bytes())?).execute(&mut *self.c).await?.rows_affected();
+            let n=sqlx::query("INSERT INTO bank_line(org,yr,id,account,booked,cents,concept) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING").bind(self.org).bind(self.yr).bind(&row.identity).bind(account).bind(&row.date).bind(row.cents).bind(vault.seal(row.note.as_bytes())?).execute(&mut *self.c).await?.rows_affected();
             if n == 0 {
                 let prior: String =
                     sqlx::query_scalar("SELECT concept FROM bank_line WHERE org=$1 AND id=$2")
@@ -424,6 +468,21 @@ impl Ledger<'_> {
             if auto {
                 let refs = references(&row.note);
                 if let [id] = refs.as_slice() {
+                    if automated {
+                        if row.cents <= 0 || mentions.get(*id) != Some(&1) {
+                            continue;
+                        }
+                        // Only an exact positive line for a submitted debit
+                        // on its scheduled day may change a receipt unattended.
+                        let sent:i64=sqlx::query_scalar("SELECT COUNT(*) FROM receipt r JOIN debit_batch b ON b.org=r.org AND b.yr=r.yr AND b.id=r.batch
+                          JOIN debit_submission s ON s.org=b.org AND s.yr=b.yr AND s.batch=b.id AND s.account=b.account
+                          WHERE r.org=$1 AND r.yr=$2 AND r.ref=$3 AND b.account=$4 AND b.charge_date=$5 AND b.sent>0
+                          AND r.status IN ('sent','confirmed','waiting') AND r.cents=$6 AND r.method='Domiciliación'")
+                          .bind(self.org).bind(self.yr).bind(id).bind(account).bind(&row.date).bind(row.cents).fetch_one(&mut *self.c).await?;
+                        if sent != 1 {
+                            continue;
+                        }
+                    }
                     let valid:i64=sqlx::query_scalar("SELECT count(*) FROM receipt r WHERE r.org=$1 AND r.yr=$2 AND r.ref=$3 AND r.cents=$4 AND r.method='Domiciliación' AND
               (r.status IN ('confirmed','sent','waiting') OR (r.status='pending' AND $5=1) OR ($5=-1 AND r.status IN ('returned','cancelled') AND EXISTS (SELECT 1 FROM bank_incident i WHERE i.org=r.org AND i.yr=r.yr AND i.ref=r.ref AND i.account=$6)))
               AND (r.batch='' OR EXISTS (SELECT 1 FROM debit_batch b WHERE b.org=r.org AND b.yr=r.yr AND b.id=r.batch AND b.account=$6))
@@ -433,7 +492,11 @@ impl Ledger<'_> {
                             vault,
                             &row.identity,
                             id,
-                            "Norma 43 · referencia e importe exactos",
+                            if automated {
+                                "Recepción Norma 43 · abono individual de remesa presentada"
+                            } else {
+                                "Norma 43 · referencia e importe exactos"
+                            },
                         )
                         .await?;
                         matched += 1;

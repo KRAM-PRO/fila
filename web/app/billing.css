@@ -315,3 +315,57 @@
   flex: 1 1 185px;
   min-width: 0;
 }
+
+.bank-inbox {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  min-width: 0;
+}
+.bank-inbox summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  color: var(--link);
+  font-weight: 750;
+  padding: 15px 16px;
+}
+.bank-inbox summary svg {
+  flex: none;
+}
+.bank-inbox summary span {
+  margin-left: auto;
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+.bank-inbox summary:after {
+  content: "+";
+  font-size: 20px;
+  line-height: 1;
+}
+.bank-inbox[open] summary:after {
+  content: "−";
+}
+.bank-inbox > .stack {
+  padding: 0 16px 16px;
+  min-width: 0;
+}
+.bank-inbox code {
+  overflow-wrap: anywhere;
+  user-select: all;
+  line-height: 1.75;
+}
+.bank-inbox .club-actions label,
+.bank-inbox .bill-record > div {
+  min-width: 0;
+  max-width: 100%;
+}
+.bank-inbox .error {
+  margin: 8px 0;
+}
+.bank-inbox h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}

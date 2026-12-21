@@ -4,6 +4,7 @@ use crate::{
     write::{date, ensure},
 };
 pub(crate) mod gateway;
+pub mod inbox;
 mod iso;
 mod ledger;
 mod norma43;
@@ -126,6 +127,9 @@ impl Ledger<'_> {
                 accounts.push((id, label, ending, booking));
             }
             response["accounts"] = json!(accounts);
+            if response["production"] == true {
+                response["inbox"] = inbox::overview(self).await?;
+            }
             response["bankCodes"] = codes;
             response["mandates"]=json!(sqlx::query_as::<_,(i64,String,String,String,i64)>("SELECT household,reference,ending,signed,revoked FROM mandate WHERE org=$1 ORDER BY household,revoked").bind(self.org).fetch_all(&mut *self.c).await?);
             let submissions: Vec<(String, String, i64)> = sqlx::query_as(
@@ -293,6 +297,14 @@ enum Action {
         approval: Option<String>,
         reason: Option<String>,
     },
+    Inbox {
+        account: String,
+        mode: String,
+        reason: String,
+    },
+    CheckInbox {
+        account: String,
+    },
     Statement {
         account: Option<String>,
         text: String,
@@ -319,6 +331,9 @@ pub async fn change(
     Json(input): Json<Command>,
 ) -> Output {
     let u = user(&pool, &h).await?;
+    if let Action::CheckInbox { account } = &input.change {
+        return inbox::manual(&pool, &vault, &org, yr, &u, account).await;
+    }
     if let Action::ChoosePlan { household, plan } = &input.change {
         return plans::select(&pool, &u, &org, yr, input.revision, *household, *plan).await;
     }
@@ -605,12 +620,30 @@ pub async fn change(
                 result["format"]
             )
         }
+        Action::Inbox {
+            account,
+            mode,
+            reason,
+        } => {
+            let reason = note(&reason)?;
+            require(mode != "credits" || r.debit)?;
+            inbox::configure(&mut l, &u, &account, &mode).await?;
+            format!("Recepción Norma 43 · {account} · {mode} · {reason}")
+        }
+        Action::CheckInbox { .. } => unreachable!(),
         Action::Statement {
             text,
             auto,
             account,
         } => {
-            result = l.import(&vault, &text, auto, account.as_deref()).await?;
+            result = l
+                .import(
+                    &vault,
+                    &text,
+                    norma43::Source::Manual(auto),
+                    account.as_deref(),
+                )
+                .await?;
             format!(
                 "Norma 43 · {} nuevos · {} conciliados",
                 result["added"], result["matched"]

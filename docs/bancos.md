@@ -31,6 +31,52 @@ Revisa los abonos, comisiones y devoluciones por separado. Si falta una referenc
 
 Consulta con tu caja las condiciones de su [TPV virtual](https://www.ruralcentral.es/autonomos/tpv-virtual). Si el contrato incluye Redsys por redirección, sigue la [configuración de cuotas](produccion.md#tpv-de-cuotas). Activa Bizum únicamente si está habilitado para ese comercio.
 
+## Recepción automática de Norma 43
+
+Si tu banco o proveedor deposita extractos en una carpeta privada del servidor, Filà puede incorporarlos por cuenta y temporada. Por ejemplo, [Ibercaja describe la descarga de N43 mediante Editran y otros canales](https://www.ibercaja.es/empresas/banca-digital-empresas/servicios/sistemas-comunicaciones-empresas/). El [formato publicado por Bankinter](https://docs.bankinter.com/stf/plataformas/empresas/gestion/ficheros/formatos_fichero/norma_43_castellano.pdf) contempla el acuerdo de intercambio entre entidad y cliente. Confirma la disponibilidad y el canal de entrega con tu entidad.
+
+El banco o el programa de intercambio realiza la descarga y deposita el fichero. Filà se ocupa de la recepción local. Para Caja Rural, la descarga desde Ruralvía sigue disponible con la importación manual. La recepción por carpeta depende del servicio contratado. La entidad y sus personas autorizadas conservan el acceso a la banca electrónica, la firma de las remesas y la orden de transferencias.
+
+### Configurar la entrega en Linux
+
+1. **Operador del servidor.** Prepara una carpeta independiente y accesible en lectura para el servicio. Este ejemplo usa una cuenta existente llamada `entrega` para el programa que deposita los extractos. Sustitúyela por la cuenta de tu proveedor. Reserva al grupo `fila` el acceso de lectura.
+
+   ```sh
+   sudo install -d -o root -g fila -m 0750 /srv/fila-n43
+   ```
+
+   Añade `FILA_N43_DIR=/srv/fila-n43` al archivo privado `/etc/fila/fila.env` y reinicia el servicio con `sudo systemctl restart fila.service`. Elige una ruta absoluta sin enlaces simbólicos. Mantén esta carpeta fuera de la raíz web.
+
+2. **Administración de la cábila.** En **Cobros y banco → Banco y XML → Recepción automática de Norma 43**, elige la cuenta y pulsa **Configurar recepción**. Para empezar, selecciona **Solo importar**, indica el motivo y guarda. Comunica al operador el **Identificador de carpeta** que aparece en el panel. El identificador se genera en Filà. El navegador no elige la ruta del servidor.
+
+3. **Operador del servidor.** Sustituye el valor de ejemplo por el identificador de esa cuenta. Configura al proveedor para que deposite en ese directorio únicamente los extractos en euros de la cuenta seleccionada. Dale acceso al directorio de entrega mediante el mecanismo local acordado con el proveedor. En este ejemplo, `entrega` debe poder atravesar el directorio padre mediante un permiso de ejecución específico.
+
+   ```sh
+   canal=00000000-0000-4000-8000-000000000000
+   sudo setfacl -m u:entrega:--x /srv/fila-n43
+   sudo install -d -o entrega -g fila -m 2750 "/srv/fila-n43/$canal"
+   ```
+
+   El ejemplo usa [`setfacl`](https://man7.org/linux/man-pages/man1/setfacl.1.html) y requiere la herramienta de ACL del sistema. Con el [bit de grupo heredado](https://man7.org/linux/man-pages/man7/inode.7.html), los archivos creados en la subcarpeta pueden conservar el grupo `fila`. El agente de entrega debe publicar ficheros completos con permisos `0640`. Usa un nombre temporal con sufijo `.part` y renómbralo a un nombre único acabado en `.n43` dentro del mismo directorio al finalizar. Filà ignora los archivos temporales. Descarta los enlaces, los ficheros sin contenido o mayores de 1 MiB y los accesibles para otros usuarios fuera del grupo.
+
+4. **Administración de la cábila.** Consulta **Última consulta** e **Historial de recepción**. El proceso se repite aproximadamente cada minuto. **Recibir ahora** ejecuta una recepción con la modalidad ya autorizada. Puede modificar los recibos si se ha activado la conciliación. Se procesan hasta ocho ficheros nuevos por cuenta y ciclo.
+
+### Qué se aplica automáticamente
+
+| Modalidad | Tratamiento |
+|---|---|
+| Desactivada | Se conservan el historial y los apuntes previos. Se detiene la entrada de extractos. |
+| Solo importar | Los movimientos nuevos quedan pendientes de conciliación. Los recibos y los puntos conservan su estado. |
+| Importar y conciliar abonos exactos | Exige autorización de administración. Solo vincula abonos individuales de una remesa presentada con justificante, cuenta, referencia, día de cobro e importe coincidentes. Respeta las reglas de confirmación y espera de cada recibo. |
+
+Cada cambio de modalidad requiere preparar una carpeta nueva. Deja de enviar ficheros a la anterior. Al cambiar de temporada, autoriza la cuenta en la nueva y conserva los históricos por separado. Los movimientos ya importados con la modalidad de revisión manual siguen pendientes hasta que se concilien.
+
+- Un extracto con otra cuenta, una fecha de apunte futura o fuera de la temporada, totales incorrectos o datos incompatibles se rechaza completo. Corrige el origen y deposita el fichero de nuevo con otro nombre.
+- Los cargos, comisiones, devoluciones, abonos de remesa agrupados y referencias ambiguas se revisan manualmente. El envío automático de ficheros no cambia la revisión obligatoria de los XML.
+- El historial identifica cada fichero leído por su SHA-256. Para contrastarlo con el original, usa `sha256sum nombre.n43`. La cifra **Para revisar** corresponde a las entradas nuevas que quedaron pendientes al recibir ese fichero.
+- Filà deja los originales en la carpeta. El responsable del servidor debe archivarlos de forma protegida después de revisar el historial y aplicar su política de conservación. Mantén menos de mil entradas en cada carpeta. Si la carpeta se llena o llega un archivo con permisos incorrectos, el panel muestra la incidencia.
+- Si se interrumpe el proceso, la siguiente consulta retoma la recepción. El historial y los apuntes se guardan en la misma transacción por fichero. La repetición de un fichero aceptado o de un movimiento del mismo extracto mantiene los pagos anteriores.
+
 ## Qué formato elegir
 
 | Operación | Formato admitido | Comportamiento |

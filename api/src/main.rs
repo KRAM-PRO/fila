@@ -74,6 +74,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Err("Crea la cuenta administradora desde localhost antes de activar el dominio público.".into());
         }
     }
+    if local && env::var_os("FILA_N43_DIR").is_some() {
+        let bank = pool.clone();
+        let key = vault.clone();
+        tokio::spawn(async move {
+            loop {
+                if fila_api::auth::billing::inbox::poll(&bank, &key)
+                    .await
+                    .is_err()
+                {
+                    eprintln!("No se ha podido completar la recepción de extractos Norma 43.");
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            }
+        });
+    }
     let messages = pool.clone();
     tokio::spawn(async move {
         loop {

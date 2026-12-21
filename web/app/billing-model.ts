@@ -164,7 +164,30 @@ export type TopupResult = {
   checkout?: Checkout;
   pass?: string;
 };
+export type InboxMode = "off" | "read" | "credits";
+export type BankInboxData = {
+  available: boolean;
+  channels: {
+    account: string;
+    mode: InboxMode;
+    channel: string;
+    changed: number;
+    checked: number;
+    issue: string;
+  }[];
+  files: {
+    account: string;
+    mode: InboxMode;
+    checksum: string;
+    received: number;
+    added: number;
+    duplicates: number;
+    matched: number;
+    issue: string;
+  }[];
+};
 export type BillingData = {
+  inbox?: BankInboxData;
   topups?: { members: boolean; guests: boolean; orders: Topup[] };
   submissions?: Record<string, { reference: string; recorded: number }>;
   production?: boolean;

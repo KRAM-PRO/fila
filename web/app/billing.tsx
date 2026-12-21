@@ -20,6 +20,7 @@ import { TopupAdmin } from "./topups";
 import { channelName, paymentStatus } from "./billing-model";
 import { AgeEditor, AssignFee, Breakdown, readBands } from "./fee-pricing";
 import { OfferedPlans, PlanEditor, PlanChoice } from "./payment-plans";
+import { BankInbox } from "./bank-inbox";
 import { BankXml } from "./bank-xml";
 import {
   batchReview,
@@ -1036,6 +1037,16 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                 "Los cargos y abonos se comprueban por separado. Los movimientos ya importados se omiten.",
               )}
             </p>
+            {b.production && b.inbox && accounts.length > 0 && (
+              <BankInbox
+                data={b.inbox}
+                accounts={accounts}
+                debit={data.rights.debit}
+                busy={busy}
+                archived={archived}
+                submit={submit}
+              />
+            )}
             {b.incidents.length > 0 && (
               <details className="bill-schedule">
                 <summary>

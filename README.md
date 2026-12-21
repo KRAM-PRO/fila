@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.24/Fila-0.15.24-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.25/Fila-0.15.25-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.24 · BETA</strong>
+  <strong>Filà 0.15.25 · BETA</strong>
   <br>
-  <sub>64,1 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.24/Fila-0.15.24-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.24">Notas de versión</a></sub>
+  <sub>64,1 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.25/Fila-0.15.25-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.25">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -78,6 +78,7 @@ La tesorería puede conciliar un único abono de **100 €** con dos recibos de 
 | Función | Qué permite hacer |
 |---|---|
 | [Domiciliaciones y extractos](docs/bancos.md) | Registrar mandatos, preparar remesas SEPA Core, registrar el justificante de presentación, importar Norma 43 por cuenta o en conjunto y revisar avisos XML camt.053, camt.054 y pain.002. |
+| [Recepción automática de Norma 43](docs/bancos.md#recepción-automática-de-norma-43) | Recibir extractos que el proveedor deposita en una carpeta por cuenta. Elegir entre importar para revisión o conciliar abonos individuales de remesas presentadas. Consultar el historial de ficheros. |
 | [Caja Rural y Ruralvía](docs/bancos.md#caja-rural-y-ruralvía) | Reconocer las 30 cajas del grupo por el IBAN, preparar el XML para N19 y conciliar el extracto de la cuenta elegida. El responsable firma la remesa en Ruralvía Empresas. |
 | [TPV de cuotas](docs/produccion.md#tpv-de-cuotas) | Cobrar cuotas completas o parciales con Redsys, Bizum si está contratado o Stripe Checkout. Cada cábila activa su propio comercio. Las autorizaciones llegan por notificación firmada. |
 | [Pedidos por TPV](docs/produccion.md#pedidos-por-tpv) | Pagar desde la carta móvil o escanear el QR de la barra. Filà reserva los productos y los puntos, y envía el pedido a cocina cuando llega la confirmación del comercio. |
