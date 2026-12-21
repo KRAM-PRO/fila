@@ -48,9 +48,8 @@
   flex: 1;
   min-width: min(100%, 210px);
 }
-.guest-link svg {
-  background: white;
-  padding: 6px;
+.guest-link .qr-tap {
+  margin: 0;
 }
 .gate-visit {
   margin-top: 20px;

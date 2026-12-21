@@ -1,6 +1,6 @@
 import { LanguagePicker, useText } from "./language";
 import { useState, useEffect, FormEvent } from "react";
-import { QRCodeSVG } from "qrcode.react";
+import { ZoomCode } from "./zoom-code";
 import {
   QrCode,
   Plus,
@@ -982,8 +982,11 @@ export function Counter(props: PanelProps) {
                       {org.label} · {sites[selectedSite]}
                     </strong>
                     <h2>{table}</h2>
-                    <QRCodeSVG
+                    <ZoomCode
                       size={168}
+                      title={tr("Pedido en mesa")}
+                      label={table}
+                      detail={org.label + " · " + sites[selectedSite]}
                       value={
                         location.origin +
                         "/?cabila=" +

@@ -122,6 +122,7 @@ try {
     )
       delete api[key];
   }
+  api.FILA_MAINTENANCE_FILE = "/etc/fila-mantenimiento";
   if (api.FILA_GOOGLE_UPDATE_ORGS)
     api.FILA_GOOGLE_BRIDGE = randomBytes(32).toString("base64url");
   if (api.FILA_APPLE_UPDATE_ORGS)

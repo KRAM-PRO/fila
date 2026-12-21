@@ -1,6 +1,6 @@
 import { useText } from "./language";
 import { useState, useEffect, FormEvent } from "react";
-import { QRCodeSVG } from "qrcode.react";
+import { ZoomCode } from "./zoom-code";
 import {
   UserPlus,
   Plus,
@@ -65,7 +65,12 @@ export function Share({
   const [copied, mark] = useState(false);
   return (
     <div className="stack share-club">
-      <QRCodeSVG value={link} marginSize={3} size={146} level="M" />
+      <ZoomCode
+        value={link}
+        marginSize={3}
+        size={146}
+        title={tr("Enlace de alta")}
+      />
       <input
         aria-label={tr("Enlace de alta")}
         readOnly

@@ -94,10 +94,12 @@ export function Select({
 export function Modal({
   title,
   close,
+  zoomFrom,
   children,
 }: {
   title: string;
   close: () => void;
+  zoomFrom?: HTMLButtonElement;
   children: ReactNode;
 }) {
   const tr = useText();
@@ -106,10 +108,39 @@ export function Modal({
   useEffect(() => {
     const d = ref.current!;
     d.showModal();
-    return () => d.close();
-  }, []);
+    let opening: Animation | undefined;
+    if (
+      zoomFrom &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      const from = zoomFrom.getBoundingClientRect();
+      const to = d.getBoundingClientRect();
+      if (from.width && to.width && typeof d.animate === "function") {
+        const x = from.left + from.width / 2 - to.left - to.width / 2;
+        const y = from.top + from.height / 2 - to.top - to.height / 2;
+        const scale = Math.min(1, from.width / to.width);
+        opening = d.animate(
+          [
+            {
+              transform: `translate(${x}px, ${y}px) scale(${scale})`,
+              opacity: 0.3,
+            },
+            { transform: "none", opacity: 1 },
+          ],
+          { duration: 260, easing: "cubic-bezier(0.2,0.8,0.2,1)" },
+        );
+      }
+    }
+    return () => {
+      opening?.cancel();
+      d.close();
+      if (zoomFrom?.isConnected && !zoomFrom.disabled && !document.hidden)
+        zoomFrom.focus({ preventScroll: true });
+    };
+  }, [zoomFrom]);
   return (
     <dialog
+      className={zoomFrom ? "qr-popup" : undefined}
       ref={ref}
       aria-label={title}
       onCancel={(e) => {

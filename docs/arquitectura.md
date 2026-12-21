@@ -101,6 +101,14 @@ El ejecutable admite una ruta de datos independiente mediante `FILA_DATA_DIR`. E
 
 En SQLite, [VACUUM INTO](https://www.sqlite.org/lang_vacuum.html) genera una instantánea en el directorio privado de la instalación. La API comprueba la integridad y las claves foráneas, cifra el contenido con la clave local y lo guarda en un archivo `.fila`. El límite de 128 MiB corresponde al tamaño de la base antes del cifrado. El cliente solo puede elegir identificadores de copia. El servidor comprueba que la instantánea pertenezca a esta instalación. Se requiere la contraseña para restaurar a un archivo nuevo y se eliminan sesiones, códigos de recuperación, soporte e invitaciones de esa copia. El nuevo archivo tiene su propio identificador de instalación. El administrador del equipo debe proteger el directorio de datos, la clave y los archivos recuperados. La copia contiene datos de todas las cábilas y es independiente del permiso de diagnóstico. Esta función no está habilitada para PostgreSQL.
 
+### Actualización del servidor Linux
+
+El [instalador de producción](linux.md#actualizar-con-copia-cifrada) incluye un modo opcional para systemd. `desplegar.py` requiere ejecución aislada de Python como administrador y un bloqueo exclusivo en `/run`. Compara el enlace y el directorio de trabajo, el entorno activo y los valores declarados de perfil, base y origen. Las unidades locales deben coincidir con las plantillas de ambas versiones. No sobrescribe personalizaciones.
+
+La marca persistente `/etc/fila-mantenimiento` cierra la entrada de Nginx. El lanzador Linux la comunica a la API, que deja disponible la ruta de salud y aplaza las tareas periódicas. El relé conserva la programación anterior y omite las ejecuciones en mantenimiento. La copia requiere parada. GNU tar y, si procede, [pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html) envían sus flujos directamente a [age](https://github.com/FiloSottile/age). El volcado se ejecuta con el usuario del servicio y sin la URL en la línea de comandos. Las sumas SHA-256 cubren los ficheros cifrados. El manifiesto de versiones, motor y estado del temporizador queda en el directorio privado de la copia.
+
+Únicamente una copia completa habilita la sustitución atómica del enlace. Si el primer arranque pudo iniciar migraciones, la recuperación requiere la intervención del operador y el conjunto consistente de clave, datos y versión. No se repiten cobros ni envíos desde el actualizador.
+
 ## Despliegue de prueba
 
 Consulta [el procedimiento de distribución](distribucion.md) y [el informe de validación](validacion.md). Antes de usar datos reales quedan por revisar el aprovisionamiento inicial, la protección de los puestos, la conservación de datos y copias, la zona horaria por entidad, el acceso público, la carga concurrente y la recuperación ante pérdida del equipo. Las pruebas de integración locales utilizan datos ficticios.

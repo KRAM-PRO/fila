@@ -17,7 +17,7 @@ Los [avisos de Lucide y Feather](../web/public/licencias/lucide.txt) y la [licen
 
 ## Paquete Linux x86-64
 
-El paquete 0.15.25 incluye Node.js 24.23.0 de la imagen oficial Alpine 3.23, musl 1.2.5, las bibliotecas de ejecución de GCC 15.2 y OpenSSL 3.5.10 enlazado con el servidor Rust. Sus avisos se distribuyen en `Node-LICENSE.txt`, `musl-COPYRIGHT`, `GCC-COPYING3`, `GCC-COPYING.RUNTIME` y `OpenSSL-LICENSE.txt`. La carpeta `push/node_modules` contiene el código del servicio Web Push y las licencias de sus dependencias. Consulta también `Dependencias.txt` y los proyectos [Node.js](https://github.com/nodejs/node/tree/v24.23.0), [musl](https://musl.libc.org/), [GCC](https://gcc.gnu.org/releases.html) y [OpenSSL](https://github.com/openssl/openssl/tree/openssl-3.5.10). Los complementos nativos opcionales de optimización de imágenes de Next.js quedan fuera de la distribución.
+El paquete 0.15.26 incluye Node.js 24.23.0 de la imagen oficial Alpine 3.23, musl 1.2.5, las bibliotecas de ejecución de GCC 15.2 y OpenSSL 3.5.10 enlazado con el servidor Rust. Sus avisos se distribuyen en `Node-LICENSE.txt`, `musl-COPYRIGHT`, `GCC-COPYING3`, `GCC-COPYING.RUNTIME` y `OpenSSL-LICENSE.txt`. La carpeta `push/node_modules` contiene el código del servicio Web Push y las licencias de sus dependencias. Consulta también `Dependencias.txt` y los proyectos [Node.js](https://github.com/nodejs/node/tree/v24.23.0), [musl](https://musl.libc.org/), [GCC](https://gcc.gnu.org/releases.html) y [OpenSSL](https://github.com/openssl/openssl/tree/openssl-3.5.10). Los complementos nativos opcionales de optimización de imágenes de Next.js quedan fuera de la distribución.
 
 ## Paquete de Mac
 

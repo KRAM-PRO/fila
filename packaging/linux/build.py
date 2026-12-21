@@ -11,7 +11,7 @@ import tempfile
 
 BASE = Path(__file__).resolve().parent
 PROJECT = BASE.parents[1]
-VERSION = "0.15.25"
+VERSION = "0.15.26"
 TARGET = "x86_64-unknown-linux-musl"
 
 
@@ -33,7 +33,7 @@ def build(dest, opt):
     put(BASE / "fila", dest / "fila", 0o755)
     for name in ['fila-ocr', 'node']:
         put(BASE / name, bin_dir / name, 0o755)
-    for name in ['servidor.mjs', 'comprobar.mjs', 'fila.service', 'nginx.conf', 'cabila.conf',
+    for name in ['servidor.mjs', 'desplegar.py', 'comprobar.mjs', 'fila.service', 'nginx.conf', 'cabila.conf',
                  'fila-canales.service', 'fila-canales.timer']:
         put(BASE / name, dest / name)
     for src, name in [('usr/local/bin/node', 'node-musl'),
@@ -97,6 +97,7 @@ def main():
             info.uname=info.gname=""
             info.uid=info.gid=0
             info.mtime=0
+            info.mode = 0o755 if info.isdir() or info.mode & 0o100 else 0o644
             return info
         with tarfile.open(archive,mode="w:gz",compresslevel=5) as tf:
             tf.add(dest,arcname='.',filter=portable)

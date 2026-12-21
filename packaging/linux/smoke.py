@@ -68,7 +68,7 @@ def main(package):
         damaged.write_bytes(package.read_bytes()[:8192])
         run(["sh",damaged,"--comprobar"],ok=False)
         run(["sh",package])
-        binary=root/".local/opt/fila-0.15.25/fila"
+        binary=root/".local/opt/fila-0.15.26/fila"
         assert binary.is_file()
         run(["sh",package],ok=False)
         data=root/"Carpeta privada"

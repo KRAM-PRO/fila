@@ -1,9 +1,8 @@
 import { translateLabels, useText } from "./language";
 import { useState, useEffect, FormEvent } from "react";
-import { createPortal } from "react-dom";
+import { ZoomCode } from "./zoom-code";
 import { QRCodeSVG } from "qrcode.react";
 import {
-  ZoomIn,
   ArrowRightLeft,
   Clock3,
   Plus,
@@ -264,7 +263,6 @@ export function PassCode({
 }) {
   const tr = useText();
 
-  const [enlarged, zoom] = useState(false);
   const [dynamic, set] = useState(false),
     [value, put] = useState(""),
     [error, err] = useState("");
@@ -297,15 +295,6 @@ export function PassCode({
     };
   }, [dynamic, b.blocked, org.org, data.season.yr, m.id, m.pass]);
   const token = dynamic ? value : m.pass;
-  useEffect(() => {
-    if (!token || b.blocked) zoom(false);
-    if (!enlarged) return;
-    const hide = () => {
-      if (document.hidden) zoom(false);
-    };
-    document.addEventListener("visibilitychange", hide);
-    return () => document.removeEventListener("visibilitychange", hide);
-  }, [token, b.blocked, enlarged]);
   if (b.blocked)
     return (
       <span className="qr-off">
@@ -315,51 +304,15 @@ export function PassCode({
     );
   return (
     <div className="qr-wrap">
-      <button
-        type="button"
-        className="qr"
-        disabled={!token}
-        onClick={() => zoom(true)}
-        aria-label={tr("Ampliar QR")}
-        title={tr("Ampliar QR")}
-        aria-haspopup="dialog"
-      >
-        {token ? (
-          <>
-            <QRCodeSVG value={token} size={118} level="M" />
-            <span className="qr-expand" aria-hidden>
-              <ZoomIn />
-            </span>
-          </>
-        ) : (
-          <small>{tr(error || "Preparando…")}</small>
-        )}
-      </button>
-      {enlarged &&
-        token &&
-        createPortal(
-          <Modal
-            title={dynamic ? tr("QR temporal") : tr("QR fijo")}
-            close={() => zoom(false)}
-          >
-            <div className="qr-enlarged">
-              <button
-                type="button"
-                className="qr-full"
-                aria-label={tr("Reducir QR")}
-                onClick={() => zoom(false)}
-              >
-                <QRCodeSVG value={token} size={410} marginSize={4} level="M" />
-              </button>
-              <strong>{m.fullname}</strong>
-              <small>
-                {org.label} · #{code(m.id)}
-              </small>
-            </div>
-          </Modal>,
-          document.body,
-        )}
-
+      <ZoomCode
+        pass
+        value={token}
+        size={118}
+        title={dynamic ? tr("QR temporal") : tr("QR fijo")}
+        label={m.fullname}
+        detail={org.label + " · #" + code(m.id)}
+        placeholder={tr(error || "Preparando…")}
+      />
       <button
         type="button"
         className="qr-mode"

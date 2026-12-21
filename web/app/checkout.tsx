@@ -1,5 +1,5 @@
 import { useText } from "./language";
-import { QRCodeSVG } from "qrcode.react";
+import { ZoomCode } from "./zoom-code";
 import { useEffect, useState, FormEvent } from "react";
 import { CreditCard, ExternalLink, RefreshCw } from "lucide-react";
 import { Modal } from "./common";
@@ -630,16 +630,19 @@ export function CheckoutDialog({
           <div
             style={{
               alignSelf: "center",
-              padding: 16,
+              padding: 5,
+              maxWidth: "100%",
               background: "white",
               borderRadius: 16,
               margin: "0 auto",
             }}
           >
-            <QRCodeSVG
+            <ZoomCode
               value={location.origin + "/pedido#" + order + "." + sale.key}
               size={210}
-              level="M"
+              key={order}
+              label={money(checkout.cents)}
+              detail={tr("· Pedido") + " " + order}
               title={tr("Pagar este pedido en el móvil")}
             />
           </div>

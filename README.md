@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.25/Fila-0.15.25-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.26/Fila-0.15.26-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.25 · BETA</strong>
+  <strong>Filà 0.15.26 · BETA</strong>
   <br>
-  <sub>64,1 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.25/Fila-0.15.25-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.25">Notas de versión</a></sub>
+  <sub>64,2 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.26/Fila-0.15.26-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.26">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -30,7 +30,7 @@ La cábila gestiona su propia instalación. Socios y personal acceden desde el m
 2. **Crea la cuenta administradora** por acceso local o túnel SSH. Activa el segundo factor y guarda los códigos de recuperación.
 3. **Publica tu dominio** con HTTPS, crea la primera cábila y configura cuotas, medios de pago y responsables.
 
-La [guía paso a paso](docs/linux.md) incluye comandos, rutas, permisos, copias de seguridad y actualización del servicio.
+La [guía paso a paso](docs/linux.md) incluye comandos, rutas y permisos. En servidores con systemd puedes [actualizar con copia cifrada](docs/linux.md#actualizar-con-copia-cifrada) y conservar la versión anterior.
 
 ## Cuotas y puntos
 
@@ -47,7 +47,7 @@ Una familia comparte una cuota de **300 €** que incluye **150 puntos**. Cada i
 
 La administración fija los importes por adulto y menor, descuentos, plazos, prórrogas y recargos. El titular puede compartir los puntos, repartirlos o combinar ambas opciones. También puede limitar consumos por día o producto y consultar los movimientos de cada carnet.
 
-**Para enseñar el carnet en la barra**, toca el QR. Se amplía sobre el fondo desenfocado y, si usas un código temporal, sigue renovándose mientras está abierto. Toca otra vez para volver al carnet.
+**Para enseñar el carnet en la barra**, toca el QR. Se amplía sobre el fondo desenfocado y, si usas un código temporal, sigue renovándose mientras está abierto. Toca otra vez para volver al carnet. También puedes [ampliar los QR](docs/produccion.md#navegación-y-lectura-del-carnet) de invitados, entradas, invitaciones, mesas y pagos.
 
 ## Barra y cocina
 

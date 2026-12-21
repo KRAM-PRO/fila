@@ -26,6 +26,7 @@ for (const file of [
   "linux.md",
   "produccion.md",
   "bancos.md",
+  "desplegar.py",
   "fila.service",
   "nginx.conf",
   "canales.mjs",

@@ -1,6 +1,6 @@
 import { LanguagePicker, useText, translateLabels } from "./language";
 import { FormEvent, useState, useEffect } from "react";
-import { QRCodeSVG } from "qrcode.react";
+import { ZoomCode } from "./zoom-code";
 import {
   ScanLine,
   Printer,
@@ -50,7 +50,14 @@ function paper(
       <p>
         {event ? tr("Entrada") + " · " + card.name : tr("Monedero de invitado")}
       </p>
-      <QRCodeSVG value={card.pass} size={146} level="M" />
+      <ZoomCode
+        key={card.code}
+        value={card.pass}
+        size={146}
+        title={event ? tr("Entrada") : tr("Monedero de invitado")}
+        label={name}
+        detail={event ? card.label : card.balance + " pt"}
+      />
       <b>{event ? card.label : card.balance + " pt"}</b>
       <small>
         {event ? money(card.cents || 0) : "#" + (card.code || "")} ·{" "}
@@ -59,10 +66,12 @@ function paper(
       {!event && (
         <>
           <small>{tr("Consulta de saldo")}</small>
-          <QRCodeSVG
+          <ZoomCode
             value={
               location.origin + "/invitado?cabila=" + org + "#" + card.pass
             }
+            title={tr("Consulta de saldo")}
+            label={name}
             size={88}
           />
         </>
@@ -730,7 +739,11 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
               ))}
               {(v.online || (p.web && r.tpv)) && (
                 <div className="guest-link">
-                  <QRCodeSVG size={110} value={external} />
+                  <ZoomCode
+                    size={110}
+                    title={tr("Compra sin cuenta")}
+                    value={external}
+                  />
                   <div>
                     <strong>{tr("Compra sin cuenta")}</strong>
                     <p className="hint">

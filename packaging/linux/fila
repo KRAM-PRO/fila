@@ -9,7 +9,9 @@ case "${1:-iniciar}" in
     printf '%s' '{"kind":"display","width":58,"lines":["Fila"]}' | "$root/bin/fila-device" >/dev/null
     exec "$root/bin/node" "$root/comprobar.mjs" ;;
   claves-push) shift; exec "$root/bin/node" "$root/push/generate.mjs" "$@" ;;
-  comunicaciones) exec "$root/bin/node" "$root/canales.mjs" ;;
+  comunicaciones)
+    [ ! -e /etc/fila-mantenimiento ] || exit 0
+    exec "$root/bin/node" "$root/canales.mjs" ;;
   iniciar|servicio)
     if [ "${1:-}" = servicio ] && [ -z "${FILA_PUBLIC_ORIGIN:-}" ] && [ "${FILA_PRIMER_ACCESO:-}" != 1 ]; then
         echo 'Define FILA_PUBLIC_ORIGIN en /etc/fila/fila.env para activar el servicio.' >&2

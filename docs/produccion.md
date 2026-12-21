@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.25 Beta
+# Servicios de producción · Filà 0.15.26 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -44,6 +44,8 @@ Los avisos de seguridad y las confirmaciones de pago protegidos utilizan el text
 En navegadores compatibles, las secciones cambian con un fundido y el nombre del socio acompaña el paso del listado o el historial al carnet. Al abrir una ventana se desenfoca el fondo. Filà respeta las preferencias del dispositivo para reducir movimiento y transparencia.
 
 Pulsa el QR fijo o temporal del carnet para ampliarlo. El código temporal sigue renovándose. Puedes volver a pulsar el QR, usar el botón de cierre o pulsar Escape. La vista ampliada se cierra al ocultar la pestaña. Los carnets bloqueados no muestran un código para ampliar.
+
+El mismo gesto amplía los QR de entradas y monederos de invitado, consulta de saldo, compra de puntos, invitaciones de alta, mesas y pagos de pedidos en el móvil. La ampliación del pago muestra el importe y el pedido. Al cerrarse el pedido desaparece su QR. Usa el enlace de compra para difundir la tienda. Reserva el código personal de cada invitado para su titular.
 
 ## Cuotas por edad y descuentos
 

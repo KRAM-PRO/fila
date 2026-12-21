@@ -8,12 +8,20 @@ usage() {
     printf '%s\n' "Filà $version Beta · Producción · Linux x86-64" \
       "  sh $0                         Instalar en ~/.local/opt/fila-$version" \
       "  sh $0 --destino DIRECTORIO    Elegir una carpeta nueva" \
+      "  sh $0 --actualizar            Actualizar /opt/fila con copia cifrada en systemd" \
       "  sh $0 --comprobar             Validar sin instalar"
 }
 dest="${HOME:-}/.local/opt/fila-$version"
 check=0
+update=0
 case "${1:-}" in
     --ayuda|--help|-h) usage; exit 0 ;;
+    --actualizar)
+        [ "$#" = 1 ] && [ "$(id -u)" = 0 ] || fail "La actualización requiere permisos de administrador."
+        [ -L /opt/fila ] || fail "Se requiere una instalación existente en /opt/fila."
+        [ -x /usr/bin/python3 ] || fail "La actualización necesita Python 3."
+        dest="/opt/fila-$version"
+        update=1 ;;
     --comprobar) check=1; [ "$#" = 1 ] || fail "Revisa las opciones." ;;
     --destino) [ "$#" = 2 ] && [ -n "$2" ] || fail "Indica una carpeta nueva."; dest=$2 ;;
     '') [ -n "${HOME:-}" ] || fail "Indica una ruta con --destino." ;;
@@ -45,6 +53,10 @@ if [ "$check" = 1 ]; then
     exit 0
 fi
 mv -T "$stage/programa" "$dest"
+if [ "$update" = 1 ]; then
+    /usr/bin/python3 -I -B "$dest/desplegar.py" activar
+    exit 0
+fi
 printf '\nFilà %s Beta · Producción · Linux x86-64\n' "$version"
 printf 'Programa instalado en %s\n' "$dest"
 printf 'Guía de despliegue y primer acceso privado   %s/linux.md\n' "$dest"

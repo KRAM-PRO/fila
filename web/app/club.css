@@ -68,7 +68,7 @@
 .family-edit .row {
   gap: 20px;
 }
-.share-club > svg {
+.share-club > button.qr-tap {
   margin: 0 auto;
   border-radius: 12px;
 }

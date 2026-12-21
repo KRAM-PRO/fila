@@ -1,4 +1,36 @@
 use std::env;
+
+// The Linux updater can start the API to migrate and open the database while
+// the proxy is closed. Keep scheduled writes idle until the cutover commits.
+fn maintenance() -> bool {
+    env::var_os("FILA_MAINTENANCE_FILE")
+        .is_some_and(|path| std::path::Path::new(&path).try_exists().unwrap_or(true))
+}
+
+async fn wait_for_activation() {
+    while maintenance() {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
+}
+
+async fn restrict_during_update(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    if request.uri().path() != "/api/health" && maintenance() {
+        return (
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            [(axum::http::header::CACHE_CONTROL, "no-store")],
+            axum::Json(
+                serde_json::json!({"error":"Filà está en mantenimiento. Vuelve en unos minutos."}),
+            ),
+        )
+            .into_response();
+    }
+    next.run(request).await
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let demo = env::var("FILA_DEMO").as_deref() == Ok("1");
@@ -79,6 +111,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let key = vault.clone();
         tokio::spawn(async move {
             loop {
+                wait_for_activation().await;
                 if fila_api::auth::billing::inbox::poll(&bank, &key)
                     .await
                     .is_err()
@@ -92,6 +125,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let messages = pool.clone();
     tokio::spawn(async move {
         loop {
+            wait_for_activation().await;
             if let Err(e) = fila_api::auth::messages::tick(&messages).await {
                 eprintln!("Aviso pendiente de procesamiento: {e:?}");
             }
@@ -101,6 +135,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cleanup = pool.clone();
     tokio::spawn(async move {
         loop {
+            wait_for_activation().await;
             if let Err(e) = fila_api::auth::privacy::purge(&cleanup).await {
                 eprintln!("No se ha podido aplicar el plazo de conservación: {e:?}");
             }
@@ -110,6 +145,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let clock = pool.clone();
     tokio::spawn(async move {
         loop {
+            wait_for_activation().await;
             if let Err(e) = fila_api::auth::billing::settle(&clock).await {
                 eprintln!("No se ha podido actualizar la espera de cobros: {e:?}");
             }
@@ -118,7 +154,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:4275").await?;
     println!("Filà · API en http://127.0.0.1:4275/api/health");
-    axum::serve(listener, fila_api::app_with_storage(pool, vault, data))
+    let app = fila_api::app_with_storage(pool, vault, data)
+        .layer(axum::middleware::from_fn(restrict_during_update));
+    axum::serve(listener, app)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })
