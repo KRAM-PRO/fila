@@ -10,16 +10,17 @@ El orden indica prioridad, sin fechas de entrega comprometidas. Los números cor
 
 ### 1. Completar el castellano, el valenciano y el inglés
 
-**Decisiones 24, 26, 28 y 35.** Cada persona puede [elegir el idioma](docs/produccion.md#idiomas-y-textos) por cábila. Quedan textos dinámicos, formularios de administración y mensajes del servidor en castellano.
+**Decisiones 21, 22, 24, 26, 28 y 35.** Cada persona puede [elegir el idioma](docs/produccion.md#idiomas-y-textos) por cábila. Quedan textos dinámicos, formularios de administración y mensajes del servidor en castellano.
 
 **En desarrollo después de la 1.1.0**
 
 - **Terminales con PIN** · Cada persona puede elegir el idioma del puesto hasta que recargue la pestaña o cambie de turno. Se amplían los mensajes de barra, caja, cocina, reservas sin conexión, turnos y control de acceso.
 - **Altas y familias** · Las tres plantillas de altas se pueden importar desde cualquier idioma de la interfaz. Antes de confirmar, la cábila puede revisar personas, cuotas y puntos por familia y localizar la fila de un correo repetido. También se traducen los avisos de invitaciones, solicitudes, renovaciones y reservas de eventos.
+- **Almacén y compras** · La previsión semanal muestra el consumo, las existencias, el mínimo y las entregas pendientes por ubicación. Administración puede exportar la lista o preparar un pedido. La previsión excluye las ventas anuladas cuando se repone el producto. Las unidades y los movimientos se muestran en el idioma elegido y las notas del equipo se conservan.
 
 **Trabajo pendiente**
 
-- [ ] Completar los formularios y los mensajes de inventario, compras y administración.
+- [ ] Completar los formularios y mensajes de administración de la cábila y del panel central.
 - [ ] Completar los textos generados en los documentos y avisos. Conservar los nombres propios, las notas del personal y los conceptos que envía el banco.
 - [ ] Ampliar el catálogo de mensajes de pago y seguridad que cada usuario recibe en su idioma y que el editor de la cábila mantiene protegidos.
 
