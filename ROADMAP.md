@@ -10,9 +10,8 @@ Las prioridades son completar los idiomas, mantener los dominios de las cábilas
 
 ### 1. Completar el castellano, el valenciano y el inglés
 
-**Decisiones 21, 22, 24, 26, 28, 33, 35 y 37.** Cada persona puede [elegir el idioma](docs/produccion.md#idiomas-y-textos) por cábila. El [trabajo en curso](#en-desarrollo-después-de-la-110) amplía los idiomas en los terminales y la administración.
+**Decisiones 24, 26 y 33.** Cada persona puede [elegir el idioma](docs/produccion.md#idiomas-y-textos) por cábila. El [trabajo en curso](#en-desarrollo-después-de-la-110) amplía los idiomas en los terminales, la administración y el historial de cobros.
 
-- [ ] Traducir los detalles automáticos que faltan en el historial de operaciones, como los estados de una recarga, una devolución o una incidencia de terminal.
 - [ ] Completar los textos generados en los documentos y avisos. Conservar los nombres propios, las notas del personal y los conceptos que envía el banco.
 - [ ] Ampliar el catálogo de mensajes de pago y seguridad que cada usuario recibe en su idioma y que el editor de la cábila mantiene protegidos.
 
@@ -45,6 +44,7 @@ Estas mejoras están en desarrollo local para una entrega posterior al instalado
 - **Altas y familias** · Las tres plantillas de altas se pueden importar desde cualquier idioma de la interfaz. Antes de confirmar, la cábila puede revisar personas, cuotas y puntos por familia y localizar la fila de un correo repetido. También se traducen los avisos de invitaciones, solicitudes, renovaciones y reservas de eventos.
 - **Almacén y compras** · La previsión semanal muestra el consumo, las existencias, el mínimo y las entregas pendientes por ubicación. Administración puede exportar la lista o preparar un pedido. La previsión excluye las ventas anuladas cuando se repone el producto. Las unidades y los movimientos se muestran en el idioma elegido y las notas del equipo se conservan.
 - **Administración y plataforma** · El editor permite comparar y deshacer traducciones antes de guardarlas. Informa de los textos protegidos que omite al importar un archivo. Los tres idiomas cubren más mensajes del panel de servicios, la configuración de marca, los avisos de acceso y el historial de administración. Los títulos y motivos escritos por el equipo se conservan.
+- **Historial de operaciones** · Administración puede buscar por referencia, cuenta, origen y fechas en todas las temporadas de la cábila. El historial incluye avisos automáticos, pagos de entradas e invitados sin cuenta. Distingue la autorización del TPV del abono de puntos y permite consultar el texto original junto con las traducciones al castellano, valenciano e inglés.
 
 ## Qué incluye el paquete 1.1.0
 
