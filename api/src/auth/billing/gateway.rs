@@ -2,6 +2,7 @@
 //! initiates checkout. A browser return never settles one.
 use super::*;
 pub(crate) mod live;
+pub(crate) mod sales;
 pub(crate) mod stripe;
 pub(crate) mod topups;
 use rand::Rng;
@@ -29,6 +30,8 @@ pub(super) struct Config {
     bizum: bool,
     #[serde(default)]
     topups: bool,
+    #[serde(default)]
+    orders: bool,
 }
 fn default_adapter() -> String {
     ADAPTER.into()
@@ -254,6 +257,7 @@ impl Ledger<'_> {
                 }
                 if production {
                     details["topups"] = json!(t.config.topups);
+                    details["orders"] = json!(t.config.orders);
                     details["version"] = json!(t.id);
                 }
                 details["terminal"] = json!(t.config.terminal);
@@ -408,11 +412,18 @@ pub(crate) async fn notify(
         .await?
     {
         Some(order) => order,
-        None => sqlx::query_as(&format!("{} AND p.callback=$1", topups::ORDER))
+        None => match sqlx::query_as(&format!("{} AND p.callback=$1", topups::ORDER))
             .bind(&callback)
             .fetch_optional(&pool)
             .await?
-            .ok_or_else(denied)?,
+        {
+            Some(order) => order,
+            None => sqlx::query_as(&format!("{} AND p.callback=$1", sales::ORDER))
+                .bind(&callback)
+                .fetch_optional(&pool)
+                .await?
+                .ok_or_else(denied)?,
+        },
     };
     let config = Config::open(&vault, &order.settings)?;
     require(config.adapter == order.adapter)?;
@@ -425,6 +436,9 @@ pub(crate) async fn notify(
         .merchant(&config.notify(&callback))
         .check(&p, &form)
         .map_err(|_| denied())?;
+    if order.purpose == "sale" {
+        return sales::settle(&pool, &vault, &order, decision, None).await;
+    }
     if order.purpose != "fee" {
         return topups::settle(&pool, &vault, &order, decision, None).await;
     }

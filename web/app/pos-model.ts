@@ -47,7 +47,29 @@ export type Job = {
   changed: number;
   note: string;
 };
+export type PaymentOrder = {
+  order_code: string;
+  channel: import("./billing-model").Channel;
+  cents: number;
+  points: number;
+  status: string;
+  issue: string;
+  created: number;
+  expires: number;
+  mobile: number;
+  ticket: number;
+  site: string;
+  own: number;
+};
 export type Pos = {
+  gateway?: {
+    adapter: "redsys-live" | "stripe-live";
+    bizum: boolean;
+    mobile: boolean;
+    bar: boolean;
+    version: string;
+  };
+  orders?: PaymentOrder[];
   config: {
     rules: Record<string, Rule>;
     overrides: Record<string, Conversion>;

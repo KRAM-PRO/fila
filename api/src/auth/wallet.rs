@@ -595,7 +595,7 @@ impl Book<'_> {
             return Ok(());
         }
         if a.daily > 0 || sent {
-            let (out,sends):(i64,i64)=sqlx::query_as("SELECT CAST(COALESCE(SUM(-delta),0) AS BIGINT),CAST(COALESCE(SUM(CASE WHEN other>0 THEN -delta ELSE 0 END),0) AS BIGINT) FROM point_movement WHERE org=$1 AND yr=$2 AND member=$3 AND delta<0 AND kind<>'Reserva' AND instant>=$4").bind(o).bind(y).bind(m.id).bind(now()/86400*86400).fetch_one(&mut *self.c).await?;
+            let (out,sends):(i64,i64)=sqlx::query_as("SELECT CAST(COALESCE(SUM(-delta),0) AS BIGINT),CAST(COALESCE(SUM(CASE WHEN other>0 THEN -delta ELSE 0 END),0) AS BIGINT) FROM point_movement WHERE org=$1 AND yr=$2 AND member=$3 AND delta<0 AND kind NOT IN ('Reserva','Reserva anulada') AND instant>=$4").bind(o).bind(y).bind(m.id).bind(now()/86400*86400).fetch_one(&mut *self.c).await?;
             ensure(
                 (a.daily == 0 || out + d.points <= a.daily)
                     && (!sent || sends + d.points <= self.p.limit),

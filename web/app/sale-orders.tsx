@@ -1,0 +1,128 @@
+import { useState } from "react";
+import { CreditCard, RefreshCw } from "lucide-react";
+import { CheckoutDialog, saleStatus, type SaleResponse } from "./checkout";
+import { channelName, type Checkout } from "./billing-model";
+import { api, money, when } from "./model";
+import type { PaymentOrder } from "./pos-model";
+
+export function SaleOrders({
+  orders,
+  org,
+  yr,
+  close,
+  refresh,
+}: {
+  orders: PaymentOrder[];
+  org: string;
+  yr: number;
+  close?: (order: string) => void;
+  refresh?: () => void;
+}) {
+  const [checkout, set] = useState<Checkout>();
+  const [error, warn] = useState("");
+  const [busy, wait] = useState(false);
+  const [all, more] = useState(false);
+  if (!orders.length) return null;
+  const pending = orders.filter((p) => ["review", "open"].includes(p.status));
+  const rows = all ? orders : pending.length ? pending : orders.slice(0, 2);
+  async function resume(order: string) {
+    warn("");
+    wait(true);
+    try {
+      const r = await api<SaleResponse>("/api/pedido", {
+        action: "resume",
+        org,
+        yr,
+        order,
+      });
+      if (r.checkout) set(r.checkout);
+      else {
+        warn(saleStatus[r.status] || "Consulta el estado en la barra.");
+        refresh?.();
+      }
+    } catch (e) {
+      warn((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section className="card padding stack billing">
+      <div className="line bill-wrap">
+        <h2 className="row">
+          <CreditCard size={18} />
+          Pedidos por TPV
+        </h2>
+        {refresh && (
+          <button type="button" className="link" onClick={refresh}>
+            <RefreshCw size={15} />
+            Actualizar
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {rows.map((p) => (
+        <div key={p.order_code} className="bill-record">
+          <div>
+            <strong>
+              {p.mobile ? "Móvil" : "Barra"} · {money(p.cents)}
+              {p.points ? " + " + p.points + " pt" : ""}
+            </strong>
+            <small>
+              {channelName[p.channel]} · {p.order_code} · {when(p.created)}
+            </small>
+            {p.status === "open" && (
+              <small>Reserva hasta {when(p.expires)}</small>
+            )}
+            {p.issue && <p className="error">{p.issue}</p>}
+          </div>
+          <span>
+            {saleStatus[p.status]}
+            {p.ticket ? " · Ticket #" + p.ticket : ""}
+          </span>
+          {close && ["open", "review"].includes(p.status) ? (
+            <button
+              type="button"
+              className="link"
+              onClick={() => close(p.order_code)}
+            >
+              Revisar y cerrar
+            </button>
+          ) : (
+            !close &&
+            p.status === "open" &&
+            !!p.own && (
+              <button
+                type="button"
+                disabled={busy}
+                className="link"
+                onClick={() => resume(p.order_code)}
+              >
+                {p.mobile ? "Retomar pago" : "Mostrar QR"}
+              </button>
+            )
+          )}
+        </div>
+      ))}
+      {(all || orders.length > rows.length) && (
+        <button type="button" className="link" onClick={() => more(!all)}>
+          {all ? "Ver menos" : "Ver historial"}
+        </button>
+      )}
+      {checkout && (
+        <CheckoutDialog
+          path="/api/pedido"
+          checkout={checkout}
+          close={() => {
+            set(undefined);
+            refresh?.();
+          }}
+        />
+      )}
+    </section>
+  );
+}

@@ -154,6 +154,7 @@ impl Ledger<'_> {
     }
 }
 pub async fn settle(pool: &AnyPool) -> Result<()> {
+    gateway::sales::expire(pool).await?;
     gateway::topups::expire(pool).await?;
     let ready:Vec<(String,i64,String)>=sqlx::query_as("SELECT r.org,r.yr,r.ref FROM receipt r JOIN org_policy p ON p.org=r.org JOIN club c ON c.org=r.org AND c.active=r.yr WHERE p.paused=0 AND r.status='waiting' AND r.release_at<=$1 LIMIT 500").bind(now()).fetch_all(pool).await?;
     for (org, yr, id) in ready {

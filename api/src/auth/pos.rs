@@ -1,3 +1,4 @@
+use super::billing::gateway::sales;
 use super::{ops::*, *};
 use crate::{Item, write::ensure};
 use std::collections::BTreeMap as Map;
@@ -65,6 +66,8 @@ impl Config {
 #[derive(Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Options {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub channel: String,
     pub method: String,
     pub applied: Map<String, i64>,
     pub expected: i64,
@@ -116,7 +119,7 @@ struct Job {
     changed: i64,
     note: String,
 }
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct Line {
     sku: String,
     label: String,
@@ -178,6 +181,7 @@ fn price(q: i64, points: i64, cents: i64, pay: i64, policy: &Conversion) -> Resu
     Ok((q - full - 1) * cents + rest)
 }
 pub(crate) struct Checkout<'a> {
+    pub vault: Option<&'a Vault>,
     pub o: &'a str,
     pub y: i64,
     pub key: &'a str,
@@ -203,6 +207,7 @@ async fn till(c: &mut AnyConnection, o: &str, y: i64, site: &str) -> Result<Stri
 }
 pub(crate) async fn checkout(c: &mut AnyConnection, input: Checkout<'_>) -> Result<Value> {
     let Checkout {
+        vault,
         o,
         y,
         key,
@@ -279,11 +284,29 @@ pub(crate) async fn checkout(c: &mut AnyConnection, input: Checkout<'_>) -> Resu
         )?;
     }
     let method = opt.method.as_str();
+    let real = method == "TPV" && local(c).await?;
+    ensure(
+        real != opt.channel.is_empty(),
+        "Revisa el canal de cobro de la cesta.",
+    )?;
+    // Offline sales never reserve or replace an online request.
+    let occupied: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sale_order WHERE org=$1 AND yr=$2 AND request_id=$3",
+    )
+    .bind(o)
+    .bind(y)
+    .bind(key)
+    .fetch_one(&mut *c)
+    .await?;
+    ensure(
+        occupied == 0,
+        "Esta cesta ya está vinculada a un pedido por TPV.",
+    )?;
     ensure(
         match method {
             "Puntos" => rule.points,
             "Efectivo" => rule.cash && !opt.mobile,
-            "TPV" => rule.card && r.tpv && (!opt.mobile || !minor),
+            "TPV" => rule.card && (r.tpv || real) && (!opt.mobile || !minor),
             _ => false,
         },
         "Medio de cobro desactivado.",
@@ -382,7 +405,7 @@ pub(crate) async fn checkout(c: &mut AnyConnection, input: Checkout<'_>) -> Resu
     if kitchen {
         let n:i64=sqlx::query_scalar("SELECT COUNT(DISTINCT k.ticket) FROM kitchen k JOIN sale_ticket t ON t.id=k.ticket AND t.org=k.org AND t.yr=k.yr WHERE t.org=$1 AND t.yr=$2 AND t.site=$3 AND k.status IN ('queued','working')").bind(o).bind(y).bind(site).fetch_one(&mut *c).await?;
         ensure(
-            n < rule.limit,
+            n + sqlx::query_scalar::<_,i64>("SELECT COUNT(*) FROM sale_order WHERE org=$1 AND yr=$2 AND site=$3 AND kitchen=1 AND status='open'").bind(o).bind(y).bind(site).fetch_one(&mut *c).await? < rule.limit,
             "Cocina ha alcanzado su capacidad. Inténtalo más tarde.",
         )?;
     }
@@ -418,6 +441,60 @@ pub(crate) async fn checkout(c: &mut AnyConnection, input: Checkout<'_>) -> Resu
         )
         .await?;
     }
+    let draft = Draft {
+        key: key.into(),
+        member,
+        guest: guest_id.into(),
+        operator: u.uid.clone(),
+        site: site.into(),
+        till,
+        meeting: opt.meeting,
+        mobile: opt.mobile,
+        place: opt.place,
+        lines,
+        note: opt.note,
+        points,
+        cents,
+        method: opt.method,
+        payload: digest.into(),
+        kitchen,
+        checked: opt.checked && !opt.mobile && adult,
+        alcohol: products.iter().any(|t| t.1 == "Alcohol"),
+        minor,
+    };
+    if real {
+        let v = vault.ok_or_else(denied)?;
+        return sales::start(c, o, y, &draft, v, &opt.channel).await;
+    }
+    let number = finish(c, o, y, &draft).await?;
+    Ok(json!({"ok":true,"ticket":number,"points":points,"cents":cents}))
+}
+
+// The order contains a frozen, server-priced basket. No QR or PIN is retained.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Draft {
+    pub key: String,
+    pub member: i64,
+    pub guest: String,
+    pub operator: String,
+    pub site: String,
+    pub till: String,
+    pub meeting: String,
+    pub mobile: bool,
+    place: String,
+    lines: Vec<Line>,
+    note: String,
+    pub points: i64,
+    pub cents: i64,
+    method: String,
+    pub payload: String,
+    pub kitchen: bool,
+    pub checked: bool,
+    pub alcohol: bool,
+    pub minor: bool,
+}
+
+pub(crate) async fn finish(c: &mut AnyConnection, o: &str, y: i64, d: &Draft) -> Result<i64> {
     let number: i64 = sqlx::query_scalar(
         "SELECT COALESCE(MAX(number),0)+1 FROM sale_ticket WHERE org=$1 AND yr=$2",
     )
@@ -426,14 +503,17 @@ pub(crate) async fn checkout(c: &mut AnyConnection, input: Checkout<'_>) -> Resu
     .fetch_one(&mut *c)
     .await?;
     sqlx::query("INSERT INTO sale_ticket(org,yr,id,number,member,operator,site,till,meeting,instant,channel,place,detail,note,points,cents,method,payload,guest) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)")
- .bind(o).bind(y).bind(key).bind(number).bind(member).bind(&u.uid).bind(site).bind(&till).bind(&opt.meeting).bind(now()).bind(if opt.mobile{"mobile"}else{"bar"}).bind(&opt.place).bind(encode(&lines)?).bind(&opt.note).bind(points).bind(cents).bind(method).bind(digest).bind(guest_id).execute(&mut *c).await?;
-    if kitchen {
-        for line in &lines {
-            sqlx::query("INSERT INTO kitchen(org,yr,ticket,zone,status,changed,changes) VALUES($1,$2,$3,$4,'queued',$5,'[]') ON CONFLICT DO NOTHING").bind(o).bind(y).bind(key).bind(&line.zone).bind(now()).execute(&mut *c).await?;
+        .bind(o).bind(y).bind(&d.key).bind(number).bind(d.member).bind(&d.operator).bind(&d.site).bind(&d.till)
+        .bind(&d.meeting).bind(now()).bind(if d.mobile{"mobile"}else{"bar"}).bind(&d.place).bind(encode(&d.lines)?)
+        .bind(&d.note).bind(d.points).bind(d.cents).bind(&d.method).bind(&d.payload).bind(&d.guest).execute(&mut *c).await?;
+    if d.kitchen {
+        for line in &d.lines {
+            sqlx::query("INSERT INTO kitchen(org,yr,ticket,zone,status,changed,changes) VALUES($1,$2,$3,$4,'queued',$5,'[]') ON CONFLICT DO NOTHING").bind(o).bind(y).bind(&d.key).bind(&line.zone).bind(now()).execute(&mut *c).await?;
         }
     }
-    if guest.is_none() {
-        let detail = lines
+    if d.guest.is_empty() {
+        let detail = d
+            .lines
             .iter()
             .map(|l| format!("{} × {}", l.quantity, l.label))
             .collect::<Vec<_>>()
@@ -441,22 +521,35 @@ pub(crate) async fn checkout(c: &mut AnyConnection, input: Checkout<'_>) -> Resu
         sqlx::query("INSERT INTO demo_entry VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)")
             .bind(o)
             .bind(y)
-            .bind(key)
-            .bind(member)
+            .bind(&d.key)
+            .bind(d.member)
             .bind(now())
-            .bind(cents)
-            .bind(-points)
-            .bind(if points > 0 { "Puntos" } else { method })
+            .bind(d.cents)
+            .bind(-d.points)
+            .bind(if d.points > 0 {
+                "Puntos"
+            } else {
+                d.method.as_str()
+            })
             .bind(detail)
-            .bind(digest)
-            .execute(&mut *c)
+            .bind(&d.payload)
+            .execute(c)
             .await?;
     }
-    Ok(json!({"ok":true,"ticket":number,"points":points,"cents":cents}))
+    Ok(number)
 }
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Change {
+    OrderAccess {
+        version: String,
+        mobile: bool,
+        bar: bool,
+    },
+    CloseOrder {
+        order: String,
+        reason: String,
+    },
     Rules {
         site: String,
         meeting: String,
@@ -488,6 +581,8 @@ pub(crate) enum Change {
         id: String,
         reason: String,
         restock: bool,
+        #[serde(default)]
+        external: bool,
     },
     Step {
         id: String,
@@ -501,6 +596,7 @@ async fn cash_expected(c: &mut AnyConnection, id: &str) -> Result<i64> {
 }
 pub(crate) async fn change(
     State(pool): State<AnyPool>,
+    Extension(vault): Extension<Vault>,
     h: HeaderMap,
     Path((o, y)): Path<(String, i64)>,
     Json(input): Json<Command<Change>>,
@@ -511,6 +607,18 @@ pub(crate) async fn change(
     let mut cfg: Config = read(&mut c, &o, y, "pos").await?;
     let mut result = json!({"ok":true});
     let log = match input.change {
+        Change::OrderAccess {
+            version,
+            mobile,
+            bar,
+        } => {
+            require(r.admin)?;
+            sales::access(&mut c, &vault, &o, y, &version, mobile, bar).await?
+        }
+        Change::CloseOrder { order, reason } => {
+            require(r.admin)?;
+            sales::close(&mut c, &o, y, &order, &reason).await?
+        }
         Change::Rules {
             site,
             meeting,
@@ -594,6 +702,12 @@ pub(crate) async fn change(
                     .fetch_one(&mut *c)
                     .await?;
             require((r.admin || drawer.operator == u.uid) && r.at("cajero", &drawer.site, None))?;
+            let holds:i64=sqlx::query_scalar("SELECT COUNT(*) FROM sale_order WHERE org=$1 AND yr=$2 AND till=$3 AND status='open'")
+                .bind(&o).bind(y).bind(&id).fetch_one(&mut *c).await?;
+            ensure(
+                holds == 0,
+                "Quedan pedidos de barra pendientes de pago en esta caja.",
+            )?;
             let expected = cash_expected(&mut c, &id).await?;
             ensure(
                 (0..=1000000000).contains(&cents)
@@ -657,6 +771,7 @@ pub(crate) async fn change(
             id,
             reason,
             restock,
+            external,
         } => {
             require(r.admin)?;
             let v: Ticket =
@@ -670,6 +785,12 @@ pub(crate) async fn change(
                 v.voided == 0 && reason.trim().len() >= 4 && reason.len() <= 250,
                 "Venta ya devuelta o motivo incompleto.",
             )?;
+            if v.method == "TPV" && local(&mut c).await? {
+                ensure(
+                    external,
+                    "Confirma primero la devolución en el comercio del TPV.",
+                )?;
+            }
             if v.cents > 0 && !v.till.is_empty() {
                 ensure(
                     till(&mut c, &o, y, &v.site).await? == v.till,
@@ -711,7 +832,10 @@ pub(crate) async fn change(
                 .execute(&mut *c)
                 .await?;
             }
-            format!("Devolución del ticket #{}", v.number)
+            format!(
+                "Devolución del ticket #{} · {} · reintegro externo confirmado {external}",
+                v.number, v.method
+            )
         }
     };
     save(&mut c, &o, y, "pos", &cfg).await?;
@@ -726,6 +850,7 @@ pub(crate) async fn overview(
     y: i64,
     r: &team::Rights,
     u: &User,
+    vault: &Vault,
 ) -> Result<Value> {
     if !(r.wallet || r.guest || r.cash || r.kitchen || r.bar || r.catalog) {
         return Ok(Value::Null);
@@ -781,6 +906,9 @@ pub(crate) async fn overview(
             .fetch_all(&mut *c)
             .await?
         );
+    }
+    if local(c).await? {
+        sales::overview(c, vault, o, y, r, u, &mut out).await?;
     }
     Ok(out)
 }

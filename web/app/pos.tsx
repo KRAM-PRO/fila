@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Items, Scanner, Save } from "./forms";
 import { Data, Item, id, money, when, memberLabel, number, api } from "./model";
+import { SaleOrders } from "./sale-orders";
 import { Modal } from "./common";
 import {
   PanelProps,
@@ -48,6 +49,8 @@ const titles: Record<string, string> = {
   open: "Abrir caja",
   close: "Cerrar y arquear",
   refund: "Devolver venta",
+  order_access: "Activar cobros de pedidos",
+  close_order: "Revisar el pedido en el TPV",
   rules: "Reglas de venta",
   override: "Conversión por artículo",
   guest: "Precio de invitado",
@@ -95,6 +98,8 @@ function Menu({
   );
 }
 export function Terminal({
+  org,
+  refresh,
   data,
   save,
   busy,
@@ -106,6 +111,8 @@ export function Terminal({
   busy: boolean;
   archived: boolean;
   mobile?: boolean;
+  org: string;
+  refresh: () => void;
 }) {
   const params = new URLSearchParams(location.search);
   const { inventory: inv, pos, rights: r } = data;
@@ -116,6 +123,7 @@ export function Terminal({
     ),
     [event, setEvent] = useState(""),
     [method, pay] = useState("Puntos"),
+    [bizum, useBizum] = useState(false),
     [cart, set] = useState<Record<string, number>>({}),
     [applied, apply] = useState<Record<string, number>>({}),
     [pass, identify] = useState(""),
@@ -129,18 +137,28 @@ export function Terminal({
     [guestPass, chooseGuest] = useState("");
   if (!inv?.sites) return <p className="empty">Todavía no hay productos.</p>;
   const rule = activeRule(pos, site, event);
-  const methods = [
-    rule.points && "Puntos",
-    !mobile && rule.cash && "Efectivo",
-    rule.card && r.tpv && "TPV",
-  ].filter((v): v is string => !!v);
-  const how = methods.includes(method) ? method : methods[0];
+  const gateway = pos.gateway;
+  const live = data.local && gateway?.[mobile ? "mobile" : "bar"];
   const mobileMember = data.members.find((v) => v.id === r.member);
   const code = mobile
     ? guestPass || mobileMember?.pass || data.visitors?.visitors[0]?.pass || ""
     : pass;
   const isGuest = code.startsWith("G-");
   const m = data.members.find((v) => v.pass && v.pass === code);
+  const methods = [
+    rule.points && "Puntos",
+    !mobile && rule.cash && "Efectivo",
+    rule.card && (r.tpv || live) && !(mobile && m?.minor) && "TPV",
+  ].filter((v): v is string => !!v);
+  const how = methods.includes(method) ? method : methods[0];
+  const channel =
+    how === "TPV" && live
+      ? gateway?.adapter === "stripe-live"
+        ? "stripe_live_card"
+        : bizum && gateway?.bizum
+          ? "redsys_live_bizum"
+          : "redsys_live_card"
+      : undefined;
   const items = data.items.map((i) => ({
     ...i,
     cost: (isGuest ? pos.config.guest[i.id]?.[0] : undefined) ?? i.cost,
@@ -225,6 +243,7 @@ export function Terminal({
           options: {
             checked,
             method: how,
+            channel,
             applied: shares,
             expected: cents,
             expected_points: points,
@@ -234,7 +253,11 @@ export function Terminal({
             note,
           },
         },
-        (mobile ? "Pedido enviado" : "Venta registrada") +
+        (channel
+          ? "Pedido por TPV"
+          : mobile
+            ? "Pedido enviado"
+            : "Venta registrada") +
           " · " +
           total(points, cents),
       )
@@ -280,6 +303,16 @@ export function Terminal({
           </span>
         )}
       </div>
+      {data.local && (
+        <SaleOrders
+          org={org}
+          yr={data.season.yr}
+          refresh={refresh}
+          orders={(pos.orders || []).filter(
+            (p) => p.own && !!p.mobile === mobile,
+          )}
+        />
+      )}
       {mobile &&
         recent.map((t) => (
           <div className="note" key={t.id}>
@@ -412,6 +445,21 @@ export function Terminal({
                 </button>
               ))}
             </div>
+            {channel && gateway?.bizum && (
+              <label>
+                Forma de pago
+                <select
+                  value={bizum ? "bizum" : "card"}
+                  onChange={(e) => {
+                    useBizum(e.target.value === "bizum");
+                    renew(id());
+                  }}
+                >
+                  <option value="card">Tarjeta · Redsys</option>
+                  <option value="bizum">Bizum</option>
+                </select>
+              </label>
+            )}
             <div className="line pos-total">
               <strong>Total</strong>
               <b>{prices.includes(-1) ? "—" : total(points, cents)}</b>
@@ -511,7 +559,14 @@ export function Terminal({
                   </p>
                 )}
                 {how === "TPV" && (
-                  <p className="hint">Tarjeta simulada. Sin cargo real.</p>
+                  <p className="hint">
+                    {channel
+                      ? "Se reservan los productos y los puntos hasta que el TPV confirme el pago. " +
+                        (mobile
+                          ? "Paga en la pasarela del comercio."
+                          : "El cliente pagará en su móvil.")
+                      : "Tarjeta simulada. Sin cargo real."}
+                  </p>
                 )}
                 {warning && <p className="error">{warning}</p>}
                 <button
@@ -520,7 +575,14 @@ export function Terminal({
                   disabled={busy || !code || !!warning || archived}
                 >
                   {mobile ? <Send size={18} /> : <ScanLine size={18} />}
-                  {mobile ? "Enviar pedido" : "Cobrar"} · {total(points, cents)}
+                  {channel
+                    ? mobile
+                      ? "Reservar y pagar"
+                      : "Mostrar QR de pago"
+                    : mobile
+                      ? "Enviar pedido"
+                      : "Cobrar"}{" "}
+                  · {total(points, cents)}
                 </button>
               </>
             )}
@@ -555,7 +617,7 @@ function convertFields(p: Conversion) {
     </>
   );
 }
-function receipt(t: Ticket, org: string, footer: string) {
+function receipt(t: Ticket, org: string, footer: string, production: boolean) {
   const lines: Line[] = JSON.parse(t.detail);
   return (
     <div className="ticket-copy stack">
@@ -575,7 +637,7 @@ function receipt(t: Ticket, org: string, footer: string) {
       ))}
       <b>
         {total(t.points, t.cents)} · {t.method}
-        {t.method === "TPV" ? " simulado" : ""}
+        {t.method === "TPV" && !production ? " simulado" : ""}
       </b>
       {t.voided > 0 && <strong>Devuelto · {t.reason}</strong>}
       <small>Ticket interno · Sin valor fiscal</small>
@@ -666,12 +728,25 @@ export function Counter(props: PanelProps) {
       case "close":
         await send({ action, id: key, cents: c("cents"), note: v("note") });
         break;
+      case "order_access":
+        await send(
+          { action, version: key, mobile: f.has("mobile"), bar: f.has("bar") },
+          "Permisos de cobro guardados",
+        );
+        break;
+      case "close_order":
+        await send(
+          { action, order: key, reason: v("reason") },
+          "Pedido revisado",
+        );
+        break;
       case "refund":
         await send({
           action,
           id: key,
           reason: v("reason"),
           restock: f.has("restock"),
+          external: f.has("external"),
         });
         break;
     }
@@ -696,6 +771,16 @@ export function Counter(props: PanelProps) {
                 <h2>Cajas de barra</h2>
                 {r.cash && button("open", "", "Abrir caja", "primary")}
               </div>
+              {r.admin && data.local && (
+                <SaleOrders
+                  orders={pos.orders || []}
+                  org={org.org}
+                  yr={data.season.yr}
+                  close={
+                    archived ? undefined : (code) => open("close_order", code)
+                  }
+                />
+              )}
               <p className="hint">
                 El arqueo incluye el fondo inicial y el efectivo de los tickets
                 de barra, descontadas sus devoluciones.
@@ -775,6 +860,36 @@ export function Counter(props: PanelProps) {
           {r.admin && tab === 2 && (
             <>
               <h2>Venta y pedidos</h2>
+              {data.local && (
+                <div className="note stack">
+                  <strong>Pedidos por TPV</strong>
+                  {pos.gateway ? (
+                    <>
+                      <span>
+                        {pos.gateway.adapter === "stripe-live"
+                          ? "Stripe Checkout"
+                          : "Redsys"}{" "}
+                        · Móvil {pos.gateway.mobile ? "activo" : "inactivo"} ·
+                        Barra {pos.gateway.bar ? "activa" : "inactiva"}
+                      </span>
+                      <p>
+                        Los permisos se aplican a esta temporada. Selecciona
+                        también TPV en las reglas de cada ubicación.
+                      </p>
+                      {button(
+                        "order_access",
+                        pos.gateway.version,
+                        "Configurar cobros",
+                      )}
+                    </>
+                  ) : (
+                    <p>
+                      Solicita al operador que habilite pedidos en el comercio y
+                      activa esa versión del TPV en Recibos.
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="club-actions">
                 <Menu
                   label="Ubicación"
@@ -871,7 +986,7 @@ export function Counter(props: PanelProps) {
       </section>
       {detailed && (
         <Modal title="Ticket de venta" close={() => inspect("")}>
-          {receipt(detailed, org.label, org.kit.ticket)}
+          {receipt(detailed, org.label, org.kit.ticket, data.local)}
           <button className="primary full" onClick={() => window.print()}>
             Imprimir
           </button>
@@ -895,10 +1010,47 @@ export function Counter(props: PanelProps) {
               {input("Justificación del descuadre", "note", "", "text", true)}
             </>
           )}
+          {mode === "order_access" && pos.gateway && (
+            <>
+              <p>
+                Elige dónde aceptar pagos reales con el comercio activo. Deja
+                ambos canales sin marcar para desactivar los pedidos por TPV.
+                Revisa antes las reservas en curso.
+              </p>
+              {check("Pedidos desde el móvil", "mobile", pos.gateway.mobile)}
+              {check("QR de pago en la barra", "bar", pos.gateway.bar)}
+              <label className="check">
+                <input type="checkbox" required />
+                Confirmo los permisos de cobro para esta temporada.
+              </label>
+            </>
+          )}
+          {mode === "close_order" && (
+            <>
+              <strong>Pedido {key}</strong>
+              <p>
+                Comprueba el estado en el comercio. El cierre libera las
+                reservas pendientes y conserva los tickets ya emitidos. No anula
+                el cargo ni el enlace del proveedor.
+              </p>
+              {input("Resultado de la revisión", "reason")}
+              <label className="check">
+                <input type="checkbox" required />
+                He revisado el pedido y resuelto el cobro en el TPV.
+              </label>
+            </>
+          )}
           {mode === "refund" && (
             <>
               {input("Motivo de devolución", "reason")}
               {check("Reponer el stock sin consumir", "restock")}
+              {data.local &&
+                pos.tickets.find((t) => t.id === key)?.method === "TPV" && (
+                  <label className="check">
+                    <input type="checkbox" required name="external" />
+                    Ya he devuelto el importe en la pasarela.
+                  </label>
+                )}
               <p className="hint">
                 La devolución es completa. El ajuste se registra en Filà.
                 Entrega el importe que corresponda por separado.

@@ -228,6 +228,7 @@ pub(crate) async fn change(
             result = pos::checkout(
                 &mut c,
                 pos::Checkout {
+                    vault: None,
                     o: &o,
                     y,
                     key: &s.id,

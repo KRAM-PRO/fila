@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.14/Fila-0.15.14-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.15/Fila-0.15.15-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.14 · BETA</strong>
+  <strong>Filà 0.15.15 · BETA</strong>
   <br>
-  <sub>63 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.14/Fila-0.15.14-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.14">Notas de versión</a></sub>
+  <sub>63 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.15/Fila-0.15.15-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.15">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -57,7 +57,7 @@ El camarero prepara el pedido y lee el QR. Filà comprueba el saldo, la edad y l
   <a href="docs/imagenes/cocina.png"><img src="docs/imagenes/cocina.png" width="26.4%" alt="Comandas, notas y alérgenos en el móvil de cocina"></a>
 </p>
 
-- **Caja** admite puntos, efectivo y pagos mixtos. Incluye apertura, arqueo, tickets, devoluciones y reposición de existencias.
+- **Caja** admite puntos, efectivo y [pagos mixtos por TPV](docs/produccion.md#pedidos-por-tpv). Incluye apertura, arqueo, tickets, devoluciones y reposición de existencias.
 - **Invitados** pueden [comprar y recargar puntos](docs/produccion.md#recargas-por-tpv) en la web sin crear cuenta o acudir a caja. Un enlace privado recupera el QR. El móvil y el ticket térmico de 58 u 80 mm comparten el mismo saldo.
 - **Almacén** controla recetas, costes, lotes, caducidades, mínimos, traspasos y mermas por ubicación. Permite comparar proveedores y registrar pedidos, albaranes y fianzas.
 - **Pedidos móviles** permiten consultar la carta y los alérgenos, identificar la mesa por QR y seguir la preparación. La venta de alcohol a menores está bloqueada.
@@ -77,6 +77,7 @@ La tesorería puede conciliar un único abono de **100 €** con dos recibos de 
 | [Domiciliaciones y extractos](docs/bancos.md) | Registrar mandatos, preparar remesas SEPA Core, registrar el justificante de presentación, importar Norma 43 por cuenta o en conjunto y revisar avisos XML camt.053, camt.054 y pain.002. |
 | [Caja Rural y Ruralvía](docs/bancos.md#caja-rural-y-ruralvía) | Reconocer las 30 cajas del grupo por el IBAN, preparar el XML para N19 y conciliar el extracto de la cuenta elegida. El responsable firma la remesa en Ruralvía Empresas. |
 | [TPV de cuotas](docs/produccion.md#tpv-de-cuotas) | Cobrar cuotas completas o parciales con Redsys, Bizum si está contratado o Stripe Checkout. Cada cábila activa su propio comercio. Las autorizaciones llegan por notificación firmada. |
+| [Pedidos por TPV](docs/produccion.md#pedidos-por-tpv) | Pagar desde la carta móvil o escanear el QR de la barra. Filà reserva los productos y los puntos, y envía el pedido a cocina cuando llega la confirmación del comercio. |
 | [Recargas por TPV](docs/produccion.md#recargas-por-tpv) | Autorizar las ventas de puntos a socios e invitados por separado en cada temporada. Consultar pedidos, revisar incidencias y acreditar puntos tras la confirmación del proveedor. |
 | Contabilidad | Llevar un diario simplificado o por partida doble, controlar presupuestos y deudas, registrar subvenciones y patrocinios y preparar el informe de la asamblea. |
 | Temporadas | Renovar familias, conservar carnets y comparar socios, cuotas, puntos, ingresos y gastos entre temporadas. Exportar el diario a CSV. |

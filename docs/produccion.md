@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.14 Beta
+# Servicios de producción · Filà 0.15.15 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -61,7 +61,7 @@ La elección queda disponible durante la temporada activa hasta el final del pla
 
 ## TPV de cuotas
 
-El operador instala las credenciales del comercio. La administración de la cábila autoriza su uso y elige cuándo ofrecer TPV. El comercio admite el pago completo o parcial de cuotas. También puede autorizarse para [recargas de puntos](#recargas-por-tpv). Los pedidos de barra y el datáfono físico siguen circuitos separados.
+El operador instala las credenciales del comercio. La administración de la cábila autoriza su uso y elige cuándo ofrecer TPV. El comercio admite el pago completo o parcial de cuotas. También puede autorizarse para [recargas de puntos](#recargas-por-tpv) y [pedidos por TPV](#pedidos-por-tpv). El datáfono físico requiere una integración específica.
 
 ### Preparar el comercio
 
@@ -93,6 +93,7 @@ Para un TPV de redirección compatible con [Redsys](https://pagosonline.redsys.e
     "endpoint": "<uuid-v4>",
     "origin": "https://fila.ejemplo.es",
     "topups": false,
+    "orders": false,
     "fuc": "<codigo-de-comercio>",
     "terminal": "001",
     "key": "<clave-de-firma>",
@@ -115,6 +116,7 @@ Registra en la cuenta del comercio el destino `https://fila.ejemplo.es/api/payme
     "endpoint": "<uuid-v4>",
     "origin": "https://fila.ejemplo.es",
     "topups": false,
+    "orders": false,
     "key": "<clave-rk_live_o_sk_live>",
     "webhook": "<secreto-whsec>"
   }
@@ -167,6 +169,31 @@ En **Recibos → Recargas por TPV** se muestran hasta 100 pedidos, con prioridad
 - Si el pago ya aparece en el banco, revisa el pedido antes de repetirlo. La confirmación válida se aplica una sola vez. Una autorización tardía o contradictoria, o un destinatario bloqueado, requieren revisión.
 - Para cerrar una incidencia, contrasta el estado del comercio y los movimientos del monedero. Resuelve primero con el proveedor cualquier cobro pendiente de devolución. **Revisar cierre** exige una justificación y conserva el saldo. El cierre administrativo no ejecuta una devolución ni desactiva el enlace externo.
 - Resuelve los pedidos abiertos o en revisión antes de cambiar de temporada. En el diario se contabilizan las recargas acreditadas, separadas de las cuotas.
+
+## Pedidos por TPV
+
+La cábila puede cobrar por web desde la carta móvil y desde el QR de la barra. Cada canal requiere autorización propia. El cliente paga en la página del comercio con tarjeta o con Bizum si está disponible en su terminal Redsys. El camarero no introduce datos de la tarjeta ni necesita un datáfono físico para esta modalidad.
+
+### Activación por temporada
+
+1. Confirma con el proveedor que el comercio puede cobrar pedidos. En el archivo privado de la cábila, dentro de `config`, cambia `"orders": false` a `"orders": true`. Conserva `topups` según corresponda. Si el TPV ya estaba activo, resuelve los cobros pendientes antes del cambio y usa un nuevo UUID en `endpoint`. En Stripe registra el nuevo destino y su secreto.
+2. En **Cobros y banco → Recibos → TPV de cuotas**, activa esa versión del comercio. Al cambiar de comercio se retiran los permisos anteriores de pedidos y recargas.
+3. En **Caja y tickets → Configuración → Pedidos por TPV → Configurar cobros**, elige **Pedidos desde el móvil**, **QR de pago en la barra** o ambos. Confirma y guarda. Repite la autorización al empezar otra temporada.
+4. Activa **TPV** en las reglas de venta de cada ubicación o evento, asigna precios en euros y configura la conversión si se admiten pagos mixtos. Para la carta móvil habilita también los pedidos, la entrega, el horario y la capacidad de cocina. En barra, abre la caja de la ubicación.
+
+### Cobro y reservas
+
+- **Desde la carta** el socio o invitado con sesión selecciona su carnet, la entrega y los productos. Si elige TPV puede aplicar puntos y pagar la diferencia. Al pulsar **Reservar y pagar**, revisa el importe y accede al proveedor.
+- **En barra** el camarero prepara la cesta y lee el carnet. Tras elegir TPV, pulsa **Mostrar QR de pago**. El cliente escanea este segundo QR en su móvil y abre la pasarela sin iniciar sesión. Mantén el QR a la vista solo del cliente. El enlace permite pagar ese pedido y consultar su estado hasta una hora después del límite de la reserva.
+- Se admite una reserva abierta por carnet. Filà retiene existencias, puntos y, cuando corresponda, una plaza de cocina. El TPV requiere conexión. El pedido se convierte en ticket tras recibir la autorización firmada con la reserva vigente. Espera el número de ticket en Filà antes de servir.
+- La reserva dura **15 minutos con Redsys** y **40 minutos con Stripe**. Con Stripe inicia la sesión de pago dentro de los primeros siete minutos. El enlace de pago vence dos minutos antes del fin de la reserva para dar margen a la notificación. Consulta los [plazos de Checkout](https://docs.stripe.com/api/checkout/sessions/create). Para recuperar el mismo pedido usa **Retomar pago** o **Mostrar QR** en el historial.
+- Si el TPV rechaza el pago o vence la reserva, Filà libera las existencias y los puntos. Cerrar la ventana del navegador mantiene la reserva hasta recibir la respuesta o alcanzar el límite.
+
+### Incidencias y devoluciones
+
+Revisa **Caja y tickets → Cajas → Pedidos por TPV**. La lista muestra hasta 100 pedidos y da prioridad a incidencias y reservas abiertas. Contrasta la referencia, el importe y el estado en la pasarela. Una autorización tardía o una respuesta contradictoria queda en revisión. Si falta el ticket, no se envía la comanda. Si ya existe, se conserva para la revisión.
+
+Resuelve el cobro con el proveedor antes de pulsar **Revisar y cerrar** e indica el motivo. El cierre administrativo libera la reserva pendiente. Un enlace externo ya emitido puede seguir activo. Para una devolución de ticket, tramita primero el reintegro en la pasarela y confírmalo después en **Tickets → Devolver**. Ninguna de estas acciones realiza el reintegro bancario. Completa las reservas antes del arqueo y resuelve las incidencias antes del cambio de temporada.
 
 ## Carnets en Apple Wallet y Google Wallet
 

@@ -1105,6 +1105,8 @@ function Workspace() {
             <Terminal
               key={screen}
               data={data}
+              org={org}
+              refresh={() => setRefresh((v) => v + 1)}
               {...controls}
               mobile={screen === 16}
             />
@@ -1262,7 +1264,11 @@ function Workspace() {
       {checkout && (
         <CheckoutDialog
           checkout={checkout}
-          path={"/api/billing/" + org + "/" + yr + "/stripe/" + checkout.order}
+          path={
+            checkout.sale
+              ? "/api/pedido"
+              : "/api/billing/" + org + "/" + yr + "/stripe/" + checkout.order
+          }
           close={() => {
             setCheckout(undefined);
             setRefresh((r) => r + 1);

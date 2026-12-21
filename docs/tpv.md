@@ -1,6 +1,6 @@
 # Entorno de desarrollo de cuotas con Redsys, Bizum y Stripe Checkout
 
-Para el servidor de producción consulta la [configuración del TPV de cuotas](produccion.md#tpv-de-cuotas). Las instrucciones siguientes son específicas del entorno de desarrollo.
+Para el servidor de producción consulta las guías de [cuotas](produccion.md#tpv-de-cuotas), [recargas](produccion.md#recargas-por-tpv) y [pedidos de barra](produccion.md#pedidos-por-tpv). Las instrucciones siguientes son específicas del entorno de desarrollo.
 
 El administrador de cada cábila puede elegir en la demo entre el simulador local, Redsys y Stripe Checkout. Se admite un terminal de **pruebas** activo por cábila. El adaptador solo afecta a las cuotas. Los cobros de barra, las compras de invitados y las recargas siguen en simulación. El piloto vacío mantiene el TPV desactivado. No se factura el uso de Filà.
 

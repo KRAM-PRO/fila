@@ -164,6 +164,11 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
             axum::routing::post(auth::billing::gateway::topups::handle)
                 .layer(axum::extract::DefaultBodyLimit::max(8 * 1024)),
         )
+        .route(
+            "/api/pedido",
+            axum::routing::post(auth::billing::gateway::sales::handle)
+                .layer(axum::extract::DefaultBodyLimit::max(4096)),
+        )
         .route("/api/relay", axum::routing::post(auth::messages::relay))
         .route(
             "/api/messages/{org}/{yr}",
@@ -316,7 +321,7 @@ async fn summary(
     let messages = auth::messages::overview(&mut tx, &org, yr, &r, &u, &vault).await?;
     let offline = auth::offline::overview(&mut tx, &org, yr, &r, &u).await?;
     let visitors = auth::visitors::overview(&mut tx, &org, yr, &r, &u, &vault).await?;
-    let pos = auth::pos::overview(&mut tx, &org, yr, &r, &u).await?;
+    let pos = auth::pos::overview(&mut tx, &org, yr, &r, &u, &vault).await?;
     let mut inventory = Value::Null;
     if r.catalog || r.bar || r.kitchen || r.guest || r.wallet || r.cash {
         items = sqlx::query_as::<_, Item>(

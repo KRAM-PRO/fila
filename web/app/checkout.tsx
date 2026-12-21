@@ -1,4 +1,5 @@
-import { useState, FormEvent } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import { useEffect, useState, FormEvent } from "react";
 import { CreditCard, ExternalLink, RefreshCw } from "lucide-react";
 import { Modal } from "./common";
 import { api, id, money, when } from "./model";
@@ -97,9 +98,13 @@ function LiveTerminal({
           <p className="hint">
             Este comercio admite cargos reales. Tras conectarlo, selecciona TPV
             en los métodos de pago de la temporada.{" "}
-            {m.topups
-              ? "Las recargas requieren autorización adicional en Recibos."
-              : "El operador ha limitado el comercio a las cuotas."}
+            {m.topups &&
+              "Las recargas requieren autorización adicional en Recibos. "}
+            {m.orders &&
+              "Los pedidos se autorizan en la configuración de caja. "}
+            {!m.orders &&
+              !m.topups &&
+              "El operador ha limitado el comercio a las cuotas."}
           </p>
         </div>
       ) : (
@@ -444,24 +449,78 @@ function StripeSession({
   );
 }
 
+export const saleStatus: Record<string, string> = {
+  open: "En espera del TPV",
+  authorized: "Pago confirmado",
+  declined: "Pago rechazado",
+  closed: "Pedido cerrado",
+  expired: "Reserva caducada",
+  review: "Consúltalo con la barra",
+  reviewed: "Incidencia revisada",
+  unavailable: "Cobro desactivado",
+};
+export type SaleResponse = {
+  checkout?: Checkout;
+  order: string;
+  status: string;
+  ticket: number;
+};
 export function CheckoutDialog({
+  buyer = false,
   topup,
   checkout,
   path,
   close,
 }: {
   checkout: Checkout;
+  buyer?: boolean;
   topup?: { key?: string; points: number };
   path: string;
   close: () => void;
 }) {
-  const { fields } = checkout;
+  const { fields, sale, order } = checkout;
+  const [receipt, update] = useState<SaleResponse>();
+  const [issue, warn] = useState(false);
+  const finished = receipt && receipt.status !== "open";
+  useEffect(() => {
+    if (!sale || finished) return;
+    let stopped = false;
+    let timer: number;
+    async function read() {
+      try {
+        const r = await api<SaleResponse>("/api/pedido", {
+          action: "watch",
+          order,
+          key: sale!.key,
+        });
+        if (stopped) return;
+        update(r);
+        warn(false);
+        if (r.status !== "open") return;
+      } catch {
+        if (stopped) return;
+        warn(true);
+      }
+      if (!stopped && Date.now() < sale!.expires * 1000 + 60000)
+        timer = window.setTimeout(read, 5000);
+    }
+    timer = window.setTimeout(read, 3500);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [order, sale, finished]);
   const stripe = checkout.channel.startsWith("stripe_");
   const production = checkout.channel.includes("_live_");
   const target = production ? redsysLive : sandbox;
   // Only a fixed provider endpoint may receive the three signed fields.
   return (
-    <Modal title={topup ? "Recarga de puntos" : "Pago de cuota"} close={close}>
+    <Modal
+      title={
+        sale ? "Pago del pedido" : topup ? "Recarga de puntos" : "Pago de cuota"
+      }
+      close={close}
+    >
       <div className="stack">
         <div className="note">
           <strong>
@@ -476,26 +535,88 @@ export function CheckoutDialog({
             · Pedido {checkout.order}
           </p>
         </div>
-        <p>
-          {topup
-            ? "Se añadirán " +
-              topup.points +
-              " puntos cuando el TPV confirme el pago."
-            : "El importe queda reservado hasta que llegue la respuesta del TPV."}
-          Vuelve aquí para consultar el resultado.{" "}
-          {production
-            ? "Comprueba el importe antes de autorizar el cargo."
-            : "Utiliza únicamente datos de prueba."}
-        </p>
-        {stripe ? (
+        {sale && (
+          <div role="status" className="stack">
+            {finished && receipt ? (
+              <>
+                <h2>
+                  {saleStatus[receipt.status]}
+                  {receipt.ticket > 0 ? " · Ticket #" + receipt.ticket : ""}
+                </h2>
+                <p>
+                  {receipt.status === "authorized"
+                    ? "Pedido registrado. Puedes cerrar esta ventana."
+                    : "Si ves un cargo, consulta a la barra antes de volver a pagar."}
+                </p>
+              </>
+            ) : (
+              <>
+                <strong>
+                  Reserva hasta {when(sale.expires)}
+                  {sale.points > 0 ? " · " + sale.points + " puntos" : ""}
+                </strong>
+                <p>
+                  {!sale.mobile && !buyer
+                    ? "Pide al cliente que escanee este QR con su móvil. Espera la confirmación antes de servir."
+                    : "Comprueba el importe y paga una sola vez. Vuelve aquí para ver tu ticket."}
+                </p>
+                {stripe && (
+                  <small>
+                    Abre la sesión de Stripe en los primeros 7 minutos. Una
+                    sesión creada se puede recuperar hasta su caducidad.
+                  </small>
+                )}
+                {issue && (
+                  <p className="error">
+                    No llega la respuesta del TPV. Consulta el estado antes de
+                    cobrar de nuevo.
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        {!sale && (
+          <p>
+            {topup
+              ? "Se añadirán " +
+                topup.points +
+                " puntos cuando el TPV confirme el pago."
+              : "El importe queda reservado hasta que llegue la respuesta del TPV."}
+            Vuelve aquí para consultar el resultado.{" "}
+            {production
+              ? "Comprueba el importe antes de autorizar el cargo."
+              : "Utiliza únicamente datos de prueba."}
+          </p>
+        )}
+        {sale && (finished || issue) ? null : sale && !sale.mobile && !buyer ? (
+          <div
+            style={{
+              alignSelf: "center",
+              padding: 16,
+              background: "white",
+              borderRadius: 16,
+              margin: "0 auto",
+            }}
+          >
+            <QRCodeSVG
+              value={location.origin + "/pedido#" + order + "." + sale.key}
+              size={210}
+              level="M"
+              title="Pagar este pedido en el móvil"
+            />
+          </div>
+        ) : stripe ? (
           <StripeSession
             key={path + checkout.order}
             path={path}
             production={production}
             body={
-              topup
-                ? { action: "stripe", order: checkout.order, key: topup.key }
-                : undefined
+              sale
+                ? { action: "stripe", order, key: sale.key }
+                : topup
+                  ? { action: "stripe", order: checkout.order, key: topup.key }
+                  : undefined
             }
           />
         ) : checkout.action === target &&
@@ -533,7 +654,9 @@ export function CheckoutDialog({
           </p>
         )}
         <button type="button" className="link" onClick={close}>
-          Cerrar y consultar el estado
+          {sale && (buyer || finished)
+            ? "Cerrar"
+            : "Cerrar y consultar el estado"}
         </button>
       </div>
     </Modal>

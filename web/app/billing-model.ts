@@ -75,6 +75,7 @@ export type Channel =
   | "redsys_live_card"
   | "redsys_live_bizum";
 export type Checkout = {
+  sale?: { key: string; mobile: boolean; points: number; expires: number };
   order: string;
   channel: Channel;
   cents: number;
@@ -168,6 +169,7 @@ export type BillingData = {
   submissions?: Record<string, { reference: string; recorded: number }>;
   production?: boolean;
   merchant?: {
+    orders?: boolean;
     topups?: boolean;
     id: string;
     adapter: "redsys-live" | "stripe-live";

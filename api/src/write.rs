@@ -162,6 +162,13 @@ pub(crate) async fn change(
             Uuid::parse_str(key).is_ok(),
             "Identificador de operación no válido.",
         )?;
+        if let Some(result) = auth::billing::gateway::sales::repeat(
+            &mut tx, &vault, &org, yr, key, &actor.uid, &payload,
+        )
+        .await?
+        {
+            return Ok(Json(result));
+        }
         let previous = sqlx::query_scalar::<_, String>(
             "SELECT payload FROM demo_entry WHERE org=$1 AND yr=$2 AND request_id=$3 UNION ALL SELECT payload FROM sale_ticket WHERE org=$1 AND yr=$2 AND id=$3 LIMIT 1",
         )
@@ -244,6 +251,7 @@ pub(crate) async fn change(
             result = auth::pos::checkout(
                 &mut tx,
                 auth::pos::Checkout {
+                    vault: Some(&vault),
                     o: &org,
                     y: yr,
                     key: &key,
