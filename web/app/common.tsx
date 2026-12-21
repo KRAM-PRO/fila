@@ -12,7 +12,13 @@ import {
 } from "lucide-react";
 import { Member, Entry, when, money, normalize, code } from "./model";
 
-export function Emblem({ type }: { type: string }) {
+export function Emblem({ type, src }: { type: string; src?: string }) {
+  if (src)
+    return (
+      <span className="emblem custom">
+        <img src={src} alt="" />
+      </span>
+    );
   const Glyph =
     { sol: Sun, luna: Moon, torre: Castle, bandera: Flag }[type] || Moon;
   return (

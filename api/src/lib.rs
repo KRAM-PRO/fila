@@ -1,3 +1,4 @@
+mod brand;
 pub mod seed;
 mod write;
 use axum::{
@@ -64,8 +65,14 @@ pub fn app(pool: AnyPool) -> Router {
             get(|| async { Json(json!({"status":"ok","mode":"demo"})) }),
         )
         .route("/api/demo", get(index))
+        .route(
+            "/api/demo/icon/preview",
+            axum::routing::post(brand::preview),
+        )
+        .route("/api/demo/{org}/icon/{rev}/{side}", get(brand::icon))
+        .route("/api/demo/{org}/manifest.webmanifest", get(brand::manifest))
         .route("/api/demo/{org}/{yr}", get(summary).post(write::change))
-        .layer(axum::extract::DefaultBodyLimit::max(32 * 1024))
+        .layer(axum::extract::DefaultBodyLimit::max(brand::MAX_UPLOAD))
         .with_state(pool)
 }
 
@@ -75,6 +82,7 @@ struct Org {
     label: String,
     accent: String,
     emblem: String,
+    revision: String,
 }
 #[derive(Serialize, FromRow)]
 struct Member {
@@ -118,10 +126,11 @@ struct Season {
     methods: String,
 }
 
+const ORG_SELECT: &str = "SELECT o.org, o.label, o.accent, o.emblem, COALESCE(i.revision,'') AS revision FROM demo_org o LEFT JOIN demo_icon i ON i.org=o.org";
 async fn index(State(pool): State<AnyPool>) -> Output {
-    let orgs = sqlx::query_as::<_, Org>(
-        "SELECT * FROM demo_org ORDER BY CASE org WHEN 'lluna' THEN 0 ELSE 1 END,label",
-    )
+    let orgs = sqlx::query_as::<_, Org>(&format!(
+        "{ORG_SELECT} ORDER BY CASE o.org WHEN 'lluna' THEN 0 ELSE 1 END,o.label"
+    ))
     .fetch_all(&pool)
     .await?;
     let years =

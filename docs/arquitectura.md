@@ -9,6 +9,7 @@ El navegador utiliza un único origen local. Next.js sirve la interfaz y reenví
 | `api/migrations` | Tablas de demostración, relaciones por cábila y temporada, y condiciones de saldo y stock |
 | `api/src/seed.rs` | Generación transaccional de cábilas, socios, familias, cuotas, pagos y artículos |
 | `api/src/lib.rs` | Inicio del almacén, rutas de lectura y tratamiento de errores |
+| `api/src/brand.rs` | Validar archivos, normalizar iconos a PNG y crear el manifiesto de cada cábila |
 | `api/src/write.rs` | Operaciones de cobro, venta, alta, catálogo y configuración |
 | `web/app` | Interfaz, validación de formularios, selección de contexto, generación de QR y lectura local de cámara |
 | `api/tests/demo.rs` | Pruebas sobre bases de datos temporales |
@@ -20,7 +21,12 @@ El navegador utiliza un único origen local. Next.js sirve la interfaz y reenví
 | `GET /api/health` | Estado del proceso y modo de demostración |
 | `GET /api/demo` | Cábilas, temporadas y ejercicio actual |
 | `GET /api/demo/{org}/{yr}` | Datos de una organización y temporada, incluidos los códigos de prueba |
+| `POST /api/demo/icon/preview` | Recibe bytes y devuelve una previsualización PNG en Base64 sin escribir en la base de datos |
+| `GET /api/demo/{org}/icon/{rev}/{side}` | Iconos para navegador y aplicación en 64, 180, 192 o 512 píxeles |
+| `GET /api/demo/{org}/manifest.webmanifest` | Nombre, color, iconos e inicio de la aplicación en la cábila elegida |
 | `POST /api/demo/{org}/{yr}` | JSON con una acción entre `payment`, `sale`, `settings`, `product` y `enrol` |
+
+La acción `settings` admite el atributo `logo`. Omitirlo conserva la imagen, una cadena vacía recupera el icono predefinido y una cadena Base64 válida reemplaza el icono. El servidor valida y normaliza la imagen antes de abrir la transacción. La tabla `demo_icon` guarda una versión por organización y el índice solo transmite su revisión. La migración 0002 se aplica sin regenerar las cuotas de la demo. Las referencias SVG a archivos del equipo y las imágenes incrustadas están deshabilitadas. El navegador recibe PNG.
 
 Los identificadores numéricos de socio se pueden repetir en cábilas distintas. La clave de la cuota combina organización, ejercicio y grupo familiar. El QR contiene una referencia aleatoria del integrante. El servidor resuelve la familia dentro de la organización solicitada. Los importes se expresan en céntimos y los puntos son enteros.
 

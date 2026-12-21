@@ -3,6 +3,7 @@ export type Org = {
   label: string;
   accent: string;
   emblem: string;
+  revision: string;
 };
 export type Index = { orgs: Org[]; current: number; years: number[] };
 export type Member = {

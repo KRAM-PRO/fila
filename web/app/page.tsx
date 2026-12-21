@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, CSSProperties, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   LayoutDashboard,
   Users,
@@ -48,17 +48,15 @@ import {
   matches,
 } from "./common";
 import { Scene } from "./scene";
-import {
-  Enrol,
-  Payment,
-  Config,
-  Product,
-  Wallet,
-  Bar,
-  Items,
-  Save,
-} from "./forms";
+import { Enrol, Payment, Product, Wallet, Bar, Items, Save } from "./forms";
 
+import {
+  Config,
+  AppIdentity,
+  ThemeButton,
+  identity,
+  logoUrl,
+} from "./branding";
 const screens = [
   ["Resumen", LayoutDashboard],
   ["Socios y cuotas", Users],
@@ -76,17 +74,10 @@ const blankItem: Item = {
   cost: 1,
   stock: 10,
 };
-function contrast(hex: string) {
-  const n = parseInt(hex.slice(1), 16);
-  return (n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114 > 143000
-    ? "#142d27"
-    : "#fff";
-}
-
 export default function App() {
   const [idx, setIdx] = useState<Index>(),
     [data, setData] = useState<Data>(),
-    [org, setOrg] = useState("lluna"),
+    [org, setOrg] = useState(""),
     [year, setYear] = useState(0);
   const [screen, setScreen] = useState(0),
     [form, setForm] = useState<Form>(null),
@@ -107,6 +98,15 @@ export default function App() {
     async function load() {
       try {
         const index = await api<Index>("/api/demo");
+        if (!org) {
+          const requested = new URLSearchParams(location.search).get("cabila");
+          if (!stale)
+            setOrg(
+              index.orgs.find((x) => x.org === requested)?.org ||
+                index.orgs[0].org,
+            );
+          return;
+        }
         const yr =
           year ||
           (index.years.includes(index.current)
@@ -255,15 +255,8 @@ export default function App() {
     );
   };
   return (
-    <div
-      className="app"
-      style={
-        {
-          "--accent": current.accent,
-          "--ink": contrast(current.accent),
-        } as CSSProperties
-      }
-    >
+    <div className="app" style={identity(current.accent)}>
+      <AppIdentity org={current} />
       {menu && (
         <button
           aria-label="Cerrar menú"
@@ -273,7 +266,12 @@ export default function App() {
       )}
       <aside className={menu ? "shown" : ""}>
         <div className="brand">
-          <img src="/fila.svg" width={39} height={42} alt="" />
+          <img
+            src={logoUrl(current) || "/fila.svg"}
+            width={39}
+            height={42}
+            alt=""
+          />
           Filà
           <button
             className="mobile end icon"
@@ -284,7 +282,7 @@ export default function App() {
           </button>
         </div>
         <div className="org">
-          <Emblem type={current.emblem} />
+          <Emblem type={current.emblem} src={logoUrl(current, 64)} />
           <div>
             <small>Cábila</small>
             <strong>{current.label}</strong>
@@ -329,7 +327,16 @@ export default function App() {
             <Menu />
           </button>
           <span className="mobile smallbrand" title={current.label}>
-            Filà
+            {current.revision ? (
+              <img
+                alt={current.label}
+                src={logoUrl(current, 64)}
+                width={32}
+                height={32}
+              />
+            ) : (
+              "Filà"
+            )}
           </span>
           <div className="crumb">
             <span className="desktop">
@@ -339,6 +346,7 @@ export default function App() {
             {screens[screen][0]}
           </div>
           <div className="spacer" />
+          <ThemeButton />
           <span className="demo">
             <FlaskConical size={15} />
             Demo<span> local</span>
@@ -597,10 +605,18 @@ export default function App() {
             <Items items={items} edit={archived ? undefined : edit} />
           )}
           {screen === 4 && (
-            <Config org={current} season={season} {...controls} />
+            <Config
+              key={
+                current.org + current.revision + current.accent + current.emblem
+              }
+              org={current}
+              season={season}
+              {...controls}
+            />
           )}
           {screen === 5 && (
             <Wallet
+              org={current}
               {...{ member, fee, members, entries, setPerson, pay, archived }}
             />
           )}

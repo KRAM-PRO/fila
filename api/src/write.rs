@@ -21,6 +21,8 @@ pub(crate) enum Action {
     Settings {
         accent: String,
         emblem: String,
+        #[serde(default)]
+        logo: Option<String>,
         starts: String,
         ends: String,
         methods: Vec<String>,
@@ -57,9 +59,16 @@ fn method_ok(method: &str) -> bool {
 pub(crate) async fn change(
     State(pool): State<AnyPool>,
     Path((org, yr)): Path<(String, i64)>,
-    Json(action): Json<Action>,
+    Json(mut action): Json<Action>,
 ) -> Output {
     ensure(yr == seed::current(), "La temporada está cerrada.")?;
+    // Rendering happens before the transaction so it never blocks the cash register.
+    if let Action::Settings {
+        logo: Some(value), ..
+    } = &mut action
+    {
+        *value = crate::brand::prepare(std::mem::take(value)).await?;
+    }
     let mut tx = pool.begin().await?;
     // Serialize changes to one season, even when running several Postgres workers.
     let n = sqlx::query("UPDATE demo_season SET yr=yr WHERE org=$1 AND yr=$2")
@@ -75,8 +84,9 @@ pub(crate) async fn change(
         .fetch_one(&mut *tx)
         .await?;
     let now = OffsetDateTime::now_utc();
-    let payload = serde_json::to_string(&action).unwrap();
+    let mut payload = String::new();
     if let Action::Payment { key, .. } | Action::Sale { key, .. } = &action {
+        payload = serde_json::to_string(&action).unwrap();
         ensure(
             Uuid::parse_str(key).is_ok(),
             "Identificador de operación no válido.",
@@ -189,6 +199,7 @@ pub(crate) async fn change(
         Action::Settings {
             accent,
             emblem,
+            logo,
             starts,
             ends,
             methods,
@@ -208,6 +219,17 @@ pub(crate) async fn change(
                 !methods.is_empty() && methods.iter().all(|v| method_ok(v)),
                 "Activa algún método de pago.",
             )?;
+            if let Some(png) = logo {
+                if png.is_empty() {
+                    sqlx::query("DELETE FROM demo_icon WHERE org=$1")
+                        .bind(&org)
+                        .execute(&mut *tx)
+                        .await?;
+                } else {
+                    sqlx::query("INSERT INTO demo_icon (org,revision,png_base64) VALUES ($1,$2,$3) ON CONFLICT(org) DO UPDATE SET revision=excluded.revision,png_base64=excluded.png_base64")
+                        .bind(&org).bind(Uuid::new_v4().simple().to_string()).bind(png).execute(&mut *tx).await?;
+                }
+            }
             sqlx::query("UPDATE demo_org SET accent=$1,emblem=$2 WHERE org=$3")
                 .bind(accent)
                 .bind(emblem)

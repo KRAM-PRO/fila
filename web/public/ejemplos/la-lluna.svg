@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>La Lluna · Escudo de muestra</title>
+  <path fill="#0b443d" d="M56 5q8-5 16 0l38 20q9 5 9 15v41q0 12-10 18l-37 23q-8 5-16 0L19 99Q9 93 9 81V40q0-10 9-15Z"/>
+  <path fill="none" stroke="#efbf6b" stroke-width="2.6" d="m60 12 4-1 4 1 38 20q5 3 5 9v39q0 8-7 12l-36 22q-4 3-8 0L24 92q-7-4-7-12V41q0-6 5-9Z"/>
+  <path fill="#ffefc0" d="M66 26a26 26 0 1 0 24 33A24 24 0 0 1 66 26Z"/>
+  <path fill="#ffca6e" d="m83 28 3 9 9 3-9 3-3 9-3-9-9-3 9-3Z"/>
+  <path fill="#86c5a5" d="m26 68 20 9 37-1 19-9v10L64 95 26 77Z"/>
+  <path fill="#efbf6b" d="M26 82 64 68l38 14v5L64 73 26 87Z"/>
+  <path fill="#ffefc0" d="m41 88 23-9 23 9-13 8v-2a10 10 0 0 0-20 0v2Z"/>
+  <circle cx="64" cy="99" r="4" fill="#efbf6b"/>
+</svg>

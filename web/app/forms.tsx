@@ -32,6 +32,8 @@ import {
   money,
   code,
 } from "./model";
+import { logoUrl } from "./branding";
+import { Scene } from "./scene";
 import { Emblem, History, Select } from "./common";
 export type Save = (body: object, msg: string) => Promise<boolean>;
 type Props = { save: Save; busy: boolean; archived: boolean };
@@ -270,103 +272,6 @@ export function Enrol({ save, busy }: Props) {
     </form>
   );
 }
-export function Config({
-  save,
-  org,
-  season,
-  busy,
-  archived,
-}: Props & { org: Org; season: Season }) {
-  const [accent, set] = useState(org.accent),
-    [emblem, select] = useState(org.emblem);
-  return (
-    <section className="card padding settings">
-      <h2>{org.label}</h2>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          save(
-            {
-              action: "settings",
-              starts: f.get("starts"),
-              ends: f.get("ends"),
-              accent,
-              emblem,
-              methods: f.getAll("method"),
-            },
-            "Configuración guardada",
-          );
-        }}
-      >
-        <fieldset disabled={archived || busy}>
-          <legend>Identidad de la cábila</legend>
-          <div className="fields">
-            <label>
-              Color principal
-              <input
-                aria-label="Color principal"
-                type="color"
-                value={accent}
-                onChange={(e) => set(e.target.value)}
-              />
-            </label>
-            <label>
-              Icono
-              <Select label="Icono" value={emblem} onChange={select}>
-                {["luna", "sol", "torre", "bandera"].map((x) => (
-                  <option key={x} value={x}>
-                    {x[0].toUpperCase() + x.slice(1)}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          </div>
-          <div className="preview" style={{ color: accent }}>
-            <Emblem type={emblem} />
-            {org.label}
-          </div>
-          <legend>Periodo de pago</legend>
-          <div className="fields">
-            <label>
-              Inicio
-              <input
-                name="starts"
-                type="date"
-                required
-                defaultValue={season.starts}
-              />
-            </label>
-            <label>
-              Fin
-              <input
-                name="ends"
-                type="date"
-                required
-                defaultValue={season.ends}
-              />
-            </label>
-          </div>
-          <legend>Métodos de pago simulados</legend>
-          <div className="checks">
-            {["Efectivo", "TPV", "Domiciliación"].map((s) => (
-              <label className="check" key={s}>
-                <input
-                  name="method"
-                  type="checkbox"
-                  value={s}
-                  defaultChecked={season.methods.split(",").includes(s)}
-                />
-                {s}
-              </label>
-            ))}
-          </div>
-          {!archived && <FormButton busy={busy} label="Guardar cambios" />}
-        </fieldset>
-      </form>
-    </section>
-  );
-}
 export function Product({ save, item, busy }: Props & { item: Item }) {
   return (
     <form
@@ -426,6 +331,7 @@ export function Product({ save, item, busy }: Props & { item: Item }) {
   );
 }
 export function Wallet({
+  org,
   member,
   fee,
   members,
@@ -434,6 +340,7 @@ export function Wallet({
   pay,
   archived,
 }: {
+  org: Org;
   member: Member;
   fee: Fee;
   members: Member[];
@@ -459,7 +366,12 @@ export function Wallet({
             "Simular vista del socio",
           )}
           <div className="pass">
+            <Scene />
             <div>
+              <div className="row pass-brand">
+                <Emblem type={org.emblem} src={logoUrl(org)} />
+                {org.label}
+              </div>
               <small>
                 SOCIO #{code(member.id)} {member.minor ? " · MENOR" : ""}
               </small>
