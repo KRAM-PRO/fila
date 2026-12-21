@@ -6,7 +6,7 @@
 
 ## Qué falta por hacer
 
-Las prioridades son completar las traducciones y conectar con los bancos que ofrezcan intercambio directo. Aún no hay fechas de entrega. Los números corresponden a las [45 decisiones de producto](docs/requisitos.md).
+Las prioridades son completar las traducciones y adaptar el intercambio de remesas a los formatos de cada banco. Aún no hay fechas de entrega. Los números corresponden a las [45 decisiones de producto](docs/requisitos.md).
 
 ### 1. Completar el castellano, el valenciano y el inglés
 
@@ -15,12 +15,12 @@ Las prioridades son completar las traducciones y conectar con los bancos que ofr
 - [ ] Completar los textos que genera Filà en los documentos de gestión y los avisos de cobro. Conservar los nombres propios, las notas del personal y los conceptos que envía el banco.
 - [ ] Ampliar el catálogo de mensajes de pago y seguridad que cada usuario recibe en su idioma y que el editor de la cábila mantiene protegidos.
 
-### 2. Conectar directamente con los bancos que lo permitan
+### 2. Adaptar el intercambio directo a cada entidad bancaria
 
 **Decisiones 10, 11, 12 y 43.** Filà prepara remesas SEPA, importa extractos y puede [recibir Norma 43 por cuenta](docs/bancos.md#recepción-automática-de-norma-43). En [Caja Rural](docs/bancos.md#caja-rural-y-ruralvía), el responsable presenta y firma la remesa en Ruralvía Empresas.
 
-- [ ] Incorporar el envío de remesas y la recepción de respuestas mediante los canales que cada banco ofrezca a la cábila. Se necesita el servicio correspondiente de la entidad.
-- [ ] Recibir el justificante directamente del proveedor y distinguir entre un fichero pendiente de firma y una remesa ya presentada. Mantener las firmas que exija el banco y la revisión de los apuntes ambiguos por tesorería.
+- [ ] Adaptar los [canales en desarrollo](#en-desarrollo-después-de-la-110) a las interfaces y convenios que ofrezcan las entidades. Para Caja Rural, la conexión directa requiere las especificaciones del servicio contratado con la caja.
+- [ ] Leer los justificantes originales de cada proveedor sin que un programa externo tenga que convertirlos al formato de Filà. Mantener las firmas del banco y la revisión de los casos ambiguos por tesorería.
 
 ## Otras mejoras propuestas
 
@@ -41,6 +41,7 @@ Estas mejoras están en desarrollo local para una entrega posterior al instalado
 - **Wallet y avisos** · Los pases personales con actualizaciones de Apple Wallet y Google Wallet siguen el idioma de la cuenta. Las notificaciones del navegador ocultan el contenido salvo autorización de vista previa en el dispositivo. Antes de activar un recordatorio se pueden consultar ejemplos en los tres idiomas y el número de cuentas y avisos de cada uno.
 - **Seguimiento de remesas** · Tesorería puede buscar por justificante, familia o recibo, consultar los abonos y las incidencias y exportar el desglose filtrado. Los avisos de grupo `pain.002` se registran aparte. La aceptación del fichero deja intactos los recibos y los puntos. La presentación y la firma siguen a cargo de la cábila.
 - **Dominio propio por cábila · decisiones 25 y 33** · En una instalación compartida, cada cábila podrá conservar su dirección durante toda la sesión. Las invitaciones, los QR y la vuelta del TPV usarán ese dominio. Cada sitio tendrá sus propias sesiones y llaves de acceso. El operador asignará un dominio HTTPS a cada entidad. La administración central y los avisos del TPV seguirán en el dominio principal. La versión pública permite usar un [alias de entrada con redirección](docs/produccion.md#dominio-de-entrada-opcional).
+- **Envío de remesas por canal** · Cada cuenta y temporada podrá usar una carpeta privada o WebDAV por HTTPS si dispone de un servicio compatible. Administración autoriza cada envío. La consulta de respuestas podrá ser manual o automática. El proveedor o su intermediario deberá usar el formato JSON de Filà para comunicar firmas pendientes, rechazos y justificantes. Si la entrega es incierta, Filà bloquea el reenvío. Tesorería revisa la presentación antes de aplicar la regla de cobro. La cábila mantiene la firma en el servicio contratado.
 
 ## Qué incluye el paquete 1.1.0
 
