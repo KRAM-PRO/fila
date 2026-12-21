@@ -366,3 +366,6 @@ mod platform;
 
 #[path = "access/club.rs"]
 mod club;
+
+#[path = "access/billing.rs"]
+mod billing;

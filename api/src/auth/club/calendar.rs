@@ -26,7 +26,7 @@ pub(super) async fn summary(c: &mut AnyConnection, org: &str) -> Result<Vec<Term
       (SELECT COUNT(*) FROM demo_fee f WHERE f.org=a.org AND f.yr=a.yr) families,
       CAST(coalesce((SELECT sum(f.paid) FROM demo_fee f WHERE f.org=a.org AND f.yr=a.yr),0) AS BIGINT) paid,
       CAST(coalesce((SELECT sum(f.due) FROM demo_fee f WHERE f.org=a.org AND f.yr=a.yr),0) AS BIGINT) due,
-      CAST(coalesce((SELECT sum(-e.points) FROM demo_entry e WHERE e.org=a.org AND e.yr=a.yr AND points<0),0) AS BIGINT) consumed,
+      CAST(coalesce((SELECT sum(-e.points) FROM demo_entry e WHERE e.org=a.org AND e.yr=a.yr AND points<0 AND e.method='Puntos'),0) AS BIGINT) consumed,
       (SELECT COUNT(*) FROM meeting m WHERE m.org=a.org AND m.yr=a.yr AND m.cancelled=0) events
       FROM calendar a WHERE org=$1 ORDER BY yr DESC").bind(org).fetch_all(c).await?)
 }
@@ -93,8 +93,8 @@ pub(super) async fn copy_households(
     household: i64,
 ) -> Result<()> {
     let n = sqlx::query(
-        "INSERT INTO demo_fee SELECT f.org,$3,f.household,f.due,0,f.award,0
-        FROM demo_fee f JOIN roster r ON r.org=f.org AND r.yr=f.yr AND r.id=f.household
+        "INSERT INTO demo_fee SELECT f.org,$3,f.household,f.due-coalesce(t.extra,0),0,f.award,0
+        FROM demo_fee f JOIN roster r ON r.org=f.org AND r.yr=f.yr AND r.id=f.household LEFT JOIN fee_terms t ON t.org=f.org AND t.yr=f.yr AND t.household=f.household
         WHERE f.org=$1 AND f.yr=$2 AND r.enabled=1 AND ($4=0 OR f.household=$4)
         ON CONFLICT DO NOTHING",
     )
@@ -127,6 +127,11 @@ pub(super) async fn activate(
     r: &team::Rights,
 ) -> Result<()> {
     let old = active(c, org).await?;
+    let unfinished:i64=sqlx::query_scalar("SELECT COUNT(*) FROM receipt WHERE org=$1 AND yr=$2 AND status IN ('pending','prepared','sent','waiting')").bind(org).bind(old).fetch_one(&mut *c).await?;
+    ensure(
+        unfinished == 0,
+        "Resuelve los recibos pendientes antes del cierre.",
+    )?;
     ensure(old + 1 == yr, "Solo se puede abrir la siguiente temporada.")?;
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM admission WHERE org=$1 AND yr=$2")
         .bind(org)

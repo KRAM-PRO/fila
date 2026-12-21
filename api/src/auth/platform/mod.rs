@@ -169,7 +169,7 @@ pub(super) async fn dashboard(
         (SELECT count(*) FROM demo_fee f JOIN club c ON c.org=f.org AND c.active=f.yr),
         (SELECT count(*) FROM demo_fee f JOIN club c ON c.org=f.org AND c.active=f.yr WHERE paid=due),
         (SELECT count(*) FROM demo_item i JOIN club c ON c.org=i.org AND c.active=i.yr),
-        (SELECT count(*) FROM demo_entry e JOIN club c ON c.org=e.org AND c.active=e.yr WHERE points<0)")
+        (SELECT count(*) FROM demo_entry e JOIN club c ON c.org=e.org AND c.active=e.yr WHERE points<0 AND e.method='Puntos')")
         .fetch_one(&mut *conn).await?;
     let events = sqlx::query_as::<_, (String, String, i64)>(
         "SELECT org,detail,instant FROM platform_log ORDER BY instant DESC,id LIMIT 60",

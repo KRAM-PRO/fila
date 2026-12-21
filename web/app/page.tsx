@@ -29,6 +29,7 @@ import {
   LogOut,
   LockKeyhole,
   Contact,
+  Landmark,
 } from "lucide-react";
 import {
   api,
@@ -75,6 +76,8 @@ import {
 import { Families } from "./families";
 import { Calendar } from "./calendar";
 import { Platform, screenTitle } from "./platform";
+import { Billing } from "./billing";
+import type { BillResult } from "./billing-model";
 const screens = [
   ["Resumen", LayoutDashboard],
   ["Socios y cuotas", Users],
@@ -88,6 +91,7 @@ const screens = [
   ["Plataforma", Building2],
   ["Control de acceso", Contact],
   ["Temporadas y eventos", CalendarDays],
+  ["Cobros y banco", Landmark],
 ] as const;
 type Form = "payment" | "enrol" | "product" | null;
 const blankItem: Item = {
@@ -260,6 +264,7 @@ function Workspace() {
     who.root,
     r.gate,
     !!data.club.events,
+    r.admin,
   ];
   const defaultScreen = r.admin
     ? 0
@@ -294,9 +299,15 @@ function Workspace() {
   const title = who.root
     ? "Superadministrador"
     : r.roles.map(roleName).join(" · ");
+  const quote = (f: { household: number }) =>
+    data.billing.quotes.find((q) => q.household === f.household)!;
+  const payable = (f: { household: number }) =>
+    quote(f)?.left > 0 && !quote(f).blocked;
   const pending = fees.find(
     (f) =>
-      state(f) !== 0 && members.some((m) => m.id === f.household && m.enabled),
+      state(f) !== 0 &&
+      payable(f) &&
+      members.some((m) => m.id === f.household && m.enabled),
   );
   const hasPending = !!pending;
   async function lock() {
@@ -330,7 +341,11 @@ function Workspace() {
     setBusy(true);
     setAlert("");
     try {
-      await api(url(org, yr), body);
+      const receipt = await api<{
+        pending?: boolean;
+        grant?: number;
+        repeated?: boolean;
+      }>(url(org, yr), body);
       setForm(null);
       try {
         const [d, i] = await Promise.all([
@@ -339,7 +354,15 @@ function Workspace() {
         ]);
         setData(d);
         setIdx(i);
-        message(msg);
+        message(
+          receipt?.repeated
+            ? "Operación ya registrada"
+            : receipt?.pending
+              ? "Recibo pendiente de confirmación"
+              : receipt?.grant
+                ? "Cuota completada · +" + receipt.grant + " puntos"
+                : msg,
+        );
       } catch {
         setData(undefined);
         setAlert("Guardado. Vuelve a cargar los datos para ver el cambio.");
@@ -352,6 +375,25 @@ function Workspace() {
       setBusy(false);
     }
   };
+  async function bill(change: object): Promise<BillResult> {
+    if (busy) throw Error("Hay una operación en curso.");
+    setBusy(true);
+    try {
+      const result = await api<BillResult>("/api/billing/" + org + "/" + yr, {
+        revision: data!.revision,
+        change,
+      });
+      try {
+        setData(await api<Data>(url(org, yr)));
+      } catch {
+        setData(undefined);
+        setAlert("Guardado. Actualiza para ver los cambios.");
+      }
+      return result;
+    } finally {
+      setBusy(false);
+    }
+  }
   const clubProps = {
     data,
     org: current,
@@ -487,7 +529,7 @@ function Workspace() {
           {(pages[0] || pages[1] || pages[3] || pages[7]) && (
             <small>Gestión</small>
           )}
-          {[0, 1, 11, 2, 3, 7, 9].map(group)}
+          {[0, 1, 12, 11, 2, 3, 7, 9].map(group)}
           {(pages[5] || pages[6] || pages[10]) && <small>Operaciones</small>}
           {[5, 6, 10].map(group)}
         </nav>
@@ -794,6 +836,11 @@ function Workspace() {
                           <td>{n === 1 ? "Individual" : "Familiar · " + n}</td>
                           <td>
                             {money(f.paid)} / {money(f.due)}
+                            {quote(f)?.pending > 0 && (
+                              <small style={{ display: "block" }}>
+                                {money(quote(f).pending)} en trámite
+                              </small>
+                            )}
                           </td>
                           <td>
                             <span className="status">
@@ -803,7 +850,11 @@ function Workspace() {
                           </td>
                           <td>{f.balance}</td>
                           <td className="right">
-                            {state(f) && m.enabled && !archived && r.cash ? (
+                            {state(f) &&
+                            payable(f) &&
+                            m.enabled &&
+                            !archived &&
+                            r.cash ? (
                               <button className="link" onClick={() => pay(m)}>
                                 Cobrar
                               </button>
@@ -879,6 +930,7 @@ function Workspace() {
           )}
           {screen === 5 && fee && (
             <Wallet
+              q={quote(fee)}
               org={current}
               {...{
                 member,
@@ -908,6 +960,15 @@ function Workspace() {
             />
           )}
           {screen === 8 && <Profile who={who} org={current} />}
+          {screen === 12 && (
+            <Billing
+              data={data}
+              busy={busy}
+              submit={bill}
+              archived={archived}
+              pay={pay}
+            />
+          )}
           {screen === 10 && <Entrance org={current} />}
         </div>
       </main>
@@ -935,6 +996,7 @@ function Workspace() {
             {notice}
             {form === "payment" ? (
               <Payment
+                billing={data.billing}
                 {...controls}
                 {...{
                   members: r.cash ? members.filter((m) => m.enabled) : [member],

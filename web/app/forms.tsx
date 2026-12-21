@@ -35,6 +35,8 @@ import {
 import { logoUrl } from "./branding";
 import { Scene } from "./scene";
 import { Emblem, History, Select } from "./common";
+import { Schedule } from "./billing";
+import type { BillingData, Quote } from "./billing-model";
 export type Save = (body: object, msg: string) => Promise<boolean>;
 type Props = { save: Save; busy: boolean; archived: boolean };
 function cents(s: string) {
@@ -67,6 +69,7 @@ function choose(
   );
 }
 export function Payment({
+  billing,
   members,
   member,
   fees,
@@ -75,6 +78,7 @@ export function Payment({
   busy,
   save,
 }: Props & {
+  billing: BillingData;
   members: Member[];
   member: Member;
   fees: Fee[];
@@ -83,16 +87,22 @@ export function Payment({
 }) {
   const f = fees.find((x) => x.household === member.household)!;
   const people = members.filter((x) => x.household === member.household);
-  const pending = members.filter((m) =>
-    fees.some((x) => x.household === m.household && x.paid < x.due),
+  const quote = (m: Member) =>
+    billing.quotes.find((q) => q.household === m.household)!;
+  const q = quote(member);
+  const pending = members.filter(
+    (m) => quote(m)?.left > 0 && !quote(m).blocked,
   );
-  const [amount, setAmount] = useState(String((f.due - f.paid) / 100)),
+  const [amount, setAmount] = useState(String((q.next || q.left) / 100)),
     [method, setMethod] = useState(season.methods.split(",")[0]);
   const [key, setKey] = useState(id);
-  const left = f.due - f.paid;
+  const left = q.left;
   const value = amount;
-  const grant = cents(value) === left;
-  if (!pending.length) return <p>Todas las cuotas están pagadas.</p>;
+  const grant = cents(value) === left && !q.pending;
+  const deferred =
+    method === "Domiciliación" ||
+    (method === "TPV" ? billing.rules.tpv : billing.rules.cash) === "manual";
+  if (!pending.length) return <p>No hay cuotas que se puedan cobrar ahora.</p>;
   return (
     <form
       onSubmit={(e) => {
@@ -105,18 +115,14 @@ export function Payment({
             method,
             key,
           },
-          grant
-            ? "Cuota completada · +" + f.award + " puntos"
-            : "Pago parcial guardado",
+          grant ? "Cuota completada" : "Pago parcial guardado",
         );
       }}
     >
       {choose(pending, member, (n) => {
         setPerson(n);
-        const target = fees.find(
-          (x) => x.household === members.find((p) => p.id === n)!.household,
-        )!;
-        setAmount(String((target.due - target.paid) / 100));
+        const target = quote(members.find((p) => p.id === n)!);
+        setAmount(String((target.next || target.left) / 100));
         setKey(id());
       })}
       <div className="note">
@@ -128,7 +134,8 @@ export function Payment({
         <p>
           {money(f.paid)} de {money(f.due)} pagados
         </p>
-        <p>Pendiente · {money(left)}</p>
+        <p>Por cobrar · {money(left)}</p>
+        <Schedule q={q} />
       </div>
       <div className="fields">
         <label>
@@ -138,6 +145,7 @@ export function Payment({
             required
             step=".01"
             min=".01"
+            readOnly={q.next > 0}
             max={left / 100}
             placeholder={String(left / 100)}
             value={amount}
@@ -164,10 +172,12 @@ export function Payment({
         </label>
       </div>
       <p className="hint">
-        {grant
-          ? "Se liberarán " + f.award + " puntos."
-          : "Los puntos seguirán bloqueados hasta completar la cuota."}{" "}
-        Se simula un pago confirmado. No se moverá dinero real.
+        {deferred
+          ? "El recibo quedará pendiente de confirmación."
+          : grant
+            ? "Se liberarán " + (f.award - q.spent) + " puntos."
+            : "Los puntos seguirán bloqueados hasta confirmar toda la cuota."}{" "}
+        Pago simulado. No se moverá dinero real.
       </p>
       <FormButton
         label={"Confirmar " + money(cents(value))}
@@ -343,6 +353,7 @@ export function Product({ save, item, busy }: Props & { item: Item }) {
   );
 }
 export function Wallet({
+  q,
   org,
   canPay,
   member,
@@ -355,6 +366,7 @@ export function Wallet({
 }: {
   org: Org;
   canPay: boolean;
+  q: Quote;
   member: Member;
   fee: Fee;
   members: Member[];
@@ -428,9 +440,10 @@ export function Wallet({
             {fee.award} puntos{" "}
             {done ? "asignados" : "bloqueados hasta completar la cuota"}
           </div>
-          {canPay && !archived && !done && (
+          {!done && <Schedule q={q} />}
+          {canPay && !archived && !done && !q.blocked && q.left > 0 && (
             <button className="primary" onClick={() => pay(member)}>
-              Simular pago · {money(fee.due - fee.paid)}
+              Simular pago · {money(q.next || q.left)}
             </button>
           )}
         </section>

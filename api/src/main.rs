@@ -37,6 +37,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let vault = fila_api::auth::Vault::local(&data.join("fila.key"))?;
     let pool = fila_api::init(&url).await?;
+    let clock = pool.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = fila_api::auth::billing::settle(&clock).await {
+                eprintln!("No se ha podido actualizar la espera de cobros: {e:?}");
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        }
+    });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:4275").await?;
     println!("Filà · API de demostración en http://127.0.0.1:4275/api/health");
     axum::serve(listener, fila_api::app_with_storage(pool, vault, data))

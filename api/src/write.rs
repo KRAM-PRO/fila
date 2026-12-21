@@ -151,6 +151,7 @@ pub(crate) async fn change(
             return Ok(Json(json!({"ok":true,"repeated":true})));
         }
     }
+    let mut result = json!({"ok":true});
     let entry = match action {
         Action::Payment {
             key,
@@ -158,34 +159,23 @@ pub(crate) async fn change(
             cents,
             method,
         } => {
-            ensure(
-                season.methods.split(',').any(|v| v == method),
-                "Método de pago desactivado.",
-            )?;
-            ensure(
-                date(&season.starts)? <= now.date() && now.date() <= date(&season.ends)?,
-                "La fecha está fuera del periodo de pago.",
-            )?;
-            let f=sqlx::query_as::<_,Fee>("SELECT f.* FROM demo_fee f JOIN roster m ON f.org=m.org AND f.yr=m.yr AND f.household=m.household WHERE m.org=$1 AND m.id=$2 AND f.yr=$3 AND m.enabled=1").bind(&org).bind(member).bind(yr).fetch_one(&mut *tx).await?;
-            ensure(
-                cents > 0 && cents <= f.due - f.paid,
-                "El importe supera la deuda o no es positivo.",
-            )?;
-            let grant = if f.paid + cents == f.due { f.award } else { 0 };
-            sqlx::query("UPDATE demo_fee SET paid=paid+$1,balance=balance+$2 WHERE org=$3 AND yr=$4 AND household=$5").bind(cents).bind(grant).bind(&org).bind(yr).bind(f.household).execute(&mut *tx).await?;
-            Some((
-                key,
-                member,
-                cents,
-                grant,
-                method,
-                if f.paid + cents == f.due {
-                    "Cuota completada"
-                } else {
-                    "Pago parcial"
-                }
-                .to_owned(),
-            ))
+            result = auth::billing::Ledger {
+                c: &mut tx,
+                org: &org,
+                yr,
+            }
+            .charge(
+                auth::billing::Attempt {
+                    key: &key,
+                    member,
+                    cents,
+                    method: &method,
+                    payload: &payload,
+                },
+                &season,
+            )
+            .await?;
+            None
         }
         Action::Sale { key, pass, cart } => {
             ensure(
@@ -234,7 +224,7 @@ pub(crate) async fn change(
             Some((
                 key,
                 m.id,
-                0,
+                0_i64,
                 -total,
                 "Puntos".to_string(),
                 details.join(", "),
@@ -381,5 +371,5 @@ pub(crate) async fn change(
     }
     auth::audit(&mut tx, &actor.uid, &org, event).await?;
     tx.commit().await?;
-    Ok(Json(json!({"ok":true})))
+    Ok(Json(result))
 }

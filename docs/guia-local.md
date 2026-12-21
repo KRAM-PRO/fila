@@ -1,6 +1,6 @@
 # Guía local de Filà
 
-**Solo para datos ficticios.** El servidor comprueba la cuenta, la cábila y los permisos en cada operación. La aplicación escucha en la dirección local de este equipo. Los registros de efectivo, TPV y domiciliación simulan pagos confirmados. No se conectan con bancos.
+**Solo para datos ficticios.** El servidor comprueba la cuenta, la cábila y los permisos en cada operación. La aplicación escucha en la dirección local de este equipo. Los pagos se simulan y pueden quedar pendientes de confirmación. No se conectan con bancos.
 
 ## Abrir la demostración
 
@@ -37,6 +37,17 @@ La cuenta central entra al [panel de plataforma](http://localhost:3275/). Al abr
 - **Comunicados**. Publica durante 1 a 90 días para una cábila o para todas. Los avisos se muestran dentro de la aplicación al cargar o actualizar la cábila. Puedes retirarlos antes de la fecha de vencimiento.
 - **Estado del sistema**. Consulta los errores de la API desde el último inicio, la actividad por cábila y el estado del servidor. Las sesiones con una versión anterior siguen pendientes hasta que vuelvan a cargar la temporada actual. La sincronización con servidores remotos está pendiente.
 - **Registro de actividad**. El panel muestra las 60 operaciones de plataforma más recientes. En **Equipo y roles** se pueden revisar las operaciones de cada cábila.
+
+## Cobros y banco
+
+1. Crea una familia con cuota de 300 € y 150 puntos. En **Cobros y banco → Recibos → Reglas** deja la domiciliación con confirmación bancaria, el efectivo y TPV inmediatos y la combinación de métodos permitida.
+2. Cobra 50 € en efectivo, 100 € por domiciliación y 150 € por TPV. El carnet mostrará 200 € confirmados y 100 € en trámite. No se puede cobrar por segunda vez el importe pendiente.
+3. En **Recibos** filtra **Por confirmar**, abre la domiciliación y confírmala con un motivo. La familia recibe 150 puntos. Al devolver el recibo se retira el saldo de cuota, se conserva lo consumido y se puede reintentar. Al pagar de nuevo solo se restituye lo que quedaba.
+4. En **Tipos de cuota** define la tarifa antes de registrar el primer pago. Se suma la base a los suplementos por adulto y menor y se resta el descuento. El valor cero en plazos admite aportaciones libres, uno exige el importe completo y de dos a 24 fracciona el total. La administración puede elegir el tipo de cuota a petición de la familia y registrar una prórroga motivada.
+5. Para ensayar una remesa, añade una cuenta española en **Domiciliaciones** y registra una referencia de mandato recurrente con fecha de firma y justificante externo. Utiliza datos ficticios. Elige recibos sin confirmar, genera el XML y comprueba la suma. El envío es simulado. No presentes los archivos al banco. Contienen datos de cuenta sin enmascarar.
+6. En **Norma 43** importa un extracto ficticio en euros de una cuenta registrada. Activa la conciliación automática para vincular referencias inequívocas de Filà que coincidan en importe. Repite el archivo y comprueba el contador de duplicados. Para el resto elige el recibo y escribe el motivo. Los ficheros de prueba se generan en [las pruebas de cobros](../api/tests/access/billing.rs).
+
+Los ajustes Stripe, Redsys y Bizum identifican perfiles del simulador local. No se solicitan tarjetas ni se contacta con pasarelas. La firma de un mandato se obtiene fuera de Filà. El programa registra su referencia y permite revocarlo. Los vencimientos usan UTC. Los recibos en espera se revisan cada minuto con el servidor en marcha. Actualiza la pantalla para ver los cambios.
 
 ## Recorrido de prueba con administración
 
@@ -111,6 +122,6 @@ El código original incorpora seis referencias estáticas de procedencia en la c
 - Con la web detenida, `./scripts/demo.sh check` ejecuta las pruebas de integración sobre SQLite en memoria y en archivos temporales, prueba la lectura de las importaciones, revisa los tipos y compila Next.js.
 - La API se inicia exclusivamente con `FILA_DEMO=1`. Los scripts lo activan para el proceso local.
 - El controlador PostgreSQL está incluido. Para probarlo utiliza una base nueva y exclusiva de demostración en `FILA_DEMO_DATABASE_URL`. Al arrancar se aplican migraciones y se cargan datos ficticios. No apuntes a información real. Cambiar la conexión no copia los datos de SQLite.
-- La web tiene manifiesto e icono. Quedan pendientes el funcionamiento desconectado, la sincronización entre puestos, los accesos con Google y Apple, el envío de enlaces de inicio de sesión, los proveedores de pagos, Norma 43, los pases Wallet y las comunicaciones externas.
+- La web tiene manifiesto e icono. Quedan pendientes el funcionamiento desconectado, la sincronización entre puestos, los accesos con Google y Apple, el envío de enlaces de inicio de sesión, los proveedores de pagos, los pases Wallet y las comunicaciones externas.
 
 Consulta [las 45 decisiones](requisitos.md) y [el diseño técnico](arquitectura.md) para distinguir la versión ejecutable del alcance completo.

@@ -72,6 +72,7 @@ export type Season = {
   methods: string;
 };
 export type Data = {
+  billing: import("./billing-model").BillingData;
   club: Club;
   revision: number;
   supportPending: boolean;

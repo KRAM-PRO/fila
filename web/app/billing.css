@@ -1,0 +1,231 @@
+.billing {
+  gap: 20px;
+  min-width: 0;
+}
+.bill-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.bill-stats .card {
+  padding: 21px 23px;
+  gap: 15px;
+}
+.bill-stats .card > span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: var(--soft);
+  color: var(--link);
+}
+.bill-stats b {
+  display: block;
+  font-size: clamp(20px, 2.1vw, 27px);
+  letter-spacing: -0.7px;
+  font-variant-numeric: tabular-nums;
+}
+.billing small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 550;
+  margin-top: 3px;
+}
+.bill-stats small {
+  margin: 0 0 2px;
+}
+.billing-tabs {
+  display: flex;
+  gap: 24px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+  overflow: auto;
+}
+.billing-tabs button {
+  flex: none;
+  padding: 17px 0 15px;
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+}
+.billing-tabs button[aria-pressed="true"] {
+  color: var(--link);
+  border-color: currentColor;
+}
+.bill-head {
+  padding: 18px 24px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.bill-head select {
+  width: auto;
+  min-width: 145px;
+}
+.bill-wrap {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.bill-receipt {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) 1fr 118px minmax(88px, 0.6fr) 18px;
+  gap: 16px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--line);
+  align-items: center;
+}
+.bill-receipt span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bill-receipt b {
+  text-align: right;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.bill-receipt svg {
+  color: var(--muted);
+}
+.bill-receipt:hover {
+  background: var(--faint);
+}
+.bill-status {
+  font-size: 12px;
+  font-weight: 720;
+  justify-self: start;
+  border-radius: 20px;
+  padding: 5px 11px;
+  background: #fff2d6;
+  color: #875308;
+}
+.bill-status.confirmed {
+  background: var(--soft);
+  color: var(--link);
+}
+.bill-status.returned,
+.bill-status.cancelled,
+.amount.returned {
+  background: #ffeded;
+  color: #a03138;
+}
+.bill-record {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.bill-form input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.bill-form .check {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 9px;
+}
+.bill-schedule {
+  padding: 12px 0;
+  line-height: 1.75;
+  font-size: 13px;
+}
+.bill-schedule summary {
+  cursor: pointer;
+  color: var(--link);
+  font-weight: 700;
+}
+@media (max-width: 850px) {
+  .bill-stats .card {
+    padding: 16px;
+  }
+  .bill-stats .card > span {
+    display: none;
+  }
+  .bill-receipt {
+    grid-template-columns: 1.4fr 1fr auto 85px;
+    gap: 10px;
+    padding: 14px;
+  }
+  .bill-receipt svg {
+    display: none;
+  }
+  .billing-tabs {
+    padding: 0 16px;
+    gap: 17px;
+  }
+  .bill-head {
+    padding: 16px;
+  }
+}
+@media (max-width: 620px) {
+  .billing {
+    gap: 14px;
+  }
+  .bill-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .bill-stats .card {
+    padding: 12px;
+  }
+  .bill-stats .card:last-child {
+    grid-column: span 2;
+    display: block;
+    padding: 9px 12px;
+  }
+  .bill-stats .card:last-child > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .bill-stats .card:last-child b {
+    font-size: 16px;
+  }
+  .bill-stats small {
+    font-size: 11px;
+  }
+  .billing-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 12px;
+  }
+  .billing-tabs button {
+    font-size: 12px;
+    padding: 13px 0;
+  }
+  .bill-head .club-actions,
+  .bill-head .search,
+  .bill-head select {
+    width: 100%;
+  }
+  .bill-head .club-actions {
+    justify-content: space-between;
+  }
+  .bill-receipt {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 7px;
+  }
+  .bill-receipt > span:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+    font-weight: 500;
+    font-size: 12px;
+  }
+  .bill-receipt b {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .bill-receipt .bill-status {
+    justify-self: end;
+    font-size: 11px;
+  }
+  .bill-receipt small {
+    font-size: 11px;
+  }
+}

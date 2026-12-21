@@ -177,7 +177,12 @@ export function History({
                   </td>
                   <td>{when(e.instant)}</td>
                   <td className="right">
-                    <span className={"amount " + (e.cents ? "green" : "")}>
+                    <span
+                      className={
+                        "amount " +
+                        (e.cents > 0 ? "green" : e.cents < 0 ? "returned" : "")
+                      }
+                    >
                       <span className="desktop">
                         {e.cents ? (
                           <ArrowDownLeft size={14} />
@@ -185,7 +190,13 @@ export function History({
                           <ArrowUpRight size={14} />
                         )}
                       </span>
-                      {e.cents ? money(e.cents) : e.points + " pt"}
+                      {e.cents
+                        ? money(e.cents)
+                        : e.points
+                          ? e.points + " pt"
+                          : e.detail.includes("Pendiente de confirmación")
+                            ? "En trámite"
+                            : "—"}
                     </span>
                     <small className="mobile">{when(e.instant)}</small>
                   </td>

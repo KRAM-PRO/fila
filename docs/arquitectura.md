@@ -1,6 +1,6 @@
 # Arquitectura de Filà
 
-## Versión local de la fase 5
+## Versión local de la fase 6
 
 El navegador utiliza un único origen local. Next.js sirve la interfaz y reenvía las peticiones de `/api` al proceso Axum. El backend controla precios en puntos, estado de la cuota, permisos de venta por edad y disponibilidad. SQLx ejecuta migraciones versionadas. La demo utiliza SQLite con claves foráneas activas y una conexión para serializar escrituras. La ruta de PostgreSQL emplea el mismo esquema, marcadores de parámetros numerados y tipos comunes.
 
@@ -11,6 +11,7 @@ El navegador utiliza un único origen local. Next.js sirve la interfaz y reenví
 | `api/src/lib.rs` | Inicio del almacén, rutas de lectura y tratamiento de errores |
 | `api/src/brand.rs` | Validar archivos, normalizar iconos a PNG y crear el manifiesto de cada cábila |
 | `api/src/auth` | Identidad, sesiones, llaves, organizaciones, invitaciones, roles y permisos |
+| `api/src/auth/billing` | Tarifas, calendario de cuotas, recibos, remesas y conciliación de extractos |
 | `api/src/auth/club` | Inscripciones por temporada, familias, vías de alta, renovaciones, eventos y reservas |
 | `api/src/auth/platform` | Políticas por cábila, soporte temporal, avisos, estado, auditoría y recuperación SQLite |
 | `api/src/write.rs` | Operaciones de cobro, venta, alta, catálogo y configuración |
@@ -21,6 +22,7 @@ El navegador utiliza un único origen local. Next.js sirve la interfaz y reenví
 
 | Operación | Resultado |
 |---|---|
+| `POST /api/billing/{org}/{yr}` | Cambios administrativos de cobros con revisión de datos, permisos y auditoría |
 | `GET /api/auth/status` | Estado del alta y sesión. La consulta no prolonga su vigencia |
 | `POST /api/auth/{start,register,login,logout,pin,key}` | Alta, acceso, cierre, PIN de terminal y WebAuthn |
 | `GET/POST /api/auth/account` | Sesiones, actividad, contraseña y segundo factor |
@@ -115,3 +117,11 @@ En SQLite, [VACUUM INTO](https://www.sqlite.org/lang_vacuum.html) genera una ins
 ### Condiciones antes de utilizar datos reales
 
 Crear un entorno sin selectores de prueba ni acceso general a los QR. Proteger el alta inicial, configurar HTTPS y cookies Secure, revisar el aislamiento con usuarios diferentes, definir la zona horaria de cada entidad y validar la recuperación de copias. Probar cada integración en un entorno de ensayo del proveedor y revisar las reconciliaciones antes de activar cobros reales.
+
+## Recibos y movimientos bancarios
+
+La migración 0008 conserva los cobros existentes como recibos confirmados. En los nuevos, el estado pendiente reserva el importe cobrable sin incrementar el pagado. Cada recibo conserva la regla de confirmación elegida al crearlo. Una devolución genera un apunte compensatorio y registra la política de recuperación. Los gastos se suman a la deuda y se excluyen al renovar. No se permite cerrar una temporada con recibos en curso.
+
+La importación sigue el [formato de la Norma 43](https://docs.bankinter.com/stf/plataformas/empresas/gestion/ficheros/formatos_fichero/norma_43_castellano.pdf). El cliente lee UTF-8 o Windows-1252 y el servidor verifica registros de 80 caracteres, cuenta, divisa, totales y saldos. Se admiten extractos de hasta 1 MiB. La huella por cábila impide repetir un apunte y cada recibo admite una vinculación por signo. Un ingreso requiere importe y referencia únicos para la conciliación automática. Conviene revisar las coincidencias que el banco no identifique de forma inequívoca.
+
+El XML de prueba usa adeudos recurrentes CORE en euros. Referencias de diseño y validación estructural en la [guía del EPC](https://www.europeanpaymentscouncil.eu/document-library/implementation-guidelines/sepa-direct-debit-core-customer-psp-implementation-1) y el [esquema pain.008.001.08](https://app.unpkg.com/sepa%402.0.0/files/schema/pain.008.001.08.xsd). El servidor cifra los datos sensibles de cuenta, las remesas y los conceptos de los movimientos bancarios. La exportación XML requiere administración y contiene los datos completos. La validación del esquema no comprueba su aceptación por una entidad financiera. Quedan pendientes el conector de envío, los adaptadores de pago externos, la validación del mandato con el proveedor y la automatización de avisos.

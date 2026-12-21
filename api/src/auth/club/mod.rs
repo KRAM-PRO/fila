@@ -99,7 +99,7 @@ pub async fn bootstrap(c: &mut AnyConnection, org: &str, sample: bool) -> Result
             }
         }
     }
-    Ok(())
+    billing::init(c, org).await
 }
 pub async fn active(c: &mut AnyConnection, org: &str) -> Result<i64> {
     Ok(sqlx::query_scalar("SELECT active FROM club WHERE org=$1")

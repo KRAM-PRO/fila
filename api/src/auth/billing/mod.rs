@@ -1,0 +1,429 @@
+use super::*;
+use crate::{
+    Fee, Season,
+    write::{date, ensure},
+};
+mod ledger;
+mod norma43;
+mod sepa;
+pub(crate) use ledger::Attempt;
+use ledger::*;
+use sepa::*;
+
+pub(crate) struct Ledger<'a> {
+    pub c: &'a mut AnyConnection,
+    pub org: &'a str,
+    pub yr: i64,
+}
+pub async fn init(c: &mut AnyConnection, org: &str) -> Result<()> {
+    sqlx::query("INSERT INTO receipt(org,yr,ref,household,member,cents,method,status,rule,created)
+ SELECT e.org,e.yr,e.request_id,r.household,e.member_id,e.cents,e.method,'confirmed','legacy',e.instant
+ FROM demo_entry e JOIN roster r ON r.org=e.org AND r.yr=e.yr AND r.id=e.member_id WHERE e.cents>0 AND e.org=$1 AND e.request_id LIKE 'seed-%'
+ ON CONFLICT DO NOTHING").bind(org).execute(c).await?;
+    Ok(())
+}
+impl Ledger<'_> {
+    pub async fn bank_confirmation(&mut self, r: &Receipt, reason: &str) -> Result<()> {
+        ensure(
+            matches!(r.status.as_str(), "sent" | "pending"),
+            "Este recibo ya se ha procesado.",
+        )?;
+        if r.rule == "delay" {
+            self.status(r, "waiting", reason, now() + 86400 * r.delay_days)
+                .await?;
+        } else {
+            self.confirm(r, reason, &Uuid::new_v4().to_string(), "")
+                .await?;
+        }
+        Ok(())
+    }
+    pub(crate) async fn overview(
+        &mut self,
+        fees: &[Fee],
+        season: &Season,
+        admin: bool,
+        vault: &Vault,
+    ) -> Result<Value> {
+        if fees.is_empty() && !admin {
+            return Ok(json!({"quotes":[]}));
+        }
+        let terms: Vec<Terms> = sqlx::query_as(
+            "SELECT * FROM fee_terms WHERE org=$1 AND yr=$2 AND ($3=0 OR household=$3)",
+        )
+        .bind(self.org)
+        .bind(self.yr)
+        .bind(if !admin && fees.len() == 1 {
+            fees[0].household
+        } else {
+            0
+        })
+        .fetch_all(&mut *self.c)
+        .await?;
+        let pending:Vec<(i64,i64)>=sqlx::query_as("SELECT household,CAST(SUM(cents) AS BIGINT) FROM receipt WHERE org=$1 AND yr=$2 AND status IN ('pending','prepared','sent','waiting') GROUP BY household").bind(self.org).bind(self.yr).fetch_all(&mut *self.c).await?;
+        let mut quotes = vec![];
+        for f in fees {
+            let t = terms.iter().find(|t| t.household == f.household);
+            let n = pending
+                .iter()
+                .find(|v| v.0 == f.household)
+                .map(|v| v.1)
+                .unwrap_or(0);
+            quotes.push(quote(
+                t.unwrap_or(&Terms::default()),
+                season,
+                f,
+                n,
+                today(),
+            )?);
+        }
+        let rules = self.policy().await?;
+        let mut response = json!({"quotes":quotes,"rules":rules});
+        if admin {
+            let receipts: Vec<Receipt> = sqlx::query_as(
+                "SELECT * FROM receipt WHERE org=$1 AND yr=$2 ORDER BY created DESC,ref",
+            )
+            .bind(self.org)
+            .bind(self.yr)
+            .fetch_all(&mut *self.c)
+            .await?;
+            response["receipts"] = json!(receipts);
+            let rates: Vec<(String, String)> =
+                sqlx::query_as("SELECT code,definition FROM tariff WHERE org=$1 ORDER BY code")
+                    .bind(self.org)
+                    .fetch_all(&mut *self.c)
+                    .await?;
+            response["rates"]=json!(rates.into_iter().map(|(code,s)|json!({"code":code,"rate":serde_json::from_str::<Value>(&s).unwrap_or_default()})).collect::<Vec<_>>());
+            response["accounts"] = json!(
+                sqlx::query_as::<_, (String, String, String)>(
+                    "SELECT id,label,ending FROM bank_account WHERE org=$1 ORDER BY label"
+                )
+                .bind(self.org)
+                .fetch_all(&mut *self.c)
+                .await?
+            );
+            response["mandates"]=json!(sqlx::query_as::<_,(i64,String,String,String,i64)>("SELECT household,reference,ending,signed,revoked FROM mandate WHERE org=$1 ORDER BY household,revoked").bind(self.org).fetch_all(&mut *self.c).await?);
+            response["batches"]=json!(sqlx::query_as::<_,(String,String,String,i64,i64,i64)>("SELECT id,account,charge_date,amount,quantity,sent FROM debit_batch WHERE org=$1 AND yr=$2 ORDER BY charge_date DESC").bind(self.org).bind(self.yr).fetch_all(&mut *self.c).await?);
+            let mut lines=sqlx::query_as::<_,(String,String,String,i64,String,String)>("SELECT id,account,booked,cents,concept,ref FROM bank_line WHERE org=$1 AND yr=$2 ORDER BY booked DESC,id").bind(self.org).bind(self.yr).fetch_all(&mut *self.c).await?;
+            for line in &mut lines {
+                line.4 = String::from_utf8(vault.open(&line.4)?).map_err(fail)?;
+            }
+            response["lines"] = json!(lines);
+        }
+        Ok(response)
+    }
+}
+pub async fn settle(pool: &AnyPool) -> Result<()> {
+    let ready:Vec<(String,i64,String)>=sqlx::query_as("SELECT r.org,r.yr,r.ref FROM receipt r JOIN org_policy p ON p.org=r.org JOIN club c ON c.org=r.org AND c.active=r.yr WHERE p.paused=0 AND r.status='waiting' AND r.release_at<=$1 LIMIT 500").bind(now()).fetch_all(pool).await?;
+    for (org, yr, id) in ready {
+        let mut tx = pool.begin().await?;
+        let n = sqlx::query("UPDATE org_policy SET data_rev=data_rev+1 WHERE org=$1 AND paused=0")
+            .bind(&org)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        if n == 0 {
+            continue;
+        }
+        let mut l = Ledger {
+            c: &mut tx,
+            org: &org,
+            yr,
+        };
+        let r = l.receipt(&id).await?;
+        if r.status == "waiting" && r.release_at <= now() {
+            l.confirm(
+                &r,
+                "Periodo de espera cumplido",
+                &Uuid::new_v4().to_string(),
+                "",
+            )
+            .await?;
+            audit(&mut tx, "system", &org, &format!("Fin de espera · {id}")).await?;
+            tx.commit().await?;
+        }
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Command {
+    revision: i64,
+    change: Action,
+}
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+enum Action {
+    Rules {
+        rules: Rules,
+    },
+    Rate {
+        rate: Rate,
+    },
+    Assign {
+        household: i64,
+        code: String,
+    },
+    Extend {
+        household: i64,
+        until: String,
+        reason: String,
+    },
+    Confirm {
+        reference: String,
+        reason: String,
+        #[serde(default)]
+        force: bool,
+    },
+    Return {
+        reference: String,
+        reason: String,
+    },
+    Retry {
+        reference: String,
+        reason: String,
+    },
+    Account {
+        account: Creditor,
+    },
+    Mandate {
+        mandate: Mandate,
+    },
+    Revoke {
+        reference: String,
+    },
+    Batch {
+        account: String,
+        date: String,
+        receipts: Vec<String>,
+    },
+    Send {
+        id: String,
+        send: bool,
+    },
+    Download {
+        id: String,
+    },
+    Statement {
+        text: String,
+        auto: bool,
+    },
+    Link {
+        line: String,
+        reference: String,
+        reason: String,
+    },
+}
+fn note(s: &str) -> Result<&str> {
+    ensure(
+        (4..=180).contains(&s.trim().len()) && !s.chars().any(char::is_control),
+        "Escribe un motivo de 4 a 180 caracteres.",
+    )?;
+    Ok(s.trim())
+}
+pub async fn change(
+    State(pool): State<AnyPool>,
+    Extension(vault): Extension<Vault>,
+    h: HeaderMap,
+    Path((org, yr)): Path<(String, i64)>,
+    Json(input): Json<Command>,
+) -> Output {
+    let u = user(&pool, &h).await?;
+    let mut tx = pool.begin().await?;
+    let rev: i64 = sqlx::query_scalar(
+        "UPDATE org_policy SET data_rev=data_rev+1 WHERE org=$1 RETURNING data_rev",
+    )
+    .bind(&org)
+    .fetch_one(&mut *tx)
+    .await?;
+    let r = team::scope(&mut tx, &u, &org).await?;
+    require(r.admin)?;
+    if rev - 1 != input.revision {
+        return Err(Problem(
+            StatusCode::CONFLICT,
+            "Hay cambios más recientes. Actualiza la pantalla.",
+        ));
+    }
+    ensure(
+        club::active(&mut tx, &org).await? == yr || matches!(input.change, Action::Download { .. }),
+        "Selecciona la temporada activa.",
+    )?;
+    let mut l = Ledger {
+        c: &mut tx,
+        org: &org,
+        yr,
+    };
+    let mut result = json!({"ok":true});
+    let msg = match input.change {
+        Action::Rules { rules } => {
+            rules.validate()?;
+            sqlx::query("INSERT INTO billing_policy VALUES($1,$2) ON CONFLICT(org) DO UPDATE SET settings=excluded.settings").bind(&org).bind(serde_json::to_string(&rules).map_err(fail)?).execute(&mut *l.c).await?;
+            "Cambio de reglas de confirmación y devolución".into()
+        }
+        Action::Rate { rate } => {
+            rate.validate()?;
+            let code = Uuid::new_v4().to_string();
+            sqlx::query("INSERT INTO tariff VALUES($1,$2,$3)")
+                .bind(&org)
+                .bind(&code)
+                .bind(serde_json::to_string(&rate).map_err(fail)?)
+                .execute(&mut *l.c)
+                .await?;
+            result["code"] = json!(code);
+            format!("Nuevo tipo de cuota · {}", rate.title)
+        }
+        Action::Assign { household, code } => {
+            l.assign(household, &code).await?;
+            format!("Cambio de tipo de cuota · #{household}")
+        }
+        Action::Extend {
+            household,
+            until,
+            reason,
+        } => {
+            let reason = note(&reason)?;
+            let close:String=sqlx::query_scalar("SELECT coalesce(nullif(t.extension,''),nullif(t.closes,''),s.ends) FROM demo_fee f JOIN demo_season s ON s.org=f.org AND s.yr=f.yr LEFT JOIN fee_terms t ON t.org=f.org AND t.yr=f.yr AND t.household=f.household WHERE f.org=$1 AND f.yr=$2 AND f.household=$3").bind(&org).bind(yr).bind(household).fetch_one(&mut *l.c).await?;
+            ensure(
+                date(&until)? > date(&close)? && date(&until)? >= today(),
+                "La prórroga debe ampliar el plazo vigente.",
+            )?;
+            sqlx::query("INSERT INTO fee_terms(org,yr,household,extension,reason) VALUES($1,$2,$3,$4,$5) ON CONFLICT(org,yr,household) DO UPDATE SET extension=excluded.extension,reason=excluded.reason").bind(&org).bind(yr).bind(household).bind(&until).bind(reason).execute(&mut *l.c).await?;
+            format!("Prórroga #{household} hasta {until} · {reason}")
+        }
+        Action::Confirm {
+            reference,
+            reason,
+            force,
+        } => {
+            let reason = note(&reason)?;
+            let receipt = l.receipt(&reference).await?;
+            if force {
+                l.confirm(&receipt, reason, &Uuid::new_v4().to_string(), "")
+                    .await?;
+            } else {
+                l.bank_confirmation(&receipt, reason).await?;
+            }
+            format!(
+                "{} · {reference} · {reason}",
+                if force {
+                    "Excepción manual"
+                } else {
+                    "Confirmación"
+                }
+            )
+        }
+        Action::Return { reference, reason } => {
+            let reason = note(&reason)?;
+            let receipt = l.receipt(&reference).await?;
+            l.reject(&receipt, reason).await?;
+            format!("Devolución o anulación · {reference} · {reason}")
+        }
+        Action::Retry { reference, reason } => {
+            let reason = note(&reason)?;
+            let receipt = l.receipt(&reference).await?;
+            require(r.debit && r.cash)?;
+            ensure(
+                matches!(receipt.status.as_str(), "returned" | "cancelled")
+                    && receipt.method == "Domiciliación",
+                "Solo se pueden reintentar recibos devueltos o anulados.",
+            )?;
+            let s = sqlx::query_as::<_, Season>("SELECT * FROM demo_season WHERE org=$1 AND yr=$2")
+                .bind(&org)
+                .bind(yr)
+                .fetch_one(&mut *l.c)
+                .await?;
+            let key = Uuid::new_v4().to_string();
+            result = l
+                .charge(
+                    Attempt {
+                        key: &key,
+                        member: receipt.member,
+                        cents: receipt.cents,
+                        method: &receipt.method,
+                        payload: "",
+                    },
+                    &s,
+                )
+                .await?;
+            format!("Reintento de {reference} · {reason}")
+        }
+        Action::Account { account } => {
+            l.add_account(&vault, account).await?;
+            "Alta de cuenta de cobro".into()
+        }
+        Action::Mandate { mandate } => {
+            require(r.debit)?;
+            let h = mandate.household;
+            check_batch(l.c, &org, h).await?;
+            l.mandate(&vault, mandate).await?;
+            format!("Mandato registrado · #{h}")
+        }
+        Action::Revoke { reference } => {
+            let h:i64=sqlx::query_scalar("UPDATE mandate SET revoked=1 WHERE org=$1 AND reference=$2 AND revoked=0 RETURNING household").bind(&org).bind(reference).fetch_one(&mut *l.c).await?;
+            check_batch(l.c, &org, h).await?;
+            format!("Revocación de mandato · #{h}")
+        }
+        Action::Batch {
+            account,
+            date,
+            receipts,
+        } => {
+            require(r.debit)?;
+            result = l.build(&vault, &account, &date, receipts).await?;
+            format!("Remesa de demostración · {}", result["id"])
+        }
+        Action::Send { id, send } => {
+            require(!send || r.debit)?;
+            l.batch(&id, send).await?;
+            format!(
+                "{} · {id}",
+                if send {
+                    "Envío simulado"
+                } else {
+                    "Remesa anulada"
+                }
+            )
+        }
+        Action::Download { id } => {
+            let xml: String = sqlx::query_scalar(
+                "SELECT xml FROM debit_batch WHERE org=$1 AND yr=$2 AND id=$3 AND sent>=0",
+            )
+            .bind(&org)
+            .bind(yr)
+            .bind(&id)
+            .fetch_one(&mut *l.c)
+            .await?;
+            result = json!({"id":id,"xml":String::from_utf8(vault.open(&xml)?).map_err(fail)?});
+            format!("Exportación XML · {id}")
+        }
+        Action::Statement { text, auto } => {
+            result = l.import(&vault, &text, auto).await?;
+            format!(
+                "Norma 43 · {} nuevos · {} conciliados",
+                result["added"], result["matched"]
+            )
+        }
+        Action::Link {
+            line,
+            reference,
+            reason,
+        } => {
+            let reason = note(&reason)?;
+            l.reconcile(&line, &reference, reason).await?;
+            format!("Conciliación manual · {reference} · {reason}")
+        }
+    };
+    audit(&mut tx, &u.uid, &org, &msg).await?;
+    tx.commit().await?;
+    Ok(Json(result))
+}
+async fn check_batch(c: &mut AnyConnection, org: &str, h: i64) -> Result<()> {
+    let n: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM receipt WHERE org=$1 AND household=$2 AND status='prepared'",
+    )
+    .bind(org)
+    .bind(h)
+    .fetch_one(c)
+    .await?;
+    ensure(n == 0, "Anula primero la remesa en preparación.")
+}

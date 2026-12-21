@@ -90,6 +90,10 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
             "/api/club/{org}/{yr}",
             axum::routing::post(auth::club::change),
         )
+        .route(
+            "/api/billing/{org}/{yr}",
+            axum::routing::post(auth::billing::change),
+        )
         .route("/api/demo", get(auth::team::index))
         .route(
             "/api/demo/icon/preview",
@@ -159,6 +163,7 @@ struct Season {
 
 const ORG_SELECT: &str = "SELECT o.org, o.label, o.accent, o.emblem, COALESCE(i.revision,'') AS revision FROM demo_org o JOIN org_policy pol ON pol.org=o.org AND pol.paused=0 LEFT JOIN demo_icon i ON i.org=o.org";
 async fn summary(
+    axum::Extension(vault): axum::Extension<auth::Vault>,
     State(pool): State<AnyPool>,
     h: axum::http::HeaderMap,
     Path((org, yr)): Path<(String, i64)>,
@@ -220,6 +225,13 @@ async fn summary(
             }
         }
     }
+    let billing = auth::billing::Ledger {
+        c: &mut tx,
+        org: &org,
+        yr,
+    }
+    .overview(&fees, &season, r.admin, &vault)
+    .await?;
     let revision: i64 = sqlx::query_scalar("SELECT data_rev FROM org_policy WHERE org=$1")
         .bind(&org)
         .fetch_one(&mut *tx)
@@ -231,6 +243,6 @@ async fn summary(
     let notices = auth::platform::notices(&mut tx, &org).await?;
     tx.commit().await?;
     Ok(Json(
-        json!({"club":club,"revision":revision,"supportPending":support_pending,"notices":notices,"season":season,"members":members,"fees":fees,"items":items,"entries":entries,"rights":r}),
+        json!({"billing":billing,"club":club,"revision":revision,"supportPending":support_pending,"notices":notices,"season":season,"members":members,"fees":fees,"items":items,"entries":entries,"rights":r}),
     ))
 }

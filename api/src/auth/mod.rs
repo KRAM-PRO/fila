@@ -22,6 +22,7 @@ use totp_rs::{Algorithm, Secret, TOTP};
 use uuid::Uuid;
 
 mod accounts;
+pub mod billing;
 pub mod club;
 mod keys;
 pub mod platform;

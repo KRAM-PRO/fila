@@ -10,7 +10,15 @@ La administración puede dar de alta a una familia, añadir integrantes y gestio
 
 Una cuota puede cubrir a una persona o a toda una familia. La cábila fija el importe, los puntos que concede, las fechas de cobro y los métodos de pago admitidos. Los socios pueden consultar lo que han pagado y cuánto les queda pendiente.
 
-Los puntos se desbloquean al completar la cuota. Por ejemplo, una familia con una cuota de 300 € y 150 puntos puede pagar en tres plazos de 100 €. Al completar el tercer pago, sus integrantes disponen de los 150 puntos compartidos y cada uno se identifica con su propio carnet.
+Los puntos se desbloquean cuando se confirma el pago completo. Por ejemplo, una familia con una cuota de 300 € y 150 puntos puede pagar en tres plazos de 100 €. Al completar el tercer pago, sus integrantes disponen de los 150 puntos compartidos y cada uno se identifica con su propio carnet.
+
+### Cobros y banco
+
+- Tipos de cuota con importes por adulto y menor, descuentos y puntos. Pago único, plazos fijos o aportaciones libres.
+- Calendario de cobro con días de gracia, recargos y prórrogas individuales.
+- Recibos con seguimiento de los importes por cobrar, pendientes de confirmación y confirmados. Las devoluciones conservan el historial y permiten reintentar el cobro.
+- Cuentas de cobro, registro de mandatos firmados y descarga de remesas SEPA Core de prueba en XML.
+- Importación de extractos en euros con Norma 43, detección de duplicados y conciliación manual o automática por referencia e importe.
 
 ### Temporadas y eventos
 
