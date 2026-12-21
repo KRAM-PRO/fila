@@ -2,18 +2,23 @@
 
 [Descargar Filà 1.0.0](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) · [Funciones disponibles](README.md) · [Guía de producción](docs/linux.md)
 
-**La versión pública es la 1.0.0.** El instalador 1.1.0 para Linux x86-64 ya está preparado en local, pendiente de publicación. [Consulta las ocho mejoras del paquete](#qué-incluye-el-paquete-110).
+| Estado | Alcance |
+|---|---|
+| **Disponible** | [Filà 1.0.0 para Linux x86-64](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) |
+| **Preparada en local** | [1.1.0 con ocho mejoras](#qué-incluye-el-paquete-110), pendiente de publicación |
+| **En desarrollo** | [Documentos de tesorería, remesas, idiomas y gestión diaria](#en-desarrollo-después-de-la-110) |
+| **Propuestas** | [Zona horaria por cábila y coordinación entre servidores](#otras-mejoras-propuestas) |
 
 ## Qué falta por hacer
 
-Las prioridades son completar las traducciones y adaptar el intercambio de remesas a los formatos de cada banco. Aún no hay fechas de entrega. Los números corresponden a las [45 decisiones de producto](docs/requisitos.md).
+Las próximas prioridades son los avisos de cobro en tres idiomas y el intercambio de remesas con cada banco. Aún no hay fechas de entrega. Los números corresponden a las [45 decisiones de producto](docs/requisitos.md).
 
 ### 1. Completar el castellano, el valenciano y el inglés
 
-**Decisiones 24, 26, 27 y 33.** Cada persona puede [elegir el idioma](docs/produccion.md#idiomas-y-textos) por cábila. El [trabajo en curso](#en-desarrollo-después-de-la-110) amplía los idiomas en los terminales, la administración, el historial de cobros y los pases de Wallet.
+**Decisiones 08, 23, 24, 26, 27 y 33.** Cada persona puede [elegir el idioma](docs/produccion.md#idiomas-y-textos) por cábila. El [trabajo en curso](#en-desarrollo-después-de-la-110) amplía los idiomas en los terminales, la administración, el historial de cobros, los pases de Wallet y los documentos de tesorería.
 
-- [ ] Completar los textos que genera Filà en los documentos de gestión y los avisos de cobro. Conservar los nombres propios, las notas del personal y los conceptos que envía el banco.
-- [ ] Ampliar el catálogo de mensajes de pago y seguridad que cada usuario recibe en su idioma y que el editor de la cábila mantiene protegidos.
+- [ ] Completar los avisos de cobro, devolución y revisión del TPV en los tres idiomas. Conservar las referencias bancarias, los nombres propios y las notas del personal.
+- [ ] Ampliar el catálogo de avisos de pago y seguridad que Filà traduce y protege frente a cambios desde el editor de la cábila.
 
 ### 2. Adaptar el intercambio directo a cada entidad bancaria
 
@@ -31,17 +36,27 @@ Las prioridades son completar las traducciones y adaptar el intercambio de remes
 
 ## En desarrollo después de la 1.1.0
 
-Estas mejoras están en desarrollo local para una entrega posterior al instalador 1.1.0.
+Estas funciones se están preparando en local para una entrega posterior. El paquete 1.1.0 se detalla [más abajo](#qué-incluye-el-paquete-110).
 
-- **Terminales con PIN** · Cada persona puede elegir el idioma del puesto hasta que recargue la pestaña o cambie de turno. Se amplían los mensajes de barra, caja, cocina, reservas sin conexión, turnos y control de acceso.
-- **Altas y familias** · Las tres plantillas de altas se pueden importar desde cualquier idioma de la interfaz. Antes de confirmar, la cábila puede revisar personas, cuotas y puntos por familia y localizar la fila de un correo repetido. También se traducen los avisos de invitaciones, solicitudes, renovaciones y reservas de eventos.
-- **Almacén y compras** · La previsión semanal muestra el consumo, las existencias, el mínimo y las entregas pendientes por ubicación. Administración puede exportar la lista o preparar un pedido. La previsión excluye las ventas anuladas cuando se repone el producto. Las unidades y los movimientos se muestran en el idioma elegido y las notas del equipo se conservan.
-- **Administración y plataforma** · El editor permite comparar y deshacer traducciones antes de guardarlas. Informa de los textos protegidos que omite al importar un archivo. Los tres idiomas cubren más mensajes del panel de servicios, la configuración de marca, los avisos de acceso y el historial de administración. Los títulos y motivos escritos por el equipo se conservan.
-- **Historial de operaciones** · Administración puede buscar por referencia, cuenta, origen y fechas en todas las temporadas de la cábila. El historial incluye avisos automáticos, pagos de entradas e invitados sin cuenta. Distingue la autorización del TPV del abono de puntos y permite consultar el texto original junto con las traducciones al castellano, valenciano e inglés.
-- **Wallet y avisos** · Los pases personales con actualizaciones de Apple Wallet y Google Wallet siguen el idioma de la cuenta. Las notificaciones del navegador ocultan el contenido salvo autorización de vista previa en el dispositivo. Antes de activar un recordatorio se pueden consultar ejemplos en los tres idiomas y el número de cuentas y avisos de cada uno.
-- **Seguimiento de remesas** · Tesorería puede buscar por justificante, familia o recibo, consultar los abonos y las incidencias y exportar el desglose filtrado. Los avisos de grupo `pain.002` se registran aparte. La aceptación del fichero deja intactos los recibos y los puntos. La presentación y la firma siguen a cargo de la cábila.
-- **Dominio propio por cábila · decisiones 25 y 33** · En una instalación compartida, cada cábila podrá conservar su dirección durante toda la sesión. Las invitaciones, los QR y la vuelta del TPV usarán ese dominio. Cada sitio tendrá sus propias sesiones y llaves de acceso. El operador asignará un dominio HTTPS a cada entidad. La administración central y los avisos del TPV seguirán en el dominio principal. La versión pública permite usar un [alias de entrada con redirección](docs/produccion.md#dominio-de-entrada-opcional).
-- **Envío de remesas por canal** · Cada cuenta y temporada podrá usar una carpeta privada o WebDAV por HTTPS si dispone de un servicio compatible. Administración autoriza cada envío. La consulta de respuestas podrá ser manual o automática. El proveedor o su intermediario deberá usar el formato JSON de Filà para comunicar firmas pendientes, rechazos y justificantes. Si la entrega es incierta, Filà bloquea el reenvío. Tesorería revisa la presentación antes de aplicar la regla de cobro. La cábila mantiene la firma en el servicio contratado.
+### Cuotas, banco y tesorería
+
+| Área | Qué podrá hacer la cábila |
+|---|---|
+| **Documentos de tesorería** | El titular adulto y el equipo de administración podrán imprimir el estado de la cuota con los pagos en trámite, las devoluciones y el neto confirmado. Tesorería podrá comparar temporadas y exportar a CSV el balance y el presupuesto de la asamblea. Ambos documentos ofrecerán castellano, valenciano e inglés. |
+| **Seguimiento de remesas** | Buscar por justificante, familia o recibo y exportar abonos e incidencias. Los avisos de grupo `pain.002` se registrarán aparte. La aceptación del fichero mantendrá intactos los recibos y los puntos. |
+| **Envío de remesas por canal** | Autorizar cada entrega por carpeta privada o WebDAV y consultar la respuesta manual o automáticamente. El proveedor deberá devolver un justificante en el formato de Filà. Si hay dudas sobre el envío, se bloqueará la repetición. La firma seguirá en el servicio contratado y tesorería revisará la presentación. |
+| **Historial de operaciones** | Buscar en todas las temporadas por referencia, cuenta, origen o fechas. Consultar el texto original y su traducción, e identificar por separado la autorización del TPV y el abono de puntos. |
+
+### Socios y operativa diaria
+
+| Área | Qué podrá hacer la cábila |
+|---|---|
+| **Altas y familias** | Importar las plantillas en cualquiera de los tres idiomas. Revisar personas, cuotas y puntos por familia y localizar la fila de un correo repetido antes de confirmar. |
+| **Wallet y avisos** | Adaptar los pases de Apple y Google al idioma de la cuenta. Ocultar el contenido de los avisos salvo autorización en el dispositivo y consultar ejemplos de recordatorios por idioma. |
+| **Terminales con PIN** | Elegir el idioma del puesto hasta que cambie el turno o se recargue la pestaña. Se amplían las traducciones de barra, caja, cocina, reservas sin conexión, turnos y control de acceso. |
+| **Almacén y compras** | Consultar la previsión semanal por ubicación, exportar la lista o preparar un pedido con las existencias, el consumo y las entregas pendientes. Las ventas anuladas con reposición quedan fuera de la previsión. |
+| **Administración y plataforma** | Comparar y deshacer traducciones antes de guardarlas. Identificar qué textos protegidos se omiten al importar. Se amplían las traducciones de servicios, marca y accesos. |
+| **Dominio propio por cábila · decisiones 25 y 33** | Mantener el dominio HTTPS asignado a cada entidad durante la sesión, en invitaciones, en QR y al regresar del TPV. Cada dominio tendrá sus sesiones y llaves de acceso. La administración central y los avisos del TPV seguirán en el dominio principal. La versión pública permite un [alias de entrada con redirección](docs/produccion.md#dominio-de-entrada-opcional). |
 
 ## Qué incluye el paquete 1.1.0
 
