@@ -12,7 +12,9 @@ El orden indica prioridad, sin fechas de entrega comprometidas. Los números cor
 
 **Decisiones 24, 26, 28 y 35.** Cada persona puede [elegir el idioma](docs/produccion.md#idiomas-y-textos) por cábila. Quedan textos dinámicos, formularios de administración y mensajes del servidor en castellano.
 
-- [ ] Traducir las acciones, los estados y los errores que faltan en las pantallas de socios, personal, barra y administración.
+**En desarrollo después de la 1.1.0** · Selección temporal de idioma para quienes entran con PIN. La elección se conserva en la pestaña hasta que se recarga o se cambia de turno. También se amplían los mensajes de barra, caja, cocina, reservas sin conexión, turnos y control de acceso.
+
+- [ ] Completar los formularios y los mensajes de socios, familias, inventario, compras y administración.
 - [ ] Completar los textos generados en los documentos y avisos. Conservar los nombres propios, las notas del personal y los conceptos que envía el banco.
 - [ ] Ampliar el catálogo de mensajes de pago y seguridad que cada usuario recibe en su idioma y que el editor de la cábila mantiene protegidos.
 
