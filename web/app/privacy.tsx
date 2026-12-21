@@ -3,6 +3,14 @@ import { useState, FormEvent } from "react";
 import { FileLock2 } from "lucide-react";
 import { api, Org, when } from "./model";
 import { Modal } from "./common";
+import { keySupport, readKey } from "./passkey-client";
+import {
+  ReviewDeclaration,
+  ConfirmationReceipt,
+  download,
+  type Receipt,
+  type Challenge,
+} from "./privacy-approval";
 import { fields, pick, input, tabs } from "./operations";
 
 type Field = {
@@ -12,6 +20,8 @@ type Field = {
   audience: string;
   days: number;
   enabled: number;
+  require_key: number;
+  declaration: string;
 };
 type State = {
   name: string;
@@ -27,7 +37,8 @@ type State = {
   }[];
   requests: [string, string, number, number][];
   dependants: [number, string][];
-  details?: { value: string; field: string };
+  has_key: boolean;
+  details?: Receipt;
 };
 const baseKinds: Record<string, string> = {
   text: "Texto",
@@ -39,14 +50,6 @@ const baseVisibility: Record<string, string> = {
   self: "Solo la persona titular",
   admin: "Titular y administración",
 };
-function download(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 20000);
-}
 export function Privacy({ org }: { org: Org }) {
   const tr = useText(true);
   const visibility = translateLabels(tr, baseVisibility);
@@ -57,7 +60,37 @@ export function Privacy({ org }: { org: Org }) {
     [error, err] = useState(""),
     [index, show] = useState(0),
     [message, tell] = useState("");
+  const [kind, chooseKind] = useState("text");
+  const [receipt, view] = useState<Receipt>();
+  const [review, prepare] = useState<Challenge>();
   const admin = org.rights.admin;
+  const supportsKey = keySupport();
+  async function sign(request: Challenge) {
+    if (busy) return;
+    wait(true);
+    err("");
+    const s = request.statement;
+    try {
+      const credential = await readKey(request);
+      prepare(undefined);
+      await run("save", {
+        field: s.field_id,
+        subject: s.subject,
+        value: s.name,
+        accepted: true,
+        approval: { ticket: request.ticket, credential },
+      });
+    } catch {
+      prepare(undefined);
+      err(
+        tr(
+          "La llave no ha confirmado la solicitud. Puedes volver a intentarlo.",
+        ),
+      );
+    } finally {
+      wait(false);
+    }
+  }
   async function run(action: string, params: object = {}, pdf = false) {
     wait(true);
     err("");
@@ -69,7 +102,10 @@ export function Privacy({ org }: { org: Org }) {
       });
       const { details, ...list } = response;
       set(list);
-      if (action === "export")
+      if ((action === "save" || action === "read") && details?.statement) {
+        view(details);
+        show(1);
+      } else if (action === "export")
         download(
           new Blob([JSON.stringify(details, null, 2)], {
             type: "application/json",
@@ -86,10 +122,10 @@ export function Privacy({ org }: { org: Org }) {
             "documento-fila.pdf",
           );
         else tell(details.field + " · " + details.value);
-      } else if (action !== "list") tell("Cambio guardado.");
+      } else if (action !== "list") tell(tr("Cambio guardado"));
       return true;
     } catch (e) {
-      err((e as Error).message);
+      err(tr((e as Error).message));
       return false;
     } finally {
       wait(false);
@@ -99,6 +135,27 @@ export function Privacy({ org }: { org: Org }) {
     const form = e.currentTarget;
     const { v, n, f } = fields(e);
     let value = v("value");
+    if (field.require_key) {
+      wait(true);
+      tell("");
+      err("");
+      try {
+        const challenge = await api<Challenge>("/api/privacy/" + org.org, {
+          action: "save",
+          prepare: true,
+          field: field.id,
+          subject: n("subject"),
+          value,
+          accepted: f.has("accepted"),
+        });
+        prepare(challenge);
+      } catch (e) {
+        err(tr((e as Error).message));
+      } finally {
+        wait(false);
+      }
+      return;
+    }
     const file = f.get("pdf");
     if (file instanceof File) {
       if (file.size > 524288) {
@@ -155,7 +212,8 @@ export function Privacy({ org }: { org: Org }) {
         <Modal
           title={tr("Privacidad y documentos")}
           close={() => {
-            if (!busy) {
+            if (!busy && !receipt && !review) {
+              chooseKind("text");
               set(undefined);
               err("");
             }
@@ -174,10 +232,32 @@ export function Privacy({ org }: { org: Org }) {
                 : ["Mi ficha", "Registros"],
               index,
               (i) => {
+                if (busy) return;
+                chooseKind("text");
                 show(i);
                 tell("");
                 err("");
               },
+            )}
+            {review && (
+              <ReviewDeclaration
+                request={review}
+                busy={busy}
+                replace={state.records.some(
+                  (r) =>
+                    r.mine &&
+                    r.field_id === review.statement.field_id &&
+                    r.subject === review.statement.subject,
+                )}
+                confirm={() => void sign(review)}
+                close={() => prepare(undefined)}
+              />
+            )}
+            {receipt && (
+              <ConfirmationReceipt
+                receipt={receipt}
+                close={() => view(undefined)}
+              />
             )}
             {error && (
               <div role="alert" className="note">
@@ -216,6 +296,36 @@ export function Privacy({ org }: { org: Org }) {
                       <small>
                         {visibility[field.audience]} · {field.days} {tr("días")}
                       </small>
+                      {field.declaration && (
+                        <p
+                          style={{
+                            whiteSpace: "pre-wrap",
+                            overflowWrap: "anywhere",
+                          }}
+                        >
+                          {field.declaration}
+                        </p>
+                      )}
+                      {!!field.require_key && (
+                        <div className="note">
+                          <strong>{tr("Requiere llave de acceso")}</strong>
+                          {!state.has_key ? (
+                            <p>
+                              {tr(
+                                "Antes de firmar, abre Mi cuenta y elige Registrar llave de acceso.",
+                              )}
+                            </p>
+                          ) : (
+                            !supportsKey && (
+                              <p>
+                                {tr(
+                                  "Las llaves de acceso requieren un navegador compatible y el dominio HTTPS configurado o localhost.",
+                                )}
+                              </p>
+                            )
+                          )}
+                        </div>
+                      )}
                       {field.kind === "guardian" &&
                         (state.dependants.length ? (
                           pick(
@@ -249,7 +359,8 @@ export function Privacy({ org }: { org: Org }) {
                             {tr("Acepto la declaración indicada.")}
                           </label>
                           {input(
-                            "Firma con el nombre de tu cuenta (" +
+                            tr("Firma con el nombre de tu cuenta") +
+                              " (" +
                               state.name +
                               ")",
                             "value",
@@ -260,11 +371,17 @@ export function Privacy({ org }: { org: Org }) {
                         className="primary"
                         disabled={
                           busy ||
+                          (!!field.require_key &&
+                            (!state.has_key || !supportsKey)) ||
                           (field.kind === "guardian" &&
                             !state.dependants.length)
                         }
                       >
-                        {tr("Guardar o sustituir")}
+                        {tr(
+                          field.require_key
+                            ? "Revisar y firmar"
+                            : "Guardar o sustituir",
+                        )}
                       </button>
                     </form>
                   ))
@@ -278,7 +395,7 @@ export function Privacy({ org }: { org: Org }) {
                 </button>
                 <small>
                   {tr(
-                    "Incluye tu ficha, tus movimientos, los dispositivos Web Push y los campos y documentos de esta sección. El archivo descargado queda sin cifrar.",
+                    "Incluye tu ficha, cuotas, movimientos, compras, reservas, accesos, turnos, avisos y documentos de esta cábila. El archivo descargado queda sin cifrar.",
                   )}
                 </small>
                 <button
@@ -384,16 +501,20 @@ export function Privacy({ org }: { org: Org }) {
                   className="stack"
                   onSubmit={async (e) => {
                     const form = e.currentTarget;
-                    const { v, n } = fields(e);
+                    const { v, n, f } = fields(e);
                     if (
                       await run("define", {
+                        declaration: v("declaration"),
+                        require_key: f.has("require_key"),
                         label: v("label"),
                         kind: v("kind"),
                         audience: v("audience"),
                         days: n("days"),
                       })
-                    )
+                    ) {
                       form.reset();
+                      chooseKind("text");
+                    }
                   }}
                 >
                   <label>
@@ -405,7 +526,46 @@ export function Privacy({ org }: { org: Org }) {
                       maxLength={240}
                     />
                   </label>
-                  {pick(tr("Tipo"), "kind", kinds)}
+                  <label>
+                    {tr("Tipo")}
+                    <select
+                      name="kind"
+                      value={kind}
+                      onChange={(e) => chooseKind(e.target.value)}
+                    >
+                      {Object.entries(kinds).map(([v, t]) => (
+                        <option key={v} value={v}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {(kind === "consent" || kind === "guardian") && (
+                    <>
+                      <label>
+                        {tr("Texto completo de la declaración")}
+                        <textarea
+                          name="declaration"
+                          rows={6}
+                          maxLength={6000}
+                        />
+                        <small>
+                          {tr(
+                            "Opcional, hasta 6000 caracteres. Lo verá toda la cábila. Evita incluir datos personales.",
+                          )}
+                        </small>
+                      </label>
+                      <label className="check">
+                        <input type="checkbox" name="require_key" />
+                        {tr("Exigir confirmación con llave de acceso")}
+                      </label>
+                      <small>
+                        {tr(
+                          "Solo podrán firmar las personas que tengan una llave registrada. El texto y este requisito quedan fijos al crear el campo.",
+                        )}
+                      </small>
+                    </>
+                  )}
                   {pick(
                     tr("Quién puede consultar la respuesta"),
                     "audience",
@@ -431,6 +591,8 @@ export function Privacy({ org }: { org: Org }) {
                     <small>
                       {kinds[f.kind]} · {visibility[f.audience]} · {f.days}{" "}
                       {tr("días")}
+                      {!!f.require_key &&
+                        " · " + tr("Requiere llave de acceso")}
                     </small>
                     <button
                       className="link"

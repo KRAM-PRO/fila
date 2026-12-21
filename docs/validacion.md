@@ -67,7 +67,7 @@ Los números corresponden a [los requisitos acordados](requisitos.md). Las prueb
 | 31 | Entradas, invitación, anticipada, horarios, cuota, aforo, salida, reentrada y protección contra reutilización. |
 | 32 | Borrador interno por cábila con unidad de licencia, número de socios, importes, descuentos y comisiones. No genera cobros por Filà. |
 | 33 | Contraseña, segundo factor, recuperación, passkeys, PIN, inactividad, cierre y registro. Faltan Google, Apple y enlaces de acceso por correo. Las llaves requieren navegador y dispositivo compatibles. |
-| 34 | Campos privados o compartidos, PDF cifrado, consentimiento, declaración nominal del titular, caducidad, exportación y supresión de esos campos. No cubre la supresión integral de una persona, la firma certificada ni una revisión de cumplimiento. |
+| 34 | Campos privados o compartidos, PDF cifrado, consentimiento, declaración nominal del titular, caducidad, exportación y supresión de esos campos. La Beta 0.15.29 incorpora [confirmación con llave y exportación ampliada](produccion.md#autorizaciones-y-privacidad) después de este informe. Quedan fuera la supresión integral de una persona, la firma certificada y una revisión de cumplimiento. |
 | 35 | Diseño adaptable, manifiesto, modos claro y oscuro y vistas por función. Hace falta red para arrancar desde cero. |
 | 36 | Marca Filà. Sin estudio de disponibilidad de marcas o dominios. |
 | 37 | Gestión central de cábilas y módulos, diagnóstico autorizado y auditado, totales, sesiones, errores, avisos, copias y restauración en otro archivo SQLite. |

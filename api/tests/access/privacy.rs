@@ -90,3 +90,124 @@ async fn private_encrypted_fields_export_expiry_and_approved_erasure() {
         0
     );
 }
+
+#[tokio::test]
+async fn named_receipt_preserves_reviewed_text_and_child_only_for_its_audience() {
+    let (a, p) = setup().await;
+    let mut def = field("guardian", "self");
+    def["declaration"] = json!("Autorizo la excursión.\nRegreso a las 18 h.");
+    let d = change(&a, "admin", def, 200).await;
+    let id = &d["fields"][0]["id"];
+    let result = change(&a, "ana", save(id, 3, "ana"), 200).await;
+    let evidence = &result["details"];
+    let stmt = &evidence["statement"];
+    assert_eq!(stmt["method"], "name");
+    assert_eq!(stmt["subject"], 3);
+    assert_eq!(stmt["name"], "ana");
+    assert_eq!(stmt["field_id"], *id);
+    assert_eq!(stmt["season"], seed::current());
+    assert_eq!(
+        stmt["declaration"],
+        "Autorizo la excursión.\nRegreso a las 18 h."
+    );
+    assert_eq!(
+        evidence["expires"].as_i64().unwrap() - evidence["signed_at"].as_i64().unwrap(),
+        20 * 86400
+    );
+    let read = json!({"action":"read","id":evidence["id"]});
+    change(&a, "admin", read.clone(), 403).await;
+    change(&a, "child", read.clone(), 403).await;
+    change(&a, "admin", json!({"action":"retire","id":id}), 200).await;
+    change(&a, "ana", save(id, 3, "ana"), 422).await;
+    assert_eq!(change(&a, "ana", read, 200).await["details"], *evidence);
+    let sealed: String = sqlx::query_scalar("SELECT sealed FROM privacy_record")
+        .fetch_one(&p)
+        .await
+        .unwrap();
+    assert!(!sealed.contains("Autorizo"));
+    assert_eq!(
+        change(&a, "ana", json!({"action":"export"}), 200).await["details"]["records"][0],
+        *evidence
+    );
+}
+
+#[tokio::test]
+async fn required_passkey_has_no_named_fallback_and_expires_with_its_session() {
+    let (a, p) = setup().await;
+    let mut def = field("text", "self");
+    def["require_key"] = json!(true);
+    change(&a, "admin", def.clone(), 422).await;
+    def["kind"] = json!("guardian");
+    let d = change(&a, "admin", def, 200).await;
+    let id = &d["fields"][0]["id"];
+    let mut answer = save(id, 3, "ana");
+    change(&a, "ana", answer.clone(), 422).await;
+    answer["prepare"] = json!(true);
+    change(&a, "ana", answer.clone(), 422).await;
+    answer["prepare"] = json!(false);
+    answer["approval"] = json!({"ticket":"x".repeat(43),"credential":{}});
+    change(&a, "ana", answer, 422).await;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM privacy_record")
+        .fetch_one(&p)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+    sqlx::query(
+        "INSERT INTO privacy_approval(org,uid,sid,field_id,ticket_hash,sealed,expires)
+        VALUES ('lluna','ana','ana',$1,'fixture','placeholder',0)",
+    )
+    .bind(id.as_str().unwrap())
+    .execute(&p)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM access_session WHERE sid='ana'")
+        .execute(&p)
+        .await
+        .unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM privacy_approval")
+        .fetch_one(&p)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+}
+
+#[tokio::test]
+async fn personal_archive_limits_guest_and_staff_history_to_the_account() {
+    let (a, p) = setup().await;
+    for (owner, points) in [("ana", 22_i64), ("bar", 11_i64)] {
+        sqlx::query(
+            "INSERT INTO visitor(org,yr,id,fingerprint,secret,contact,owner,balance,created)
+            VALUES('lluna',$1,$2,$2,'not-for-export','',$2,$3,10)",
+        )
+        .bind(seed::current())
+        .bind(owner)
+        .bind(points)
+        .execute(&p)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO visitor_move VALUES('lluna',$1,$2,$2,10,$3,500,'Efectivo')")
+            .bind(seed::current())
+            .bind(owner)
+            .bind(points)
+            .execute(&p)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO sale_ticket(org,yr,id,number,member,operator,site,till,meeting,instant,channel,place,detail,note,points,cents,method,payload,guest)
+            VALUES('lluna',$1,$2,$3,0,'bar','main','','',10,'bar','','[]','private note',$3,0,'Puntos','not-for-export',$2)")
+            .bind(seed::current()).bind(owner).bind(90000+points).execute(&p).await.unwrap();
+    }
+    for (uid, points) in [("ana", 22_i64), ("bar", 11_i64)] {
+        let v = change(&a, uid, json!({"action":"export"}), 200).await;
+        let archive = &v["details"];
+        assert_eq!(archive["format"], "fila.personal.v2");
+        assert_eq!(archive["guest_wallets"].as_array().unwrap().len(), 1);
+        assert_eq!(archive["guest_movements"][0]["points"], points);
+        assert!(!archive.to_string().contains("not-for-export"));
+        assert!(!archive.to_string().contains("private note"));
+        if uid == "bar" {
+            assert_eq!(archive["tickets"].as_array().unwrap().len(), 1);
+            assert_eq!(archive["tickets"][0]["number"], 90000 + points);
+            assert_eq!(archive["fees"], json!([]));
+        }
+    }
+}

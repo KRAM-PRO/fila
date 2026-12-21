@@ -2,6 +2,12 @@ import { forgetStation } from "./sin-red/storage";
 import { LanguagePicker, useText } from "./language";
 import { useEffect, useRef, useState, FormEvent, ReactNode } from "react";
 import { beginIdentity, providerName, type Provider } from "./identity";
+import {
+  keySupport,
+  readKey,
+  type KeyClient,
+  type KeyStart,
+} from "./passkey-client";
 import { Privacy } from "./privacy";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -194,31 +200,9 @@ function Codes({ codes, done }: { codes: string[]; done: () => void }) {
     </div>
   );
 }
-type KeyStart = {
-  ticket: string;
-  options: { publicKey: unknown };
-  factor?: boolean;
-};
-type KeyClient = {
-  parseRequestOptionsFromJSON?: (
-    o: unknown,
-  ) => PublicKeyCredentialRequestOptions;
-  parseCreationOptionsFromJSON?: (
-    o: unknown,
-  ) => PublicKeyCredentialCreationOptions;
-};
-const keySupport = () =>
-  typeof PublicKeyCredential !== "undefined" &&
-  (location.hostname === "localhost" || location.protocol === "https:") &&
-  !!(PublicKeyCredential as KeyClient).parseRequestOptionsFromJSON;
 async function keyLogin(email: string) {
   const key = await api<KeyStart>("/api/auth/key", { action: "start", email });
-  const c = await navigator.credentials.get({
-    publicKey: (PublicKeyCredential as KeyClient).parseRequestOptionsFromJSON!(
-      key.options.publicKey,
-    ),
-  });
-  if (!c) throw Error("Se ha cancelado la lectura de la llave.");
+  const c = await readKey(key);
   return {
     action: "finish",
     credential: c,

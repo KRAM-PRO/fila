@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.28 Beta
+# Servicios de producción · Filà 0.15.29 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -332,6 +332,45 @@ Abre **Administración de plataforma → Estado del sistema → Pases de Wallet*
 - **Apple** muestra la caducidad de Pass Type ID y WWDR en la hora local del navegador. Aparece un aviso cuando quedan 30 días o menos. Filà compara equipo, tipo de pase y clave privada, comprueba la firma del certificado con el intermedio suministrado y busca `openssl` y `zip`. Si el certificado está caducado o aún no es válido, bloquea la emisión. Al renovar, instala el nuevo certificado y la clave correspondiente manteniendo el identificador de pase.
 - **Google** revisa el formato de emisor y clase y la lectura de la clave RSA. Confirma la autorización de la cuenta y la publicación de la clase en la consola de Google Wallet.
 - **Configurado** describe el estado de los archivos locales. El panel no emite pases, consulta revocaciones ni valida la cadena hasta una raíz de confianza. Obtén los certificados directamente de Apple. El navegador recibe el estado y las fechas, sin rutas ni claves.
+
+## Autorizaciones y privacidad
+
+Cada solicitud de datos pertenece a una cábila. Para gestionarla abre **Mi cuenta → Privacidad y documentos** desde una sesión personal. Los terminales de turno y las vistas de demostración por rol tienen este acceso bloqueado.
+
+### Crear una declaración
+
+1. En **Administrar**, escribe un título y elige **Consentimiento** o **Autorización de menor**. Puedes añadir hasta 6000 caracteres de texto común. El título y el texto son visibles para los miembros de la cábila. Evita poner nombres, datos particulares o enlaces privados en estas instrucciones.
+2. Elige quién puede consultar la respuesta y fija entre 1 y 3650 días de conservación. Si eliges **Solo la persona titular**, la administración puede atender una petición de supresión sin consultar el contenido.
+3. Para pedir una comprobación adicional, marca **Exigir confirmación con llave de acceso** y pulsa **Crear campo**. El resto de declaraciones mantienen la aceptación con el nombre de la cuenta. Las solicitudes de texto libre y de PDF se configuran por separado.
+4. Si necesitas modificar la declaración, cierra el campo y crea otro. Las respuestas anteriores conservan el contenido y el plazo originales.
+
+### Aceptar con una llave de acceso
+
+El titular necesita una llave registrada en **Mi cuenta → Registrar llave de acceso** y un navegador compatible con [WebAuthn](https://www.w3.org/TR/webauthn-3/) y [la lectura de opciones de credencial](https://developer.mozilla.org/en-US/docs/Web/API/PublicKeyCredential/parseRequestOptionsFromJSON_static). Usa el dominio HTTPS principal de Filà al registrar la llave y al confirmar la declaración.
+
+1. Abre **Mi ficha**. Para una autorización de menor selecciona a la persona a cargo. Filà permite hacerlo al titular adulto activo de la misma familia en la temporada vigente. La cábila debe comprobar la relación de tutela por separado.
+2. Lee el texto, marca la aceptación y escribe el nombre exacto de tu cuenta. Pulsa **Revisar y firmar**. Comprueba en la pantalla de revisión el firmante, la cábila, la temporada, el menor si corresponde, el texto, la visibilidad y el plazo. Una nueva respuesta al mismo campo para la misma persona sustituye la anterior.
+3. Pulsa **Confirmar con mi llave** y completa la comprobación en tu dispositivo. Dispones de tres minutos para terminar. Si la sesión cambia, se retira la llave o cambian los datos, vuelve a revisar la declaración. Si se pierde la conexión, consulta **Registros** antes de repetir la operación.
+
+### Justificantes y conservación
+
+En **Registros → Consultar** puedes recuperar el justificante de una nueva aceptación y descargarlo en JSON. Incluye la declaración, la persona que acepta, el menor cuando corresponda, el método, el número de registro y las fechas. Filà comprueba la cuenta y registra su aceptación. El justificante es una copia de ese registro interno. No incorpora un certificado personal de firma de documentos ni permite comprobar desde el archivo si hubo una retirada posterior.
+
+**Retirar y borrar** elimina una respuesta. **Solicitar supresión de campos y documentos** bloquea nuevas entregas mientras administración revisa la solicitud. Una vez atendida, se eliminan todas las respuestas adicionales de esa cuenta en la cábila, incluidos sus PDF y justificantes. La cuenta, la ficha de socio, cuotas, movimientos y registro de actividad se mantienen. La retirada y el vencimiento no borran archivos ya descargados ni copias de seguridad antiguas.
+
+### Descargar mis datos
+
+En **Mi ficha → Descargar mis datos en JSON**, el archivo `fila.personal.v2` abarca las temporadas de la cábila seleccionada. Incluye, cuando corresponda, los siguientes datos.
+
+| Apartado | Información |
+|---|---|
+| Ficha y documentos | Datos de cuenta, roles, fichas por temporada, campos y autorizaciones vigentes y PDF en base64. |
+| Cuotas y puntos | Cuotas a nombre del titular, recibos propios, movimientos, lotes con vencimiento y solicitudes de transferencia sin identificar a la contraparte. |
+| Compras y monederos | Resumen de tickets personales, recargas y movimientos de monederos de invitado vinculados a la cuenta. |
+| Eventos y turnos | Reservas, entradas asignadas, pasos por el control de acceso, disponibilidad, turnos y fichajes. |
+| Comunicaciones | Canales autorizados, teléfono configurado, estados de entrega, dispositivos Web Push y datos de alta o actualización de Wallet. |
+
+Los importes se expresan en céntimos. `yr` identifica la temporada. Las marcas de tiempo numéricas se expresan en segundos Unix. Las credenciales, los códigos QR, las claves de notificación, las notas internas de caja y los datos de otros familiares quedan fuera. Guarda las descargas en un lugar privado. **Los JSON se descargan sin cifrar.**
 
 ## Acceso con Google y Apple
 
@@ -718,7 +757,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.28
+programa=/opt/fila-0.15.29
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos

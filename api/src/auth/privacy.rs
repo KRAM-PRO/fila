@@ -1,4 +1,6 @@
 use super::*;
+mod approval;
+mod export;
 use crate::write::ensure;
 use base64::engine::general_purpose::STANDARD;
 
@@ -11,6 +13,10 @@ pub(crate) enum Change {
         kind: String,
         audience: String,
         days: i64,
+        #[serde(default)]
+        declaration: String,
+        #[serde(default)]
+        require_key: bool,
     },
     Retire {
         id: String,
@@ -20,6 +26,9 @@ pub(crate) enum Change {
         subject: i64,
         value: String,
         accepted: bool,
+        #[serde(default)]
+        prepare: bool,
+        approval: Option<approval::Proof>,
     },
     Read {
         id: String,
@@ -35,6 +44,10 @@ pub(crate) enum Change {
     },
 }
 pub async fn purge(pool: &AnyPool) -> std::result::Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM privacy_approval WHERE expires<=$1")
+        .bind(now())
+        .execute(pool)
+        .await?;
     sqlx::query("DELETE FROM print_job WHERE created<=$1")
         .bind(now() - 7 * 86400)
         .execute(pool)
@@ -53,6 +66,8 @@ struct Field {
     audience: String,
     days: i64,
     enabled: i64,
+    declaration: String,
+    require_key: i64,
 }
 #[derive(Serialize, FromRow)]
 struct Entry {
@@ -80,15 +95,42 @@ pub(crate) async fn change(
     Json(change): Json<Change>,
 ) -> Output {
     let u = user(&pool, &h).await?;
-    require(u.terminal.is_empty())?;
+    require(u.terminal.is_empty() && u.preview_role.is_empty())?;
+    if matches!(
+        &change,
+        Change::Save { prepare: true, .. }
+            | Change::Save {
+                approval: Some(_),
+                ..
+            }
+    ) {
+        limit(&pool, &format!("privacy-key:{}", u.uid), 24).await?;
+    }
+    if matches!(&change, Change::Export) {
+        limit(&pool, &format!("privacy-export:{}", u.uid), 6).await?;
+    }
     let uid = &u.uid;
     let mut tx = pool.begin().await?;
     let c = &mut *tx;
-    // Serialize requests, submissions and explicit erasure within this organisation.
-    sqlx::query("UPDATE club SET active=active WHERE org=$1")
+    // Use the same organisation lock as household changes and season rollover.
+    sqlx::query("UPDATE org_policy SET data_rev=data_rev WHERE org=$1")
         .bind(&o)
         .execute(&mut *c)
         .await?;
+    // Guard the account-to-member association while we read personal history,
+    // recheck a guardian or approve changes. This also serializes reassignment.
+    require(
+        sqlx::query("UPDATE membership SET roles=roles WHERE org=$1 AND uid=$2")
+            .bind(&o)
+            .bind(uid)
+            .execute(&mut *c)
+            .await?
+            .rows_affected()
+            == 1,
+    )?;
+    require(sqlx::query("UPDATE access_session SET seen=seen WHERE sid=$1 AND uid=$2 AND locked=0 AND terminal=''
+        AND NOT EXISTS(SELECT 1 FROM demo_view v WHERE v.sid=$1)")
+        .bind(&u.sid).bind(uid).execute(&mut *c).await?.rows_affected()==1)?;
     let r = team::scope(c, &u, &o).await?;
     let dependants:Vec<(i64,String)>=sqlx::query_as("SELECT child.id,child.fullname FROM roster parent JOIN club b ON b.org=parent.org AND parent.yr=b.active JOIN roster child ON child.org=b.org AND child.yr=b.active AND child.household=parent.id WHERE b.org=$1 AND parent.id=$2 AND parent.id=parent.household AND parent.minor=0 AND parent.enabled=1 AND child.enabled=1 AND child.minor=1 ORDER BY child.id")
         .bind(&o).bind(r.member).fetch_all(&mut *c).await?;
@@ -100,8 +142,20 @@ pub(crate) async fn change(
             kind,
             audience,
             days,
+            declaration,
+            require_key,
         } => {
             require(r.admin)?;
+            let declaration = declaration.trim();
+            ensure(
+                declaration.chars().count() <= 6000
+                    && !declaration
+                        .chars()
+                        .any(|c| c.is_control() && c != '\n' && c != '\r')
+                    && (matches!(kind.as_str(), "guardian" | "consent")
+                        || (!require_key && declaration.is_empty())),
+                "El texto y la llave se reservan para declaraciones de hasta 6000 caracteres.",
+            )?;
             ensure(
                 (3..=240).contains(&label.trim().chars().count())
                     && !label.chars().any(char::is_control)
@@ -116,8 +170,8 @@ pub(crate) async fn change(
                     .fetch_one(&mut *c)
                     .await?;
             ensure(n < 30, "Se admiten hasta 30 campos activos.")?;
-            sqlx::query("INSERT INTO privacy_field(org,id,label,kind,audience,days) VALUES($1,$2,$3,$4,$5,$6)")
-                .bind(&o).bind(Uuid::new_v4().simple().to_string()).bind(label.trim()).bind(kind).bind(audience).bind(days).execute(&mut *c).await?;
+            sqlx::query("INSERT INTO privacy_field(org,id,label,kind,audience,days,declaration,require_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8)")
+                .bind(&o).bind(Uuid::new_v4().simple().to_string()).bind(label.trim()).bind(kind).bind(audience).bind(days).bind(declaration).bind(i64::from(require_key)).execute(&mut *c).await?;
             "Privacidad · campo creado"
         }
         Change::Retire { id } => {
@@ -127,12 +181,17 @@ pub(crate) async fn change(
                     "UPDATE privacy_field SET enabled=0 WHERE org=$1 AND id=$2 AND enabled=1",
                 )
                 .bind(&o)
-                .bind(id)
+                .bind(&id)
                 .execute(&mut *c)
                 .await?
                 .rows_affected()
                     == 1,
             )?;
+            sqlx::query("DELETE FROM privacy_approval WHERE org=$1 AND field_id=$2")
+                .bind(&o)
+                .bind(&id)
+                .execute(&mut *c)
+                .await?;
             "Privacidad · campo retirado"
         }
         Change::Save {
@@ -140,13 +199,16 @@ pub(crate) async fn change(
             subject,
             value,
             accepted,
+            prepare,
+            approval,
         } => {
             let f: Field =
                 sqlx::query_as("SELECT * FROM privacy_field WHERE org=$1 AND id=$2 AND enabled=1")
                     .bind(&o)
                     .bind(&field)
-                    .fetch_one(&mut *c)
-                    .await?;
+                    .fetch_optional(&mut *c)
+                    .await?
+                    .ok_or(invalid("Este campo ya no está disponible."))?;
             let pending: i64 =
                 sqlx::query_scalar("SELECT COUNT(*) FROM privacy_request WHERE org=$1 AND uid=$2")
                     .bind(&o)
@@ -170,17 +232,70 @@ pub(crate) async fn change(
                     "Marca la aceptación y firma con el nombre exacto de tu cuenta.",
                 )?,
             }
+            let statement = if matches!(f.kind.as_str(), "consent" | "guardian") {
+                approval::statement(c, &o, &f, &u.name, subject, &dependants).await?
+            } else {
+                Value::Null
+            };
+            if f.require_key == 1 {
+                require(!statement.is_null())?;
+                let context = approval::Context {
+                    org: &o,
+                    user: &u,
+                    member: r.member,
+                    field: &field,
+                    subject,
+                    statement: &statement,
+                };
+                if prepare {
+                    require(approval.is_none())?;
+                    let out = context.prepare(c, &vault).await?;
+                    tx.commit().await?;
+                    return Ok(Json(out));
+                }
+                let proof =
+                    approval.ok_or(invalid("Confirma esta declaración con tu llave de acceso."))?;
+                if let Err(problem) = context.confirm(c, &vault, proof).await {
+                    // The only write up to a failed confirmation is consuming
+                    // the challenge. Never accept another assertion for it.
+                    tx.commit().await?;
+                    return Err(problem);
+                }
+            } else {
+                require(!prepare && approval.is_none())?;
+            }
             let t = now();
             let id = Uuid::new_v4().simple().to_string();
             let bytes:i64=sqlx::query_scalar("SELECT CAST(COALESCE(SUM(LENGTH(sealed)),0) AS BIGINT) FROM privacy_record WHERE org=$1 AND uid=$2 AND NOT(field_id=$3 AND subject=$4) AND expires>$5").bind(&o).bind(uid).bind(&field).bind(subject).bind(t).fetch_one(&mut *c).await?;
-            let sealed=vault.seal(&serde_json::to_vec(&json!({"id":id,"field":f.label,"value":value,"subject":subject,"accepted":accepted,"signed_at":t})).map_err(fail)?)?;
+            let mut receipt = json!({"id":id,"field":f.label,"value":value,"subject":subject,
+                "accepted":!statement.is_null(),"signed_at":t,"expires":t+86400*f.days});
+            if !statement.is_null() {
+                receipt["statement"] = statement;
+            }
+            let sealed = vault.seal(&serde_json::to_vec(&receipt).map_err(fail)?)?;
             ensure(
                 bytes + sealed.len() as i64 <= 8 * 1024 * 1024,
                 "Has alcanzado el espacio de documentos de esta cuenta.",
             )?;
             sqlx::query("INSERT INTO privacy_record(org,uid,field_id,subject,id,sealed,created,expires) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(org,uid,field_id,subject) DO UPDATE SET id=excluded.id,sealed=excluded.sealed,created=excluded.created,expires=excluded.expires")
                 .bind(&o).bind(uid).bind(field).bind(subject).bind(&id).bind(sealed).bind(t).bind(t+86400*f.days).execute(&mut *c).await?;
-            audit(c, uid, &o, &format!("Privacidad · registro {id}")).await?;
+            if f.require_key == 1 {
+                sqlx::query("DELETE FROM privacy_approval WHERE org=$1 AND uid=$2 AND field_id=$3")
+                    .bind(&o)
+                    .bind(uid)
+                    .bind(&f.id)
+                    .execute(&mut *c)
+                    .await?;
+            }
+            let kind = if f.require_key == 1 {
+                "confirmación con llave"
+            } else {
+                "registro"
+            };
+            audit(c, uid, &o, &format!("Privacidad · {kind} {id}")).await?;
+            if !receipt["statement"].is_null() {
+                details = receipt;
+            }
             ""
         }
         Change::Read { id } => {
@@ -192,6 +307,15 @@ pub(crate) async fn change(
             ""
         }
         Change::Withdraw { id } => {
+            sqlx::query(
+                "DELETE FROM privacy_approval WHERE org=$1 AND uid=$2 AND field_id IN
+                (SELECT field_id FROM privacy_record WHERE org=$1 AND uid=$2 AND id=$3)",
+            )
+            .bind(&o)
+            .bind(uid)
+            .bind(&id)
+            .execute(&mut *c)
+            .await?;
             require(
                 sqlx::query("DELETE FROM privacy_record WHERE org=$1 AND uid=$2 AND id=$3")
                     .bind(&o)
@@ -216,19 +340,25 @@ pub(crate) async fn change(
                 values.push(v);
             }
             let profile: Vec<(i64, String, i64, String)> = sqlx::query_as(
-                "SELECT yr,fullname,minor,contact FROM roster WHERE org=$1 AND id=$2 ORDER BY yr",
+                "SELECT yr,fullname,minor,contact FROM roster WHERE org=$1 AND id=$2 AND id>0 ORDER BY yr",
             )
             .bind(&o)
             .bind(r.member)
             .fetch_all(&mut *c)
             .await?;
-            let moves:Vec<(i64,i64,i64,i64,String)>=sqlx::query_as("SELECT yr,instant,cents,points,method FROM demo_entry WHERE org=$1 AND member_id=$2 ORDER BY instant").bind(&o).bind(r.member).fetch_all(&mut *c).await?;
+            let moves:Vec<(i64,i64,i64,i64,String)>=sqlx::query_as("SELECT yr,instant,cents,points,method FROM demo_entry WHERE org=$1 AND member_id=$2 AND member_id>0 ORDER BY instant").bind(&o).bind(r.member).fetch_all(&mut *c).await?;
             let devices:Vec<(String,i64,i64)>=sqlx::query_as("SELECT label,preview,changed FROM push_device WHERE org=$1 AND uid=$2 ORDER BY changed DESC").bind(&o).bind(uid).fetch_all(&mut *c).await?;
             let devices:Vec<_>=devices.into_iter().map(|(label,preview,changed)|json!({"label":label,"preview":preview==1,"changed":changed})).collect();
             details = json!({"org":o,"name":u.name,"email":u.email,"roles":r.roles,"member":r.member,"profile":profile,"movements":moves,"records":values,"web_push":devices});
+            export::extend(c, &vault, &o, uid, r.member, &mut details).await?;
             "Privacidad · exportación personal"
         }
         Change::Request => {
+            sqlx::query("DELETE FROM privacy_approval WHERE org=$1 AND uid=$2")
+                .bind(&o)
+                .bind(uid)
+                .execute(&mut *c)
+                .await?;
             sqlx::query("INSERT INTO privacy_request(org,uid,id,created) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING").bind(&o).bind(uid).bind(Uuid::new_v4().simple().to_string()).bind(now()).execute(&mut *c).await?;
             "Privacidad · solicitud de supresión"
         }
@@ -284,8 +414,12 @@ pub(crate) async fn change(
         .bind(&o).bind(uid).bind(i64::from(r.admin)).bind(now()).fetch_all(&mut *c).await?;
     let requests:Vec<(String,String,i64,i64)>=sqlx::query_as("SELECT e.id,a.name,e.created,CAST(CASE WHEN e.uid=$2 THEN 1 ELSE 0 END AS BIGINT) FROM privacy_request e JOIN account a ON e.uid=a.uid WHERE e.org=$1 AND (e.uid=$2 OR $3=1) ORDER BY e.created")
         .bind(&o).bind(uid).bind(i64::from(r.admin)).fetch_all(&mut *c).await?;
+    let passkeys: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM passkey WHERE uid=$1")
+        .bind(uid)
+        .fetch_one(&mut *c)
+        .await?;
     tx.commit().await?;
     Ok(Json(
-        json!({"fields":fields,"records":records,"requests":requests,"details":details,"dependants":dependants,"name":u.name}),
+        json!({"fields":fields,"records":records,"requests":requests,"details":details,"dependants":dependants,"name":u.name,"has_key":passkeys>0}),
     ))
 }

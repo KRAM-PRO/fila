@@ -29,12 +29,7 @@ async fn load(db: &AnyPool, uid: &str) -> Result<Vec<Passkey>> {
         .map(|s| serde_json::from_str(&s).map_err(fail))
         .collect()
 }
-pub(super) async fn passkey(
-    State(db): State<AnyPool>,
-    Extension(k): Extension<Vault>,
-    h: HeaderMap,
-    Json(input): Json<Key>,
-) -> Result<Response> {
+pub(super) fn relying_party() -> Result<webauthn_rs::prelude::Webauthn> {
     let public =
         std::env::var("FILA_PUBLIC_ORIGIN").unwrap_or_else(|_| "http://localhost:3275".into());
     let origin = Url::parse(&public).map_err(fail)?;
@@ -47,6 +42,15 @@ pub(super) async fn passkey(
         .rp_name("Filà")
         .build()
         .map_err(fail)?;
+    Ok(auth)
+}
+pub(super) async fn passkey(
+    State(db): State<AnyPool>,
+    Extension(k): Extension<Vault>,
+    h: HeaderMap,
+    Json(input): Json<Key>,
+) -> Result<Response> {
+    let auth = relying_party()?;
     match input {
         Key::Enrol { password } => {
             let u = user(&db, &h).await?;
@@ -142,12 +146,15 @@ pub(super) async fn passkey(
             accounts::factor(&db, &k, &uid, &factor, &code).await?;
             let mut pass: Passkey = serde_json::from_str(&stored).map_err(fail)?;
             pass.update_credential(&result);
-            sqlx::query("UPDATE passkey SET value=$1 WHERE id=$2 AND uid=$3")
-                .bind(serde_json::to_string(&pass).map_err(fail)?)
-                .bind(id)
-                .bind(&uid)
-                .execute(&db)
-                .await?;
+            let written =
+                sqlx::query("UPDATE passkey SET value=$1 WHERE id=$2 AND uid=$3 AND value=$4")
+                    .bind(serde_json::to_string(&pass).map_err(fail)?)
+                    .bind(id)
+                    .bind(&uid)
+                    .bind(stored)
+                    .execute(&db)
+                    .await?;
+            require(written.rows_affected() == 1)?;
             issue(&db, &h, &uid, "", "Acceso con llave", json!({"ok":true})).await
         }
     }

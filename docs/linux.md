@@ -1,14 +1,14 @@
-# Filà 0.15.28 Beta · Despliegue en producción
+# Filà 0.15.29 Beta · Despliegue en producción
 
 Instala Filà en un servidor **Linux x86-64** (amd64). La aplicación se entrega con la web, el servidor Rust, SQLite, Node y el agente de tickets. Los socios acceden desde el navegador por HTTPS. El primer acceso se hace en privado para que solo el responsable del servidor pueda crear la cuenta administradora.
 
-[Descargar el instalador](https://github.com/KRAM-PRO/fila/releases/download/v0.15.28/Fila-0.15.28-Linux-x86_64.run) · [SHA-256](https://github.com/KRAM-PRO/fila/releases/download/v0.15.28/Fila-0.15.28-Linux-x86_64.run.sha256) · [Configurar los servicios externos](produccion.md) · [Caja Rural y otros bancos](bancos.md)
+[Descargar el instalador](https://github.com/KRAM-PRO/fila/releases/download/v0.15.29/Fila-0.15.29-Linux-x86_64.run) · [SHA-256](https://github.com/KRAM-PRO/fila/releases/download/v0.15.29/Fila-0.15.29-Linux-x86_64.run.sha256) · [Configurar los servicios externos](produccion.md) · [Caja Rural y otros bancos](bancos.md)
 
 | Componente | Ubicación |
 |---|---|
 | Web y API | `127.0.0.1:3275` y `127.0.0.1:4275` |
 | Acceso de los usuarios | `https://fila.ejemplo.es`, sustituido por tu dominio |
-| Programa | `/opt/fila` apunta a `/opt/fila-0.15.28` |
+| Programa | `/opt/fila` apunta a `/opt/fila-0.15.29` |
 | Configuración privada | `/etc/fila/fila.env` |
 | Datos y clave de cifrado | `/var/lib/fila/local/` |
 | Arranque automático | `fila.service` |
@@ -37,15 +37,15 @@ Usa un directorio de trabajo privado. La suma comprueba la integridad del archiv
 
 ```sh
 umask 077
-base=https://github.com/KRAM-PRO/fila/releases/download/v0.15.28
-pkg=Fila-0.15.28-Linux-x86_64.run
+base=https://github.com/KRAM-PRO/fila/releases/download/v0.15.29
+pkg=Fila-0.15.29-Linux-x86_64.run
 curl -fLO "$base/$pkg"
 curl -fLO "$base/$pkg.sha256"
 sha256sum -c "$pkg.sha256" &&
-  sudo sh "$pkg" --destino /opt/fila-0.15.28
-sudo chown -R root:fila /opt/fila-0.15.28
-sudo chmod -R g+rX,o-rwx /opt/fila-0.15.28
-sudo ln -sT /opt/fila-0.15.28 /opt/fila
+  sudo sh "$pkg" --destino /opt/fila-0.15.29
+sudo chown -R root:fila /opt/fila-0.15.29
+sudo chmod -R g+rX,o-rwx /opt/fila-0.15.29
+sudo ln -sT /opt/fila-0.15.29 /opt/fila
 sudo install -m 0644 /opt/fila/fila.service /etc/systemd/system/fila.service
 sudo systemctl daemon-reload
 ```
@@ -169,13 +169,13 @@ En un servidor con la instalación de esta guía, `--actualizar` instala una **v
 Descarga los dos archivos del paso 2 en una carpeta privada y usa este comando en lugar de la instalación inicial. Reserva espacio para ambas versiones y la copia completa. Si utilizas unidades personalizadas, enlaces dentro del perfil, otra ruta de SQLite o una conexión PostgreSQL distinta, sigue el [procedimiento manual](#actualización-manual).
 
 ```sh
-sha256sum -c Fila-0.15.28-Linux-x86_64.run.sha256 &&
-  sudo sh Fila-0.15.28-Linux-x86_64.run --actualizar
+sha256sum -c Fila-0.15.29-Linux-x86_64.run.sha256 &&
+  sudo sh Fila-0.15.29-Linux-x86_64.run --actualizar
 ```
 
 El actualizador suspende el temporizador si estaba en marcha. Si hay envíos en curso, espera a que terminen y vuelve a intentarlo. Con el servidor parado, el proceso cifra el perfil, la configuración y las unidades. Si hay PostgreSQL, cifra también el volcado. Solo después sustituye el enlace y arranca la aplicación. La API y la web deben responder en sus puertos locales antes de reabrir el acceso. El temporizador vuelve a su estado anterior.
 
-Si el instalador ya extrajo la versión y se detuvo **antes de activarla**, corrige la causa y usa `sudo /usr/bin/python3 -I -B /opt/fila-0.15.28/desplegar.py activar`. Si aparece `/etc/fila-mantenimiento`, revisa antes [cómo recuperar el servicio](#recuperar-el-servicio). Nunca borres una carpeta de programa para repetir la extracción encima.
+Si el instalador ya extrajo la versión y se detuvo **antes de activarla**, corrige la causa y usa `sudo /usr/bin/python3 -I -B /opt/fila-0.15.29/desplegar.py activar`. Si aparece `/etc/fila-mantenimiento`, revisa antes [cómo recuperar el servicio](#recuperar-el-servicio). Nunca borres una carpeta de programa para repetir la extracción encima.
 
 **Hacer una copia sin cambiar de versión**
 
@@ -213,9 +213,9 @@ Ante un fallo anterior al primer arranque, el actualizador intenta recuperar el 
 1. Planifica una ventana de mantenimiento. Si el relé está activo, detén `fila-canales.timer` y espera a que termine `fila-canales.service`. Detén Filà con `sudo systemctl stop fila`.
 2. Conserva una copia cifrada de `/var/lib/fila` y `/etc/fila`, con permisos y propietarios. Incluye la base SQLite, los archivos auxiliares que existan y **`fila.key`**. Protege una copia separada de la clave. Para PostgreSQL conserva también una copia coherente hecha con las herramientas del motor. Guarda las copias fuera del servidor y mantén una política de recuperación.
 3. Para migrar desde una instalación por usuario, conserva el perfil de producción completo. La ruta habitual es `~/.local/share/fila/local/`. Con el servicio detenido copia ese directorio al destino vacío `/var/lib/fila/local/`, conserva su clave y asigna `fila:fila` con directorios `0700` y archivos `0600`. Configura el mismo motor y crea el administrador en privado solo si la base está vacía.
-4. Instala la nueva versión en una carpeta distinta de `/opt`, con los permisos del paso 2. Cambia el enlace `/opt/fila` con `sudo ln -sfnT /opt/fila-0.15.28 /opt/fila` para esta versión. Actualiza la unidad de systemd, revisa los cambios de Nginx y conserva la configuración privada.
+4. Instala la nueva versión en una carpeta distinta de `/opt`, con los permisos del paso 2. Cambia el enlace `/opt/fila` con `sudo ln -sfnT /opt/fila-0.15.29 /opt/fila` para esta versión. Actualiza la unidad de systemd, revisa los cambios de Nginx y conserva la configuración privada.
 5. Ejecuta `sudo systemctl daemon-reload` y `sudo systemctl start fila`. El arranque aplica las migraciones. Reactiva el temporizador si procede. Para retroceder, recupera juntos el programa, la base y la clave de la misma copia antes de reabrir el acceso.
 
 ## Otros supervisores de Linux
 
-Puedes usar un supervisor que ejecute `/opt/fila/fila servicio` en primer plano como usuario `fila`, con `FILA_HOME=/var/lib/fila`, máscara `0077` y las variables privadas de los pasos 3 y 4. Configura el reinicio automático y la entrega de SIGTERM al detenerlo. El programa no lee por sí solo el archivo de systemd. El supervisor debe inyectar el entorno. En una instalación sin privilegios, `sh Fila-0.15.28-Linux-x86_64.run` extrae el programa en `~/.local/opt/fila-0.15.28` y `fila iniciar` arranca en la interfaz local.
+Puedes usar un supervisor que ejecute `/opt/fila/fila servicio` en primer plano como usuario `fila`, con `FILA_HOME=/var/lib/fila`, máscara `0077` y las variables privadas de los pasos 3 y 4. Configura el reinicio automático y la entrega de SIGTERM al detenerlo. El programa no lee por sí solo el archivo de systemd. El supervisor debe inyectar el entorno. En una instalación sin privilegios, `sh Fila-0.15.29-Linux-x86_64.run` extrae el programa en `~/.local/opt/fila-0.15.29` y `fila iniciar` arranca en la interfaz local.

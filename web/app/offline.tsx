@@ -823,7 +823,7 @@ function Jobs({ org, data: { pos, rights: r } }: PanelProps) {
       </div>
       <p className="hint">
         {tr(
-          "Los lectores que emulan un teclado escriben en el campo QR. Este programa no procesa pagos de datáfono.",
+          "Los lectores que emulan un teclado escriben en el campo QR. El cobro por datáfono requiere conexión y se configura en Caja y tickets.",
         )}
       </p>
     </>
