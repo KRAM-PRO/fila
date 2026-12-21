@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.31 Beta
+# Servicios de producción · Filà 0.15.32 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -492,6 +492,31 @@ Crear el enlace no envía el mensaje. La aceptación del proveedor se muestra al
 
 El buzón de Filà es interno. Para recibir notificaciones con Filà cerrada activa [Web Push](#avisos-web-push). Para las campañas por correo puedes habilitar Resend, un relé HTTPS propio o ambos. Para SMS y WhatsApp Business puedes elegir Twilio o el relé. Para Wallet puedes enviar [mensajes directos a Google Wallet](#mensajes-directos-en-google-wallet) o utilizar la integración de tu relé. Para Apple puedes activar [actualizaciones directas del carnet y avisos](#actualizaciones-de-apple-wallet). Cada destinatario elige sus canales en **Comunicaciones → Preferencias**. El canal externo empieza desactivado para el usuario.
 
+### Recordatorios por temporada
+
+Los recordatorios están desactivados de inicio. La administración puede activar una regla por tipo en **Comunicaciones → Recordatorios**. Los plazos de pago usan el calendario de la cuota, incluidas las prórrogas. Las fechas y las horas de los avisos se calculan en UTC.
+
+| Regla | Cuándo se aplica | Destinatario |
+|---|---|---|
+| Vencimiento de cuota | Entre 1 y 30 días antes, incluido el día del vencimiento. Para aportaciones libres se usa la fecha final. | Titular adulto de la cuota individual o familiar. |
+| Plazo pendiente | Entre 1 y 30 días después del vencimiento. En el último plazo se añaden los días de gracia. | Titular adulto mientras siga pendiente ese plazo. |
+| Caducidad de puntos | Entre 1 y 30 días antes de caducar. Los saldos disponibles de cuota, compra y promoción se agrupan por el último día de uso. | Cada cuenta con puntos disponibles, según el reparto familiar. |
+| Próximo turno | Entre 1 y 72 horas antes del inicio. Se excluyen los turnos iniciados o cancelados y los de eventos cancelados. | La persona que tiene el turno asignado. |
+
+1. En la temporada activa pulsa **Configurar recordatorio**. Elige el plazo y al menos un canal. **Buzón interno** funciona sin proveedor. Para notificaciones con la aplicación cerrada prepara [Web Push](#avisos-web-push). El correo directo requiere un [remitente de Resend](#correo-directo-con-resend) autorizado y el proceso de envíos activo.
+2. Pulsa **Calcular destinatarios**. La estimación indica cuántas cuentas cumplen la condición ahora, cuántos avisos nuevos corresponden y qué canales tienen autorizados. No genera mensajes. Una persona con dos turnos distintos puede recibir dos avisos. Una misma fecha de caducidad genera un único aviso aunque haya varios paquetes de puntos.
+3. Revisa los canales y confirma **Guardar y activar**. Si seleccionas correo, confirma también los costes del proveedor. La primera revisión se realiza en el siguiente ciclo del servidor. Después, Filà revisa cada regla activa aproximadamente cada cinco minutos.
+4. Usa **Actualizar** para consultar la última revisión y los totales. En **Comunicados**, filtra por **Recordatorios** o **Para revisar** para consultar el detalle por canal. El contador de avisos generados incluye los retirados después. El estado de una entrega y la lectura del contenido se muestran por separado.
+5. Con **Editar o desactivar** puedes cambiar el plazo y los canales o retirar la regla. La desactivación retira los avisos pendientes y los que aún no se han leído. Los ya transferidos al proveedor pueden llegar a destino. Al cambiar de temporada, activa de nuevo las reglas que necesites.
+
+**Ejemplo de cuota**. Para una cuota con plazos de 50 € los días 10 y 20, una domiciliación en trámite de 50 € cubre el primero. Filà calcula el siguiente aviso con la fecha del día 20. Si la domiciliación falla, el día 10 vuelve a ser el primer plazo descubierto. Cada regla recuerda una fecha una sola vez por cuenta, incluso tras una reactivación.
+
+**Preferencias y privacidad**. Cada cuenta puede abrir **Comunicaciones → Preferencias → Silenciar recordatorios** y marcar los tipos que quiere silenciar en esa cábila, para todas las temporadas. Los menores solo reciben recordatorios internos. Los textos automáticos usan el idioma base de la cuenta o de la cábila. Incluyen la fecha y una indicación para consultar Filà. Se omiten el nombre, las cantidades, el IBAN y los códigos de acceso.
+
+**Cambios de última hora**. Antes de pasar un recordatorio al proceso de correo o de Web Push se vuelve a consultar el pago, el saldo o la asignación del turno. Los avisos internos pendientes se actualizan en la revisión periódica. Si se cambia el remitente, vuelve a guardar la regla con el nuevo correo. Un aviso anterior no se reenvía desde otra dirección.
+
+**Campañas existentes**. En **Comunicados → Redactar**, la opción **Automatizar al cumplir la condición** sigue ofreciendo un aviso por cuenta y canal para esa campaña. Revisa las campañas automáticas existentes antes de activar un recordatorio equivalente. Ambas configuraciones funcionan de manera independiente. Los envíos por SMS, WhatsApp y Wallet se gestionan desde **Comunicados**.
+
 ### Preparar el servidor de comunicaciones
 
 Configura el dominio HTTPS y crea dos archivos privados propiedad de `root` con modo `0600`. Si ya existen, conserva su contenido y edítalos con `sudoedit`. Usa una variable por línea. Mantén todas las claves fuera del repositorio y de la aplicación web.
@@ -834,7 +859,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.31
+programa=/opt/fila-0.15.32
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos

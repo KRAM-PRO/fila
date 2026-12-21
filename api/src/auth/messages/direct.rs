@@ -179,6 +179,12 @@ pub(super) async fn step(pool: &AnyPool, input: &Relay) -> Output {
     let Some(d) = row else {
         return Ok(Json(Value::Null));
     };
+    if !reminders::current(&mut c, &d.id, stamp).await? {
+        sqlx::query("UPDATE delivery SET status=CASE WHEN tries=1 THEN 'withdrawn' ELSE 'review' END,mail_issue='changed',retry=0 WHERE id=$1")
+            .bind(&d.id).execute(&mut *c).await?;
+        c.commit().await?;
+        return Ok(Json(json!({"skipped":true})));
+    }
     let (from, to, title, body): (String, String, String, String) = sqlx::query_as(
         "SELECT v.sender,a.email,v.title,v.body FROM delivery d JOIN campaign v ON v.id=d.campaign
          JOIN account a ON a.uid=d.uid WHERE d.id=$1",

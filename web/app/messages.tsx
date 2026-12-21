@@ -4,6 +4,8 @@ import { Mail, Check, Bell } from "lucide-react";
 import { api, Data, when } from "./model";
 import { PushDevices, PushStats, hasPush } from "./push";
 import { MessageDraft } from "./message-draft";
+import { navigate } from "./motion";
+import { ReminderChoices, Reminders } from "./reminders";
 import type { Letter } from "./messages-model";
 import {
   PanelProps,
@@ -25,6 +27,10 @@ const baseChannels: Record<string, string> = {
   apple_wallet: "Avisos en Apple Wallet",
 };
 const baseGroups: Record<string, string> = {
+  reminder_instalment: "Vencimiento de cuota",
+  reminder_overdue: "Plazo pendiente",
+  reminder_expiry: "Caducidad de puntos",
+  reminder_shift: "Próximo turno",
   all: "Todas las cuentas",
   admin: "Administración",
   camarero: "Barra",
@@ -109,6 +115,7 @@ const googleIssues: Record<string, string> = {
   expired: "Se ha agotado el plazo del aviso o ha terminado la temporada.",
 };
 const titles = {
+  reminder_choices: "Silenciar recordatorios",
   stop_google_pass: "Desactivar el pase con saldo de Google Wallet",
   retry_google_passes: "Reintentar actualizaciones de Google Wallet",
   resolve_google: "Cerrar incidencia de Google Wallet",
@@ -201,7 +208,7 @@ export function InboxWatcher({
     </button>
   ) : null;
 }
-export function MessagesPanel(props: PanelProps) {
+export function MessagesPanel(props: PanelProps & { refresh: () => void }) {
   const tr = useText();
   const channels = translateLabels(tr, baseChannels);
   const groups = translateLabels(tr, baseGroups);
@@ -221,6 +228,16 @@ export function MessagesPanel(props: PanelProps) {
     titles,
   );
   const [info, tell] = useState("");
+  const [filter, chooseFilter] = useState("all");
+  const [limit, more] = useState(15);
+  const review = new Set(
+    s.stats?.filter((row) => row[2] === "review").map((row) => row[0]),
+  );
+  const campaigns = (s.campaigns ?? []).filter((c) => {
+    if (filter === "review") return review.has(c.id);
+    const reminder = c.segment.startsWith("reminder_");
+    return filter === "all" || (filter === "reminder" ? reminder : !reminder);
+  });
   const pref = s.pref.split(",");
   async function save(e: FormEvent<HTMLFormElement>) {
     const { f, v, all } = fields(e),
@@ -236,6 +253,8 @@ export function MessagesPanel(props: PanelProps) {
     if (action === "retry_google_passes")
       await send({ action }, "Actualizaciones devueltas a la cola");
     if (action === "template") await send({ action, title, body });
+    if (action === "reminder_choices")
+      await send({ action, muted: all("muted") }, tr("Preferencias guardadas"));
     if (
       action === "resolve_mail" ||
       action === "resolve_phone" ||
@@ -333,12 +352,13 @@ export function MessagesPanel(props: PanelProps) {
           [
             "Buzón",
             "Preferencias",
-            ...(admin ? ["Comunicados", "Plantillas"] : []),
+            ...(admin ? ["Comunicados", "Plantillas", "Recordatorios"] : []),
           ],
           tab,
-          show,
+          (i) => navigate(() => show(i), null, "billing"),
         )}
         <div className="padding stack">
+          {tab === 4 && admin && <Reminders {...props} />}
           {tab === 0 && (
             <>
               <div className="line bill-wrap">
@@ -384,6 +404,20 @@ export function MessagesPanel(props: PanelProps) {
                     </small>
                   </div>
                 ))}
+              <div className="bill-record bill-wrap">
+                <div>
+                  <strong>{tr("Recordatorios")}</strong>
+                  <small>
+                    {tr("Tipos silenciados")} · {s.muted_reminders?.length ?? 0}
+                  </small>
+                </div>
+                {button(
+                  "reminder_choices",
+                  "",
+                  "Silenciar recordatorios",
+                  "link",
+                )}
+              </div>
               {s.apple_wallet && (
                 <div className="note stack">
                   <strong>
@@ -632,7 +666,35 @@ export function MessagesPanel(props: PanelProps) {
                   </small>
                 </div>
               )}
-              {s.campaigns.map((c) => (
+              <div className="line bill-wrap">
+                <select
+                  className="ops-select"
+                  aria-label={tr("Envíos y programación")}
+                  value={filter}
+                  onChange={(e) => {
+                    chooseFilter(e.target.value);
+                    more(15);
+                  }}
+                >
+                  <option value="all">
+                    {tr("Todos")} · {s.campaigns.length}
+                  </option>
+                  <option value="manual">{tr("Comunicados")}</option>
+                  <option value="reminder">{tr("Recordatorios")}</option>
+                  <option value="review">
+                    {tr("Para revisar")} · {review.size}
+                  </option>
+                </select>
+                <button
+                  type="button"
+                  className="link"
+                  disabled={busy}
+                  onClick={props.refresh}
+                >
+                  {tr("Actualizar")}
+                </button>
+              </div>
+              {campaigns.slice(0, limit).map((c) => (
                 <article className="bill-record stack" key={c.id}>
                   <div className="line bill-wrap">
                     <strong>{c.title}</strong>
@@ -812,6 +874,15 @@ export function MessagesPanel(props: PanelProps) {
                   {!c.cancelled && button("cancel", c.id, "Retirar", "link")}
                 </article>
               ))}
+              {campaigns.length > limit && (
+                <button
+                  type="button"
+                  className="more"
+                  onClick={() => more(limit + 15)}
+                >
+                  {tr("Mostrar más")} · {limit} / {campaigns.length}
+                </button>
+              )}
               <p className="hint">
                 {tr(
                   "Los totales incluyen todos los envíos. El detalle muestra hasta 150 registros por proveedor y temporada, con prioridad para las incidencias. La aceptación del proveedor es el primer paso. Las confirmaciones de entrega y lectura dependen del operador y del dispositivo.",
@@ -842,6 +913,9 @@ export function MessagesPanel(props: PanelProps) {
       {modal(
         save,
         <>
+          {mode === "reminder_choices" && (
+            <ReminderChoices muted={s.muted_reminders ?? []} />
+          )}
           {["publish", "template"].includes(mode) && (
             <MessageDraft
               key={mode + key}

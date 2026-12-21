@@ -500,6 +500,12 @@ function Workspace() {
         },
       );
       if (
+        module === "messages" &&
+        "action" in change &&
+        change.action === "preview_reminders"
+      )
+        return result;
+      if (
         module === "billing" &&
         "action" in change &&
         (change.action === "estimate" ||
@@ -1282,6 +1288,7 @@ function Workspace() {
             )}
             {screen === 20 && (
               <MessagesPanel
+                refresh={() => setRefresh((r) => r + 1)}
                 data={data}
                 busy={busy}
                 submit={operate}

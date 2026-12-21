@@ -25,7 +25,22 @@ export type PushSettings = {
     current: boolean;
   }[];
 };
+export type ReminderKind = "instalment" | "overdue" | "expiry" | "shift";
+export type ReminderRule = {
+  kind: ReminderKind;
+  lead: number;
+  channels: string;
+  sender: string;
+  enabled: number;
+  last_run: number;
+  next_run: number;
+};
 export type State = {
+  reminders?: {
+    rules: ReminderRule[];
+    stats: [kind: ReminderKind, events: number, people: number, last: number][];
+  };
+  muted_reminders?: ReminderKind[];
   push?: PushSettings;
   push_stats?: [string, string, string, number][];
   pref: string;

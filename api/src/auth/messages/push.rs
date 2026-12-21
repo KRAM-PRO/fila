@@ -235,6 +235,7 @@ pub(super) async fn cleanup(pool: &AnyPool) -> Result<()> {
 
 #[derive(FromRow)]
 struct Item {
+    delivery_id: String,
     org: String,
     app_key: String,
     sealed: String,
@@ -297,7 +298,7 @@ pub(super) async fn step(pool: &AnyPool, v: &Vault, input: &Relay) -> Output {
     let Some((id, attempt, deadline)) = lease else {
         return Ok(Json(Value::Null));
     };
-    let item:Option<Item>=sqlx::query_as("SELECT d.org,e.app_key,e.sealed,w.preview,v.title,v.body FROM push_job j
+    let item:Option<Item>=sqlx::query_as("SELECT j.delivery_id,d.org,e.app_key,e.sealed,w.preview,v.title,v.body FROM push_job j
        JOIN delivery d ON d.id=j.delivery_id JOIN campaign v ON v.id=d.campaign AND v.org=d.org
        JOIN push_device w ON w.id=j.device AND w.org=d.org AND w.uid=d.uid
        JOIN push_endpoint e ON e.fingerprint=w.fingerprint AND e.uid=d.uid
@@ -318,6 +319,14 @@ pub(super) async fn step(pool: &AnyPool, v: &Vault, input: &Relay) -> Output {
         tx.commit().await?;
         return Ok(Json(json!({"skipped":true})));
     };
+    if !reminders::current(&mut tx, &item.delivery_id, stamp).await? {
+        sqlx::query("UPDATE push_job SET status='withdrawn' WHERE id=$1")
+            .bind(&id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        return Ok(Json(json!({"skipped":true})));
+    }
     let subscription: Subscription =
         serde_json::from_slice(&v.open(&item.sealed)?).map_err(fail)?;
     require(destination(&subscription.endpoint))?;

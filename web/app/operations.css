@@ -223,3 +223,69 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+
+.reminder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+}
+.reminder-card {
+  padding: clamp(16px, 2vw, 24px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+  gap: 14px;
+}
+.reminder-card h3,
+.reminder-card p,
+.reminder-preview p {
+  margin: 0;
+}
+.reminder-card p,
+.reminder-preview p {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.reminder-card > p {
+  flex-grow: 1;
+}
+.reminder-icon,
+.reminder-state {
+  color: var(--link);
+  background: var(--soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.reminder-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+}
+.reminder-state {
+  font-size: 12px;
+  padding: 6px 11px;
+  font-weight: 650;
+  border-radius: 30px;
+}
+.reminder-state:not(.on) {
+  background: var(--faint);
+  color: var(--muted);
+}
+.reminder-rule {
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: var(--faint);
+  font-size: 14px;
+}
+.reminder-preview {
+  display: grid;
+  gap: 6px;
+}
+.reminder-card small,
+.reminder-preview small {
+  line-height: 1.5;
+}

@@ -686,3 +686,72 @@ async fn check_batch(c: &mut AnyConnection, org: &str, h: i64) -> Result<()> {
     .await?;
     ensure(n == 0, "Anula primero la remesa en preparación.")
 }
+
+// Use exactly the calendar displayed at checkout. Reservations already
+// covering the next instalment count here until they fail or are cancelled.
+pub(super) async fn reminder_dates(
+    c: &mut AnyConnection,
+    org: &str,
+    yr: i64,
+    only: i64,
+    day: time::Date,
+) -> Result<std::collections::BTreeMap<i64, (time::Date, i64)>> {
+    let season: Season = sqlx::query_as("SELECT * FROM demo_season WHERE org=$1 AND yr=$2")
+        .bind(org)
+        .bind(yr)
+        .fetch_one(&mut *c)
+        .await?;
+    let terms: Vec<Terms> =
+        sqlx::query_as("SELECT * FROM fee_terms WHERE org=$1 AND yr=$2 AND ($3=0 OR household=$3)")
+            .bind(org)
+            .bind(yr)
+            .bind(only)
+            .fetch_all(&mut *c)
+            .await?;
+    let terms = terms
+        .into_iter()
+        .map(|t| (t.household, t))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let pending=sqlx::query_as::<_,(i64,i64)>("SELECT household, CAST(SUM(cents) AS BIGINT) FROM receipt WHERE org=$1 AND yr=$2 AND ($3=0 OR household=$3)
+        AND status IN ('pending','prepared','sent','waiting') GROUP BY household")
+        .bind(org).bind(yr).bind(only).fetch_all(&mut *c).await?.into_iter().collect::<std::collections::BTreeMap<_,_>>();
+    let fees: Vec<Fee> = sqlx::query_as(
+        "SELECT * FROM demo_fee WHERE org=$1 AND yr=$2 AND ($3=0 OR household=$3) AND paid<due",
+    )
+    .bind(org)
+    .bind(yr)
+    .bind(only)
+    .fetch_all(c)
+    .await?;
+    let default = Terms::default();
+    let mut result = std::collections::BTreeMap::new();
+    for f in fees {
+        let t = terms.get(&f.household).unwrap_or(&default);
+        if day
+            < date(if t.opens.is_empty() {
+                &season.starts
+            } else {
+                &t.opens
+            })?
+        {
+            continue;
+        }
+        let reserved = pending.get(&f.household).copied().unwrap_or_default();
+        if f.paid + reserved >= f.due {
+            continue;
+        }
+        let q = quote(t, &season, &f, reserved, day)?;
+        let mut covered = f.paid + reserved;
+        let due = q
+            .schedule
+            .iter()
+            .find_map(|(when, amount)| {
+                covered -= amount;
+                (covered < 0).then_some(when)
+            })
+            .unwrap_or(&q.due_date);
+        let grace = if due == &q.due_date { t.grace } else { 0 };
+        result.insert(f.household, (date(due)?, grace));
+    }
+    Ok(result)
+}

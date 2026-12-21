@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.31/Fila-0.15.31-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.32/Fila-0.15.32-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.31 · BETA</strong>
+  <strong>Filà 0.15.32 · BETA</strong>
   <br>
-  <sub>67,7 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.31/Fila-0.15.31-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.31">Notas de versión</a></sub>
+  <sub>67,8 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.32/Fila-0.15.32-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.32">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -115,7 +115,7 @@ La agenda incluye reservas, entradas, invitaciones, control de aforo, horarios y
 
 El [editor de identidad](docs/produccion.md#identidad-de-la-cábila) permite subir un escudo en imagen o SVG y elegir tipografía, fondos, colores y diseño del carnet. Cada cábila puede personalizar su bienvenida, los tickets, la firma de correo y los informes de asamblea con vista previa. También puede usar su propio dominio de entrada y adaptar los nombres del menú. Hay modos claro y oscuro y menús en castellano, valenciano e inglés. Los formularios siguen en castellano.
 
-El buzón incluye plantillas, avisos de cuota y turnos, programación y preferencias por canal. Con [Web Push](docs/produccion.md#avisos-web-push), cada persona puede recibir avisos con Filà cerrada, elegir si muestra el contenido en la pantalla bloqueada y desvincular un dispositivo a distancia.
+El buzón incluye plantillas, programación y preferencias por canal. Los [recordatorios por temporada](docs/produccion.md#recordatorios-por-temporada) avisan antes de cada vencimiento, cuando un plazo queda pendiente, al acercarse la caducidad de puntos y antes de cada turno. La cábila puede calcular el alcance antes de activarlos y cada persona elige qué avisos silenciar. Con [Web Push](docs/produccion.md#avisos-web-push), cada persona puede recibir avisos con Filà cerrada, elegir si muestra el contenido en la pantalla bloqueada y desvincular un dispositivo a distancia.
 
 Para las campañas de correo puedes elegir [Resend o un relé HTTPS](docs/produccion.md#correo-directo-con-resend). El administrador consulta el estado de los envíos, las referencias del proveedor y las incidencias. Para [SMS y WhatsApp Business](docs/produccion.md#sms-y-whatsapp-business-con-twilio), cada cábila puede elegir Twilio o su propio relé. El formulario muestra una vista previa del mensaje y el panel distingue envío, entrega y lectura cuando el proveedor los confirma. En una pantalla previamente abierta se pueden reservar puntos para canjes sin conexión y conciliar las ventas al recuperar la red. Los lectores USB o Bluetooth pueden escribir el QR como un teclado. La apertura de cajón requiere autorización local.
 

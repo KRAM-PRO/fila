@@ -4,6 +4,7 @@ mod google;
 pub(crate) mod google_pass;
 mod phone;
 mod push;
+mod reminders;
 use super::{ops::*, *};
 use crate::write::ensure;
 use std::collections::BTreeMap as Map;
@@ -15,6 +16,16 @@ struct Template {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Change {
+    PreviewReminders {
+        settings: reminders::Settings,
+    },
+    Reminders {
+        settings: reminders::Settings,
+        confirmed: bool,
+    },
+    ReminderChoices {
+        muted: Vec<String>,
+    },
     Subscribe {
         registration: push::Registration,
     },
@@ -245,7 +256,8 @@ pub async fn tick(pool: &AnyPool) -> Result<()> {
         c.commit().await?;
     }
     google_pass::scan(pool).await?;
-    apple::scan(pool).await
+    apple::scan(pool).await?;
+    reminders::tick(pool).await
 }
 async fn inbox(c: &mut AnyConnection, o: &str, y: i64, uid: &str) -> Result<Value> {
     let rows:Vec<(String,String,String,i64,i64,String)>=sqlx::query_as("SELECT d.id,v.title,v.body,d.instant,d.seen,d.channel FROM delivery d JOIN campaign v ON v.id=d.campaign WHERE d.org=$1 AND v.yr=$2 AND d.uid=$3 AND v.cancelled=0 AND d.status='ready' ORDER BY d.instant DESC LIMIT 300").bind(o).bind(y).bind(uid).fetch_all(c).await?;
@@ -279,6 +291,22 @@ pub(crate) async fn change(
     let r = ops::lock(&mut c, &o, y, &u, input.revision).await?;
     let mut templates: Map<String, Template> = read(&mut c, &o, y, "messages").await?;
     let msg = match input.change {
+        Change::PreviewReminders { settings } => {
+            require(r.admin)?;
+            let preview = reminders::preview(&mut c, &o, y, settings).await?;
+            c.rollback().await?;
+            return Ok(Json(preview));
+        }
+        Change::Reminders {
+            settings,
+            confirmed,
+        } => {
+            require(r.admin)?;
+            reminders::save_rule(&mut c, &o, y, settings, confirmed).await?
+        }
+        Change::ReminderChoices { muted } => {
+            reminders::preferences(&mut c, &o, &u.uid, muted).await?
+        }
         Change::Subscribe { registration } => {
             push::register(&mut c, &vault, &o, y, &u.uid, registration).await?
         }
@@ -537,6 +565,7 @@ pub(crate) async fn overview(
     };
     let mut data =
         json!({"inbox":inbox(c,o,y,&u.uid).await?,"pref":pref,"phone":number,"changed":changed});
+    reminders::overview(c, o, y, &u.uid, r.admin, &mut data).await?;
     push::overview(c, o, y, &u.uid, r.admin, &mut data).await?;
     apple::overview(c, o, y, &u.uid, r.admin, &mut data).await?;
     google_pass::overview(c, o, y, &u.uid, r.admin, &mut data).await?;

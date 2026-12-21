@@ -1208,3 +1208,49 @@ pub(crate) async fn refund(
     })
     .await
 }
+
+// Reuse the same family allocation as the wallet. A transfer keeps its
+// expiry, but only the new owner has a remaining lot to be reminded about.
+pub(super) async fn reminder_expiries(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    only: i64,
+    from: i64,
+    until: i64,
+) -> Result<Vec<(i64, i64)>> {
+    let p = policy(c, o, y).await?;
+    let mut dates:Vec<(i64,i64)>=sqlx::query_as("SELECT DISTINCT l.member,l.expires FROM point_lot l
+        JOIN roster r ON r.org=l.org AND r.yr=l.yr AND r.id=l.member
+        JOIN demo_fee f ON f.org=r.org AND f.yr=r.yr AND f.household=r.household
+        LEFT JOIN fee_terms t ON t.org=f.org AND t.yr=f.yr AND t.household=f.household
+        WHERE l.org=$1 AND l.yr=$2 AND ($3=0 OR l.member=$3) AND r.enabled=1 AND l.remaining>0 AND l.expires>$4 AND l.expires<=$5
+        AND COALESCE(t.recovery,'')<>'debt' AND ($6=0 OR f.paid=f.due)")
+        .bind(o).bind(y).bind(only).bind(from).bind(until).bind(i64::from(p.pending=="block")).fetch_all(&mut *c).await?;
+    #[derive(FromRow)]
+    struct Balance {
+        member: i64,
+        mode: String,
+        expires: i64,
+        reserved: i64,
+        total: i64,
+        #[sqlx(flatten)]
+        fee: Fee,
+    }
+    let balances:Vec<Balance>=sqlx::query_as("SELECT f.*, r.id AS member, w.mode,w.expires,COALESCE(p.reserved,0) AS reserved,
+        (SELECT CAST(COALESCE(SUM(a.reserved),0) AS BIGINT) FROM purse_person a JOIN roster b ON b.org=a.org AND b.yr=a.yr AND b.id=a.member
+         WHERE b.org=f.org AND b.yr=f.yr AND b.household=f.household) AS total
+        FROM purse_family w JOIN demo_fee f ON f.org=w.org AND f.yr=w.yr AND f.household=w.household
+        JOIN roster r ON r.org=w.org AND r.yr=w.yr AND r.household=w.household
+        LEFT JOIN purse_person p ON p.org=r.org AND p.yr=r.yr AND p.member=r.id
+        LEFT JOIN fee_terms t ON t.org=f.org AND t.yr=f.yr AND t.household=f.household
+        WHERE w.org=$1 AND w.yr=$2 AND ($3=0 OR r.id=$3) AND r.enabled=1 AND f.paid=f.due AND f.balance>0
+        AND w.expires>$4 AND w.expires<=$5 AND COALESCE(t.recovery,'')<>'debt'")
+        .bind(o).bind(y).bind(only).bind(from).bind(until).fetch_all(c).await?;
+    for b in balances {
+        if available(&b.fee, &b.mode, b.member, b.reserved, b.total) > 0 {
+            dates.push((b.member, b.expires));
+        }
+    }
+    Ok(dates)
+}

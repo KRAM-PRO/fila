@@ -91,6 +91,7 @@ export function tabs(
       {names.map((t, i) => (
         <button key={i} aria-pressed={i === index} onClick={() => onChange(i)}>
           <TermText text={t} />
+          {i === index && <span className="bill-cursor" aria-hidden />}
         </button>
       ))}
     </div>
