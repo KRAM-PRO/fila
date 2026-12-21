@@ -367,3 +367,58 @@ dialog input::file-selector-button {
     max-width: 44%;
   }
 }
+
+.season-compare .season-switch {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.season-switch [role="group"] {
+  display: flex;
+  padding: 3px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--link) 9%, transparent);
+}
+.season-switch [aria-pressed] {
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 720;
+  padding: 8px 11px;
+}
+.season-switch [aria-pressed="true"] {
+  background: var(--legible);
+  color: #fff;
+}
+.year-row {
+  display: grid;
+  align-items: baseline;
+  grid-template-columns: minmax(0, 0.86fr) repeat(2, minmax(0, 1.12fr));
+  gap: 7px;
+  font-size: clamp(12px, 1.15vw, 15px);
+  font-variant-numeric: tabular-nums;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.year-row > :not(:first-child) {
+  text-align: right;
+}
+.year-row > strong small {
+  display: block;
+  font-size: 11px;
+  font-weight: 560;
+  margin-top: 3px;
+}
+.year-row:last-child {
+  font-weight: 760;
+  color: var(--link);
+  padding-bottom: 0;
+  border: 0;
+}
+.year-row.year-titles {
+  font-size: 11px;
+  font-weight: 740;
+  padding-top: 0;
+}
+.year-row:not(:has(> :nth-child(3))) {
+  grid-template-columns: 1fr 1fr;
+}

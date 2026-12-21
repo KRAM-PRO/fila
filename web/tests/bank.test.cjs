@@ -117,3 +117,24 @@ test("Stripe solo abre enlaces de Checkout para una sesión de prueba", () => {
     /caducado/,
   );
 });
+
+test("Las temporadas distinguen un diario sin asientos de un resultado cero", () => {
+  const { seasonsCsv, yearBook } = require("../.next/checks/model.js");
+  const t = {
+    yr: 2027,
+    members: 15,
+    families: 8,
+    paid: 90000,
+    consumed: 42,
+    posted: 3,
+    income: 4500,
+    expenses: 5021,
+  };
+  const empty = { ...t, yr: 2026, posted: 0, income: 0, expenses: 0 };
+  assert.equal(yearBook(empty), null);
+  assert.equal(yearBook({ ...empty, posted: 2 }).result, 0);
+  assert.equal(yearBook(t).result, -521);
+  const lines = seasonsCsv([t, empty]).split("\r\n");
+  assert.equal(lines[1], "2026 / 2027;15;8;900,00;42;3;45,00;50,21;-5,21");
+  assert.equal(lines[2], "2025 / 2026;15;8;900,00;42;0;;;");
+});

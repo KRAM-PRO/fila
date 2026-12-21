@@ -5,18 +5,19 @@
 <p align="center">
   <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.4/Fila-0.15.4-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <sub><strong>0.15.4 · Versión de prueba</strong> &nbsp;·&nbsp; 62 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Guía de Linux</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.4/Fila-0.15.4-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.4">Notas de versión</a></sub>
+  <strong>Filà 0.15.4 · BETA</strong>
+  <br>
+  <sub>62 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Guía de Linux</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.4/Fila-0.15.4-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.4">Notas de versión</a></sub>
 </p>
 
 <p align="center">
   <a href="#cuotas-y-puntos">Cuotas y puntos</a> ·
   <a href="#barra-y-cocina">Barra y cocina</a> ·
   <a href="#banco-y-tesorería">Banco y tesorería</a> ·
-  <a href="#la-vida-de-la-cábila">La vida de la cábila</a> ·
-  <a href="#licencia">Licencia</a>
+  <a href="#la-vida-de-la-cábila">La vida de la cábila</a>
 </p>
 
-**Filà** reúne el censo, las cuotas familiares, el carnet digital y las ventas de barra. Cada cábila tiene su propio escudo, colores, equipo, calendario y tesorería. Una persona puede pertenecer a varias entidades y mantener saldos y permisos independientes.
+**Filà Beta** reúne el censo, las cuotas familiares, el carnet digital y las ventas de barra. Cada cábila tiene su propio escudo, colores, equipo, calendario y tesorería. Una persona puede pertenecer a varias entidades y mantener saldos y permisos independientes.
 
 La aplicación funciona en móvil y escritorio. Incluye una **demo con 500 socios ficticios** repartidos en tres cábilas y un **piloto vacío** con datos y claves independientes. Hay instaladores para [Linux x86-64](docs/linux.md) y [macOS con Apple Silicon](docs/guia-local.md#empezar-con-el-instalador-de-mac).
 
@@ -44,7 +45,7 @@ El camarero prepara el pedido y lee el QR. Filà comprueba el saldo, la edad y l
 </p>
 
 - **Caja** admite puntos, efectivo, tarjeta simulada y pagos mixtos. Incluye apertura, arqueo, tickets, devoluciones y reposición de existencias.
-- **Invitados** pueden adquirir puntos en la web de prueba o en caja y usar el QR en el móvil o en un ticket de 58 u 80 mm.
+- **Invitados** pueden adquirir puntos en caja o simular la compra en la web de la demo y usar el QR en el móvil o en un ticket de 58 u 80 mm.
 - **Almacén** controla recetas, costes, lotes, caducidades, mínimos, traspasos y mermas por ubicación. Permite comparar proveedores y registrar pedidos, albaranes y fianzas.
 - **Pedidos móviles** permiten consultar la carta y los alérgenos, identificar la mesa por QR y seguir la preparación. La venta de alcohol a menores está bloqueada.
 
@@ -60,17 +61,17 @@ La tesorería puede conciliar un único abono de **100 €** con dos recibos de 
 
 | Función | Qué permite hacer |
 |---|---|
-| [Domiciliaciones y extractos](docs/bancos.md) | Registrar mandatos, preparar remesas SEPA Core de prueba, importar Norma 43 y revisar avisos XML camt.053, camt.054 y pain.002. |
-| [TPV de cuotas](docs/tpv.md) | Elegir Redsys con tarjeta y Bizum o Stripe Checkout con tarjeta, retomar pedidos y comprobar la autorización firmada en el entorno de pruebas. |
+| [Domiciliaciones y extractos](docs/bancos.md) | Registrar mandatos, preparar remesas SEPA Core con envío simulado, importar Norma 43 y revisar avisos XML camt.053, camt.054 y pain.002. |
+| [TPV de cuotas](docs/tpv.md) | La demo permite elegir Redsys con tarjeta y Bizum o Stripe Checkout con tarjeta, retomar pedidos y recibir autorizaciones firmadas en el entorno de pruebas. El piloto mantiene el TPV desactivado. |
 | Contabilidad | Llevar un diario simplificado o por partida doble, controlar presupuestos y deudas, registrar subvenciones y patrocinios y preparar el informe de la asamblea. |
-| Temporadas | Renovar familias, conservar carnets, comparar socios, cuotas, importes cobrados y consumo de puntos y empezar el ejercicio con saldo nuevo. |
+| Temporadas | Renovar familias, conservar carnets y comparar socios, cuotas y puntos consumidos. El código posterior a 0.15.4 añade la comparativa del diario de ingresos y gastos y su exportación a CSV. |
 
 ## La vida de la cábila
 
 <details>
 <summary><strong>Socios, carnets y privacidad</strong></summary>
 
-Altas manuales, invitaciones por enlace o QR, solicitudes con aprobación e importación de Excel o CSV. El carnet admite fotografía, PIN, QR fijo o temporal, bloqueo, reemisión e impresión. Los usuarios pueden consultar el origen y la caducidad de sus puntos, recargar y solicitar transferencias.
+Altas manuales, invitaciones por enlace o QR, solicitudes con aprobación e importación de Excel o CSV. El carnet admite fotografía, PIN, QR fijo o temporal, bloqueo, reemisión e impresión. Los socios pueden consultar el origen y la caducidad de sus puntos, simular recargas y solicitar transferencias. Los pases de Apple Wallet y Google Wallet se configuran con las credenciales de cada emisor.
 
 Cada entidad gestiona campos privados, documentos, autorizaciones de menores y plazos de conservación. Los titulares pueden consultar, exportar o retirar sus respuestas. El acceso admite segundo factor, llaves de acceso compatibles y cierre remoto de sesiones.
 
@@ -90,7 +91,7 @@ La agenda incluye reservas, entradas, invitaciones, control de aforo, horarios y
 
 Cada cábila elige su paleta, sube un escudo en imagen o SVG y adapta los nombres del menú. Hay modos claro y oscuro y menús en castellano, valenciano e inglés. Los formularios siguen en castellano.
 
-El buzón incluye plantillas, avisos de cuota y turnos, programación y preferencias por canal. En una pantalla previamente abierta se pueden reservar puntos para canjes sin conexión y conciliar las ventas al recuperar la red. Se admiten lectores de teclado y un programa local para tickets ESC/POS, visores y cajones.
+El buzón incluye plantillas, avisos de cuota y turnos, programación y preferencias por canal. El correo, los SMS y WhatsApp Business se conectan mediante un relé externo. En una pantalla previamente abierta se pueden reservar puntos para canjes sin conexión y conciliar las ventas al recuperar la red. Se admiten lectores de teclado y un programa local para tickets ESC/POS, visores y cajones.
 
 </details>
 
@@ -100,15 +101,3 @@ El buzón incluye plantillas, avisos de cuota y turnos, programación y preferen
 El equipo central activa módulos, supervisa sesiones e indicadores agregados y presta soporte temporal con autorización y registro de actividad. Las copias locales de SQLite se cifran y se pueden verificar y restaurar en un archivo separado. Se pueden preparar planes por temporada, socio o evento. La facturación de Filà permanece desactivada.
 
 </details>
-
-### Alcance de la versión de prueba
-
-El [informe de validación](docs/validacion.md) recoge los recorridos comprobados. Los ficheros bancarios se procesan localmente y la presentación de remesas es simulada. La demo incluye TPV de cuotas de prueba. Las recargas y los pagos con tarjeta en barra se simulan. El piloto mantiene el TPV desactivado. Apple Wallet, Google Wallet, los envíos externos y los periféricos requieren credenciales o equipos compatibles y validación con cada proveedor.
-
-## Licencia
-
-Filà se publica con una [licencia de código visible y uso no comercial](LICENSE). Puedes consultar, modificar, utilizar y compartir gratuitamente el programa, incluidos los forks, respetando las condiciones de la licencia y conservando los avisos de titularidad y procedencia.
-
-**Solo Kram Sistemas e Integraciones SL puede cobrar por Filà**, por sus versiones derivadas o por servicios específicos como alojamiento, instalación, personalización, mantenimiento y soporte. Esta reserva se mantiene aunque la empresa ofrezca Filà gratuitamente.
-
-Las cábilas y asociaciones pueden gestionar sus propios ingresos, incluidas cuotas, entradas y consumiciones. Los [componentes de terceros](docs/terceros.md) conservan sus respectivas licencias.

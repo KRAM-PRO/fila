@@ -33,7 +33,7 @@ Los números corresponden a [los requisitos acordados](requisitos.md). Las prueb
 | Nº | Función disponible y límites |
 |---|---|
 | 01 | Administración central y varias cábilas en una instalación. Sin SaaS público ni facturación activa. |
-| 02 | Temporadas, renovación, eventos, reservas e indicadores de socios, cuotas y puntos. Comparar gastos de varios ejercicios requiere usar los informes por temporada. |
+| 02 | Temporadas, renovación, eventos, reservas e indicadores de socios, cuotas y puntos. En el código posterior a 0.15.4 se comparan ingresos, gastos y resultado de los asientos registrados por ejercicio. El CSV separa ejercicios sin asientos de resultados cero. Los consumos de invitados cuentan y las anulaciones se excluyen. |
 | 03 | Una cuenta puede trabajar en varias cábilas con funciones y saldos separados. |
 | 04 | Altas, enlaces y QR de invitación, solicitudes, CSV y Excel. El correo de invitación se prepara en el cliente del operador. |
 | 05 | Cuotas individuales y familiares, base, suplementos por adulto y menor, descuento y puntos. Sin un motor de fórmulas arbitrarias o tramos de edad adicionales. |

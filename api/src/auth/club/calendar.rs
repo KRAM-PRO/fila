@@ -18,17 +18,35 @@ pub(super) struct Term {
     paid: i64,
     due: i64,
     consumed: i64,
+    posted: i64,
+    income: i64,
+    expenses: i64,
     events: i64,
 }
 pub(super) async fn summary(c: &mut AnyConnection, org: &str) -> Result<Vec<Term>> {
-    Ok(sqlx::query_as("SELECT a.yr,a.begins,a.finishes,
+    // Only the admin view includes season aggregates. Account families 6 and 7
+    // use exactly the signed debit/credit convention of the treasury balance.
+    Ok(sqlx::query_as("WITH totals AS (
+      SELECT yr,COUNT(*) AS posted,
+        CAST(SUM((CASE WHEN credit LIKE '7%' THEN cents ELSE 0 END)
+                -(CASE WHEN debit LIKE '7%' THEN cents ELSE 0 END)) AS BIGINT) AS income,
+        CAST(SUM((CASE WHEN debit LIKE '6%' THEN cents ELSE 0 END)
+                -(CASE WHEN credit LIKE '6%' THEN cents ELSE 0 END)) AS BIGINT) AS expenses
+      FROM journal WHERE org=$1 AND status='posted' GROUP BY yr
+    )
+    SELECT a.yr,a.begins,a.finishes,
+      COALESCE(t.posted,0) AS posted,COALESCE(t.income,0) AS income,COALESCE(t.expenses,0) AS expenses,
       (SELECT COUNT(*) FROM roster r WHERE r.org=a.org AND r.yr=a.yr AND r.enabled=1) members,
       (SELECT COUNT(*) FROM demo_fee f WHERE f.org=a.org AND f.yr=a.yr) families,
       CAST(coalesce((SELECT sum(f.paid) FROM demo_fee f WHERE f.org=a.org AND f.yr=a.yr),0) AS BIGINT) paid,
       CAST(coalesce((SELECT sum(f.due) FROM demo_fee f WHERE f.org=a.org AND f.yr=a.yr),0) AS BIGINT) due,
-      CAST(coalesce((SELECT sum(-e.points) FROM demo_entry e WHERE e.org=a.org AND e.yr=a.yr AND points<0 AND e.method='Puntos'),0) AS BIGINT) consumed,
+      CAST(COALESCE((SELECT SUM(s.points) FROM sale_ticket s WHERE s.org=a.org AND s.yr=a.yr AND s.voided=0),0)
+         + COALESCE((SELECT SUM(-e.points) FROM demo_entry e
+          WHERE e.org=a.org AND e.yr=a.yr AND e.points<0 AND e.method='Puntos'
+          AND NOT EXISTS (SELECT 1 FROM sale_ticket s WHERE s.org=e.org AND s.yr=e.yr AND s.id=e.request_id)),0)
+        AS BIGINT) AS consumed,
       (SELECT COUNT(*) FROM meeting m WHERE m.org=a.org AND m.yr=a.yr AND m.cancelled=0) events
-      FROM calendar a WHERE org=$1 ORDER BY yr DESC").bind(org).fetch_all(c).await?)
+      FROM calendar a LEFT JOIN totals t ON a.yr=t.yr WHERE a.org=$1 ORDER BY a.yr DESC").bind(org).fetch_all(c).await?)
 }
 pub(super) async fn season(
     c: &mut AnyConnection,

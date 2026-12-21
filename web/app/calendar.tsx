@@ -1,5 +1,6 @@
 import { useState, FormEvent } from "react";
 import {
+  Download,
   CalendarDays,
   CalendarPlus,
   Clock3,
@@ -21,9 +22,12 @@ import {
   number,
   money,
   labelYear,
+  yearBook,
+  seasonsCsv,
   code,
 } from "./model";
 import { Modal, Avatar, SearchBox, matches } from "./common";
+import { download } from "./operations";
 import { Scene } from "./scene";
 const day = (s: string) =>
   new Date(s.slice(0, 10) + "T12:00").toLocaleDateString("es-ES", {
@@ -48,7 +52,17 @@ function following(s: string) {
 }
 function Comparison({ term, terms }: { term: Term; terms: Term[] }) {
   const [yr, choose] = useState(terms[0]?.yr);
-  const other = terms.find((t) => t.yr === yr);
+  const [book, selectBook] = useState(false);
+  const other = terms.find((t) => t.yr === yr) ?? terms[0];
+  const currentBook = yearBook(term),
+    oldBook = other ? yearBook(other) : null;
+  const exportHistory = () => {
+    const history = [term, ...terms].sort((a, b) => b.yr - a.yr);
+    download(
+      new Blob([seasonsCsv(history)], { type: "text/csv;charset=utf-8" }),
+      "temporadas-" + term.yr + ".csv",
+    );
+  };
   const stats = [
     ["members", "Socios activos"],
     ["families", "Cuotas"],
@@ -62,7 +76,7 @@ function Comparison({ term, terms }: { term: Term; terms: Term[] }) {
         {other && (
           <select
             aria-label="Comparar con"
-            value={yr}
+            value={other.yr}
             onChange={(e) => choose(+e.target.value)}
           >
             {terms.map((t) => (
@@ -73,37 +87,106 @@ function Comparison({ term, terms }: { term: Term; terms: Term[] }) {
           </select>
         )}
       </div>
-      <div className="season-cols">
-        {stats.map(([k, label]) => {
-          const format = k === "paid" ? money : number;
-          const diff = term[k] - (other?.[k] || 0);
-          return (
-            <div key={k}>
-              <small>{label}</small>
-              <strong>{format(term[k])}</strong>
-              {other && (
-                <small
-                  className={diff > 0 ? "gain" : diff < 0 ? "season-loss" : ""}
-                >
-                  {diff > 0 ? (
-                    <ArrowUpRight size={14} />
-                  ) : diff < 0 ? (
-                    <ArrowDownRight size={14} />
-                  ) : null}
-                  {diff === 0
-                    ? "Sin cambios"
-                    : (diff > 0 ? "+" : "") + format(diff)}
-                </small>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      {other && (
-        <div className="hint">
-          En {labelYear(yr)} · {other.members} socios · {other.families} cuotas
-          · {money(other.paid)} · {number(other.consumed)} pt
+      <div className="line season-switch">
+        <div role="group" aria-label="Indicadores">
+          <button aria-pressed={!book} onClick={() => selectBook(false)}>
+            Actividad
+          </button>
+          <button aria-pressed={book} onClick={() => selectBook(true)}>
+            Tesorería
+          </button>
         </div>
+        <button
+          className="link"
+          aria-label="Descargar histórico de temporadas en CSV"
+          title="Descargar todas las temporadas en CSV"
+          onClick={exportHistory}
+        >
+          <Download size={15} />
+          CSV
+        </button>
+      </div>
+      {book ? (
+        <>
+          <div className="year-book">
+            <div className="year-row year-titles">
+              <span>Diario</span>
+              <span>{labelYear(term.yr)}</span>
+              {other && <span>{labelYear(other.yr)}</span>}
+            </div>
+            {(
+              [
+                ["income", "Ingresos"],
+                ["expenses", "Gastos"],
+                ["result", "Resultado"],
+              ] as const
+            ).map(([k, label]) => {
+              const diff =
+                currentBook && oldBook ? currentBook[k] - oldBook[k] : null;
+              return (
+                <div key={k} className="year-row">
+                  <span>{label}</span>
+                  <strong>
+                    {currentBook ? money(currentBook[k]) : "—"}
+                    {diff !== null && (
+                      <small>
+                        {diff === 0
+                          ? "Sin cambios"
+                          : (diff > 0 ? "+" : "") + money(diff)}
+                      </small>
+                    )}
+                  </strong>
+                  {other && <span>{oldBook ? money(oldBook[k]) : "—"}</span>}
+                </div>
+              );
+            })}
+          </div>
+          <div className="hint">
+            {!currentBook || (other && !oldBook)
+              ? "La raya indica que ese diario no tiene asientos. "
+              : null}
+            Solo se incluyen asientos registrados. Los movimientos pendientes de
+            integrar se consultan en Tesorería.
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="season-cols">
+            {stats.map(([k, label]) => {
+              const format = k === "paid" ? money : number;
+              const diff = term[k] - (other?.[k] || 0);
+              return (
+                <div key={k}>
+                  <small>{label}</small>
+                  <strong>{format(term[k])}</strong>
+                  {other && (
+                    <small
+                      className={
+                        diff > 0 ? "gain" : diff < 0 ? "season-loss" : ""
+                      }
+                    >
+                      {diff > 0 ? (
+                        <ArrowUpRight size={14} />
+                      ) : diff < 0 ? (
+                        <ArrowDownRight size={14} />
+                      ) : null}
+                      {diff === 0
+                        ? "Sin cambios"
+                        : (diff > 0 ? "+" : "") + format(diff)}
+                    </small>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {other && (
+            <div className="hint">
+              En {labelYear(other.yr)} · {other.members} socios ·{" "}
+              {other.families} cuotas · {money(other.paid)} ·{" "}
+              {number(other.consumed)} pt
+            </div>
+          )}
+        </>
       )}
     </section>
   );
@@ -428,6 +511,7 @@ export function Calendar({
             </section>
           ) : (
             <Comparison
+              key={org.org + "-" + term.yr}
               term={term}
               terms={terms.filter((t) => t.yr !== yr && t.yr <= org.active)}
             />

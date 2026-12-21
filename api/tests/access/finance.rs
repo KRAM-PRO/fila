@@ -97,3 +97,61 @@ async fn expense_approval_has_separate_reviewer_and_scope() {
     assert_eq!(d["finance"]["entries"][0]["status"], "requested");
     assert_eq!(read(&a, "admin").await["finance"]["summary"]["6291"], 450);
 }
+
+#[tokio::test]
+async fn calendar_compares_only_posted_net_amounts_for_each_season_and_club() {
+    let p = init("sqlite::memory:").await.unwrap();
+    common::fixture(&p, "admin", "admin", None).await;
+    common::fixture(&p, "soc", "socio", Some(1)).await;
+    let year = seed::current();
+    for (org, y, d, c, cents, state) in [
+        ("lluna", year - 1, "570", "700", 6000, "posted"),
+        ("lluna", year - 1, "600", "400", 1500, "posted"),
+        ("lluna", year - 1, "629", "570", 1200, "rejected"),
+        ("lluna", year, "6291", "570", 2500, "requested"),
+        ("lluna", year, "572", "741", 10000, "posted"),
+        ("lluna", year, "741", "572", 400, "posted"),
+        ("lluna", year, "629", "570", 2200, "posted"),
+        ("lluna", year, "570", "629", 200, "posted"),
+        ("lluna", year, "600", "629", 1500, "posted"),
+        ("lluna", year, "570", "572", 5000, "posted"),
+        ("alba", year, "572", "700", 55555, "posted"),
+    ] {
+        sqlx::query("INSERT INTO journal(org,yr,id,instant,actor,label,debit,credit,cents,status) VALUES($1,$2,$3,0,'admin','Prueba',$4,$5,$6,$7)")
+           .bind(org).bind(y).bind(Uuid::new_v4().to_string()).bind(d).bind(c).bind(i64::from(cents)).bind(state).execute(&p).await.unwrap();
+    }
+    let a = app(p);
+    let data = read(&a, "admin").await;
+    let terms = &data["club"]["calendar"];
+    for (i, (income, expenses, posted)) in [(9600, 2000, 6), (6000, 1500, 2), (0, 0, 0)]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(terms[i]["yr"], year - i as i64);
+        assert_eq!(terms[i]["income"], income);
+        assert_eq!(terms[i]["expenses"], expenses);
+        assert_eq!(terms[i]["posted"], posted);
+    }
+    assert!(read(&a, "soc").await["club"]["calendar"].is_null());
+    let history = call(
+        &a,
+        &format!("/api/demo/lluna/{}", year - 1),
+        "admin",
+        Value::Null,
+        200,
+    )
+    .await
+    .0;
+    assert_eq!(history["club"]["calendar"], *terms);
+    let total = |group: char| {
+        data["finance"]["summary"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .filter(|(k, _)| k.starts_with(group))
+            .map(|(_, n)| n.as_i64().unwrap())
+            .sum::<i64>()
+    };
+    assert_eq!(-total('7'), 9600);
+    assert_eq!(total('6'), 2000);
+}

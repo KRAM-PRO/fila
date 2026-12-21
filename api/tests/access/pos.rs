@@ -74,13 +74,21 @@ async fn authorized_void_restores_both_ledgers_once() {
     let a = setup().await;
     open(&a).await;
     let body = purchase(&a, false).await;
+    let before = read(&a, "admin").await["club"]["calendar"][0]["consumed"]
+        .as_i64()
+        .unwrap();
     call(&a, &url("lluna"), "bar", body.clone(), 200).await;
+    assert_eq!(
+        read(&a, "admin").await["club"]["calendar"][0]["consumed"],
+        before + 3
+    );
     let refund =
         json!({"action":"refund","id":body["key"],"reason":"Error de prueba","restock":true});
     change(&a, "cash", refund.clone(), 403).await;
     change(&a, "admin", refund.clone(), 200).await;
     change(&a, "admin", refund, 422).await;
     let d = read(&a, "admin").await;
+    assert_eq!(d["club"]["calendar"][0]["consumed"], before);
     assert_eq!(d["pos"]["tills"][0]["expected"], 2000);
     assert_eq!(d["fees"][0]["balance"], 150);
     assert_eq!(d["items"][0]["stock"], 96);

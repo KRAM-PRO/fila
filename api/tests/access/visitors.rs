@@ -51,11 +51,18 @@ async fn visitor_web_ticket_qr_share_balance_and_claim_once() {
     let ticket = change(&a, "cash", json!({"action":"lookup","pass":qr}), 200).await;
     assert_eq!(qr, &ticket["pass"]);
     call(&a, session, "", json!({"pass":qr}), 422).await;
+    let before = read(&a, "admin").await["club"]["calendar"][0]["consumed"]
+        .as_i64()
+        .unwrap();
     let s = sale(qr, "agua");
     call(&a, &url("lluna"), "bar", s.clone(), 200).await;
     call(&a, &url("lluna"), "bar", s.clone(), 200).await;
     let web = call(&a, url_public, "", json!({"pass":qr}), 200).await.0;
     assert_eq!(web["balance"], 19);
+    assert_eq!(
+        read(&a, "admin").await["club"]["calendar"][0]["consumed"],
+        before + 1
+    );
     assert!(!web.to_string().contains("example.invalid"));
     change(&a, "guest", json!({"action":"link","pass":qr}), 200).await;
     change(&a, "guest", json!({"action":"link","pass":qr}), 403).await;
@@ -71,6 +78,10 @@ async fn visitor_web_ticket_qr_share_balance_and_claim_once() {
     );
     let rev = read(&a, "admin").await["revision"].clone();
     call(&a,&format!("/api/pos/lluna/{}",seed::current()),"admin",json!({"revision":rev,"change":{"action":"refund","id":s["key"],"reason":"Error en barra","restock":true}}),200).await;
+    assert_eq!(
+        read(&a, "admin").await["club"]["calendar"][0]["consumed"],
+        before
+    );
     assert_eq!(
         call(&a, url_public, "", json!({"pass":qr}), 200).await.0["balance"],
         20

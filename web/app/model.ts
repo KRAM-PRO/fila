@@ -163,6 +163,9 @@ export type Term = {
   paid: number;
   due: number;
   consumed: number;
+  posted: number;
+  income: number;
+  expenses: number;
   events: number;
 };
 export type Meeting = {
@@ -198,3 +201,38 @@ export type ClubProps = {
   busy: boolean;
   submit: (body: object, msg: string, year?: number) => Promise<void>;
 };
+
+export function yearBook(t: Term) {
+  return t.posted > 0
+    ? {
+        income: t.income,
+        expenses: t.expenses,
+        result: t.income - t.expenses,
+      }
+    : null;
+}
+
+export function seasonsCsv(terms: Term[]) {
+  const euros = (n: number) => (n / 100).toFixed(2).replace(".", ",");
+  const rows = terms.map((t) => {
+    const f = yearBook(t);
+    return [
+      labelYear(t.yr),
+      t.members,
+      t.families,
+      euros(t.paid),
+      t.consumed,
+      t.posted,
+      ...(f
+        ? [euros(f.income), euros(f.expenses), euros(f.result)]
+        : ["", "", ""]),
+    ].join(";");
+  });
+  return (
+    "\ufeff" +
+    [
+      "Temporada;Socios activos;Cuotas;Cuotas cobradas (EUR);Consumo (pt);Asientos;Ingresos (EUR);Gastos (EUR);Resultado (EUR)",
+      ...rows,
+    ].join("\r\n")
+  );
+}
