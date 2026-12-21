@@ -29,6 +29,7 @@ for (const file of [
   "fila.service",
   "nginx.conf",
   "canales.mjs",
+  "twilio.mjs",
   "fila-canales.service",
   "fila-canales.timer",
   "Dependencias.txt",

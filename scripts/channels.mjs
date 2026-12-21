@@ -1,5 +1,7 @@
+import { credentials, exchange } from "./twilio.mjs";
 // Operator-only worker. The queue keeps the original driver for each campaign.
 import { setTimeout as delay } from "node:timers/promises";
+const twilio = credentials(process.env.FILA_TWILIO_KEYS);
 const {
   FILA_RELAY_KEY: key,
   FILA_RELAY_URL: endpoint,
@@ -20,7 +22,7 @@ const relay = !!(token && endpoint && https(endpoint));
 if (
   !key ||
   key.length < 32 ||
-  (!relay && !resend) ||
+  (!relay && !resend && !twilio) ||
   (!!(token || endpoint) && !relay) ||
   (resend && !/^re_[a-zA-Z0-9_-]+$/.test(resend))
 )
@@ -103,38 +105,38 @@ async function mail(message) {
   ].includes(issue);
 }
 
-// One failure must not block an independent channel. Messages and credentials
-// must never be copied into service logs.
-let directOpen = !!resend,
-  relayOpen = relay,
-  paused = false;
-for (let n = 0; n < 100 && (directOpen || relayOpen); n++) {
-  if (directOpen && (!relayOpen || n % 2 === 0)) {
-    const message = await job({ driver: "resend" });
-    if (!message) {
-      directOpen = false;
-      continue;
-    }
-    if (message.skipped) continue;
-    if (!(await mail(message))) {
-      directOpen = false;
-      paused = true;
-    }
-    await delay(500);
-  } else {
-    const message = await job({});
-    if (!message) {
-      relayOpen = false;
-      continue;
-    }
-    if (message.driver) throw Error("Ruta de comunicación no válida.");
-    const r = await submit(endpoint, token, message.id, message);
-    await job({ id: message.id, accepted: !!r?.ok });
-    if (!r?.ok) {
-      relayOpen = false;
-      paused = true;
+// Alternate channels so a large campaign cannot starve independent queues.
+// An empty queue or a provider error removes that driver for this run.
+const drivers = [
+  ...(resend ? ["resend"] : []),
+  ...(relay ? [""] : []),
+  ...(twilio ? ["twilio", "twilio_status"] : []),
+];
+let paused = false;
+for (let n = 0; n < 100 && drivers.length; n++) {
+  const driver = drivers.shift();
+  const message = await job(driver ? { driver } : {});
+  if (!message) continue;
+  let proceed = true;
+  if (!message.skipped) {
+    if ((message.driver || "") !== driver || !uuid.test(message.id))
+      throw Error("Ruta de comunicación no válida.");
+    if (driver === "resend") {
+      proceed = await mail(message);
+      await delay(500);
+    } else if (driver) {
+      const ack = await exchange(message, twilio);
+      await job(ack);
+      proceed = !["limited", "configuration", "unknown"].includes(ack.issue);
+      await delay(250);
+    } else {
+      const r = await submit(endpoint, token, message.id, message);
+      await job({ id: message.id, accepted: !!r?.ok });
+      proceed = !!r?.ok;
     }
   }
+  if (proceed) drivers.push(driver);
+  else paused = true;
 }
 if (paused) {
   console.error(

@@ -1,6 +1,7 @@
 import { FormEvent, useState, useEffect } from "react";
 import { Mail, Check, Bell } from "lucide-react";
 import { api, Data, when } from "./model";
+import { MessageDraft } from "./message-draft";
 import type { Letter } from "./messages-model";
 import {
   PanelProps,
@@ -38,6 +39,9 @@ const statuses: Record<string, string> = {
   withdrawn: "Retirados",
   sending: "En proceso",
   accepted: "Aceptados por el proveedor",
+  sent: "Enviados al operador",
+  delivered: "Entregados",
+  read: "Leídos",
   review: "Para revisar",
   reviewed: "Revisados",
 };
@@ -55,12 +59,24 @@ const issues: Record<string, string> = {
   sender: "El remitente ya no está habilitado",
   recipient: "Dirección de correo no admitida",
 };
+const phoneIssues: Record<string, string> = {
+  route: "La ruta de la cábila ha cambiado. El mensaje no se envió.",
+  number: "Número incorrecto o prefijo no autorizado.",
+  unknown:
+    "Sin confirmación del proveedor. Consulta Twilio antes de repetir el comunicado.",
+  configuration: "Comprueba la clave de Twilio y sus permisos.",
+  invalid: "Revisa el remitente, el destino y el contenido del aviso.",
+  limited: "La cuenta alcanzó el límite de solicitudes.",
+  lookup: "No se pudo actualizar el estado. Se muestra el último recibido.",
+  undelivered: "El proveedor informó de un fallo de entrega.",
+};
 const titles = {
   publish: "Nuevo comunicado",
   template: "Nueva plantilla",
   preferences: "Mis preferencias",
   cancel: "Retirar comunicado",
   resolve_mail: "Cerrar incidencia de correo",
+  resolve_phone: "Cerrar incidencia de Twilio",
   remove: "Eliminar plantilla",
 };
 
@@ -154,11 +170,19 @@ export function MessagesPanel(props: PanelProps) {
       body = v("body"),
       channels = all("channels");
     if (action === "template") await send({ action, title, body });
-    if (action === "resolve_mail")
+    if (action === "resolve_mail" || action === "resolve_phone")
       await send({ action, id: key, note: v("note") }, "Revisión guardada");
     if (action === "publish") {
       const delivery = v("mail");
       if (delivery === "direct" || delivery === "relay") channels.push("email");
+      const route = (channel: string) => {
+        const method = v(channel);
+        if (!method || method === "none") return "";
+        channels.push(channel);
+        return method === "relay" ? "" : method;
+      };
+      const sms_route = route("sms"),
+        whatsapp_route = route("whatsapp");
       await send(
         {
           action,
@@ -166,6 +190,9 @@ export function MessagesPanel(props: PanelProps) {
           body,
           channels,
           sender: delivery === "direct" ? s.sender : "",
+          sms_route,
+          whatsapp_route,
+          confirm_phone: f.has("confirm_phone"),
           automatic: f.has("automatic"),
           segment: v("segment"),
           due: v("due") ? Math.floor(Date.parse(v("due")) / 1000) : 0,
@@ -304,6 +331,23 @@ export function MessagesPanel(props: PanelProps) {
                   )}
                 </div>
               )}
+              {s.twilio && (
+                <div className="bill-record stack">
+                  <strong>
+                    Twilio ·{" "}
+                    {[
+                      s.twilio.sms && "SMS",
+                      s.twilio.whatsapp && "WhatsApp Business",
+                    ]
+                      .filter(Boolean)
+                      .join(" y ")}
+                  </strong>
+                  <small>
+                    Prefijos permitidos · {s.twilio.prefixes.join(", ")}. Elige
+                    el proveedor al redactar cada comunicado.
+                  </small>
+                </div>
+              )}
               {s.campaigns.map((c) => (
                 <article className="bill-record stack" key={c.id}>
                   <div className="line bill-wrap">
@@ -327,6 +371,15 @@ export function MessagesPanel(props: PanelProps) {
                       .map((k) => channels[k])
                       .join(" · ")}
                   </small>
+                  {c.channels.split(",").includes("sms") && (
+                    <small>SMS · {c.sms_route ? "Twilio" : "Relé HTTPS"}</small>
+                  )}
+                  {c.channels.split(",").includes("whatsapp") && (
+                    <small>
+                      WhatsApp Business ·{" "}
+                      {c.whatsapp_route ? "Twilio" : "Relé HTTPS"}
+                    </small>
+                  )}
                   {c.channels.split(",").includes("email") && (
                     <small>
                       {c.sender
@@ -401,14 +454,47 @@ export function MessagesPanel(props: PanelProps) {
                         )}
                     </details>
                   )}
+                  {s.phone_deliveries?.some((a) => a[0] === c.id) && (
+                    <details>
+                      <summary>Seguimiento de SMS y WhatsApp</summary>
+                      {s.phone_deliveries
+                        .filter((a) => a[0] === c.id)
+                        .map(([, id, ch, state, issue, reference, name]) => (
+                          <div className="bill-record stack" key={id}>
+                            <strong>
+                              {name} · {channels[ch]} · {statuses[state]}
+                            </strong>
+                            {reference ? (
+                              <small>Referencia de Twilio · {reference}</small>
+                            ) : (
+                              <small>Envío de Filà · {id}</small>
+                            )}
+                            {!!issue && (
+                              <span>
+                                {phoneIssues[issue] ||
+                                  "Revisar con el proveedor"}
+                              </span>
+                            )}
+                            {state === "review" &&
+                              button(
+                                "resolve_phone",
+                                id,
+                                "Cerrar incidencia",
+                                "link",
+                              )}
+                          </div>
+                        ))}
+                    </details>
+                  )}
                   {!c.cancelled && button("cancel", c.id, "Retirar", "link")}
                 </article>
               ))}
               <p className="hint">
-                Los totales incluyen todos los envíos. El detalle de correo
-                directo muestra hasta 150 registros de la temporada y prioriza
-                las incidencias. La aceptación del proveedor no confirma la
-                entrega en el buzón ni la lectura.
+                Los totales incluyen todos los envíos. El detalle muestra hasta
+                150 registros por proveedor y temporada, con prioridad para las
+                incidencias. La aceptación del proveedor es el primer paso. Las
+                confirmaciones de entrega y lectura dependen del operador y del
+                dispositivo.
               </p>
             </>
           )}
@@ -436,19 +522,12 @@ export function MessagesPanel(props: PanelProps) {
         save,
         <>
           {["publish", "template"].includes(mode) && (
-            <>
-              {input("Título", "title", tpl?.title || "")}
-              <label>
-                Mensaje
-                <textarea
-                  name="body"
-                  maxLength={1600}
-                  rows={4}
-                  defaultValue={tpl?.body}
-                  required
-                />
-              </label>
-            </>
+            <MessageDraft
+              key={mode + key}
+              template={tpl}
+              publish={mode === "publish"}
+              twilio={s.twilio}
+            />
           )}
           {mode === "publish" && (
             <>
@@ -487,7 +566,11 @@ export function MessagesPanel(props: PanelProps) {
           {["publish", "preferences"].includes(mode) && (
             <>
               {Object.entries(channels)
-                .filter(([k]) => mode !== "publish" || k !== "email")
+                .filter(
+                  ([k]) =>
+                    mode !== "publish" ||
+                    !["email", "sms", "whatsapp"].includes(k),
+                )
                 .map(([k, label]) =>
                   check(
                     label,
@@ -506,19 +589,23 @@ export function MessagesPanel(props: PanelProps) {
                     true,
                   )}
                   <p className="hint">
-                    Autorizo los canales seleccionados para esta cábila. Puedo
-                    retirar el permiso desmarcándolos.
+                    Autorizo a {props.org.label} a enviarme avisos por los
+                    canales seleccionados. Para SMS y WhatsApp Business indico
+                    mi número con prefijo internacional. Puedo retirar cada
+                    permiso desmarcándolo. Si cambio de número, se retiran los
+                    mensajes pendientes al anterior.
                   </p>
                 </>
               )}
             </>
           )}
-          {mode === "resolve_mail" && (
+          {(mode === "resolve_mail" || mode === "resolve_phone") && (
             <>
               <p>
-                Contrasta el identificador de envío con Resend antes de cerrar
-                la incidencia. El cierre queda registrado y no reenvía el
-                correo.
+                Revisa el envío en{" "}
+                {mode === "resolve_mail" ? "Resend" : "Twilio"} antes de cerrar
+                la incidencia. El cierre queda registrado y conserva el
+                historial sin reenviar el mensaje.
               </p>
               <small style={{ overflowWrap: "anywhere" }}>{key}</small>
               <label>

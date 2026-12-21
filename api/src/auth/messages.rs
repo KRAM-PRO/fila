@@ -1,4 +1,5 @@
 pub(super) mod direct;
+mod phone;
 use super::{ops::*, *};
 use crate::write::ensure;
 use std::collections::BTreeMap as Map;
@@ -30,9 +31,19 @@ pub(crate) enum Change {
         automatic: bool,
         #[serde(default)]
         sender: String,
+        #[serde(default)]
+        sms_route: String,
+        #[serde(default)]
+        whatsapp_route: String,
+        #[serde(default)]
+        confirm_phone: bool,
     },
     Cancel {
         id: String,
+    },
+    ResolvePhone {
+        id: String,
+        note: String,
     },
     ResolveMail {
         id: String,
@@ -53,6 +64,8 @@ struct Campaign {
     segment: String,
     automatic: String,
     sender: String,
+    sms_route: String,
+    whatsapp_route: String,
     due: i64,
     cancelled: i64,
 }
@@ -122,7 +135,12 @@ async fn deliver(c: &mut AnyConnection, v: &Campaign) -> Result<()> {
             } else {
                 "queued"
             };
-            sqlx::query("INSERT INTO delivery(org,uid,campaign,id,channel,status,instant) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING").bind(&v.org).bind(&t.uid).bind(&v.id).bind(id()).bind(channel).bind(status).bind(now()).execute(&mut *c).await?;
+            let route = match channel {
+                "sms" => v.sms_route.as_str(),
+                "whatsapp" => v.whatsapp_route.as_str(),
+                _ => "",
+            };
+            sqlx::query("INSERT INTO delivery(org,uid,campaign,id,channel,status,instant,twilio_route) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING").bind(&v.org).bind(&t.uid).bind(&v.id).bind(id()).bind(channel).bind(status).bind(now()).bind(route).execute(&mut *c).await?;
         }
     }
     if v.automatic.is_empty() {
@@ -188,18 +206,35 @@ pub(crate) async fn change(
             let mobile = accepts(&pref, "sms") || accepts(&pref, "whatsapp");
             let number = if mobile {
                 ensure(
-                    phone.starts_with('+')
-                        && (9..=16).contains(&phone.len())
-                        && phone[1..].bytes().all(|n| n.is_ascii_digit()),
+                    phone::international(&phone),
                     "Indica teléfono internacional con prefijo.",
                 )?;
                 vault.seal(phone.as_bytes())?
             } else {
                 String::new()
             };
+            // Never redirect pending phone messages to a newly supplied number.
+            if mobile {
+                let prior: Option<String> =
+                    sqlx::query_scalar("SELECT phone FROM contact_opt WHERE org=$1 AND uid=$2")
+                        .bind(&o)
+                        .bind(&u.uid)
+                        .fetch_optional(&mut *c)
+                        .await?;
+                if let Some(old) = prior.filter(|v| !v.is_empty())
+                    && vault.open(&old)?.as_slice() != phone.as_bytes()
+                {
+                    sqlx::query("UPDATE delivery SET status='withdrawn' WHERE org=$1 AND uid=$2 AND channel IN ('sms','whatsapp') AND status='queued'")
+                        .bind(&o).bind(&u.uid).execute(&mut *c).await?;
+                }
+            }
             sqlx::query("INSERT INTO contact_opt VALUES($1,$2,$3,$4,$5) ON CONFLICT(org,uid) DO UPDATE SET channels=excluded.channels,phone=excluded.phone,changed=excluded.changed").bind(&o).bind(&u.uid).bind(&pref).bind(number).bind(now()).execute(&mut *c).await?;
             sqlx::query("UPDATE delivery SET status='withdrawn' WHERE org=$1 AND uid=$2 AND status IN ('queued','ready') AND (','||$3||',') NOT LIKE ('%,'||channel||',%') AND (channel<>'inbox' OR seen=0)").bind(&o).bind(&u.uid).bind(&pref).execute(&mut *c).await?;
             format!("Preferencias de comunicación · {pref}")
+        }
+        Change::ResolvePhone { id, note } => {
+            require(r.admin)?;
+            phone::resolve(&mut c, &o, y, &id, &note).await?
         }
         Change::ResolveMail { id, note } => {
             require(r.admin)?;
@@ -242,6 +277,9 @@ pub(crate) async fn change(
             segment,
             automatic,
             sender,
+            sms_route,
+            whatsapp_route,
+            confirm_phone,
         } => {
             require(r.admin)?;
             content(&title, &body)?;
@@ -264,6 +302,8 @@ pub(crate) async fn change(
             }
             let v = Campaign {
                 sender,
+                sms_route,
+                whatsapp_route,
                 title,
                 body,
                 org: o.clone(),
@@ -275,18 +315,33 @@ pub(crate) async fn change(
                 cancelled: 0,
                 automatic: if automatic { "watch".into() } else { "".into() },
             };
-            sqlx::query("INSERT INTO campaign(org,yr,id,title,body,segment,channels,due,created,automatic,sender) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)").bind(&o).bind(y).bind(&v.id).bind(&v.title).bind(&v.body).bind(&v.segment).bind(&v.channels).bind(v.due).bind(now()).bind(&v.automatic).bind(&v.sender).execute(&mut *c).await?;
+            ensure(
+                (v.sms_route.is_empty() && v.whatsapp_route.is_empty()) || confirm_phone,
+                "Confirma el envío por Twilio con las tarifas de la cuenta configurada.",
+            )?;
+            phone::validate(&mut c, &v).await?;
+            sqlx::query("INSERT INTO campaign(org,yr,id,title,body,segment,channels,due,created,automatic,sender,sms_route,whatsapp_route) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)").bind(&o).bind(y).bind(&v.id).bind(&v.title).bind(&v.body).bind(&v.segment).bind(&v.channels).bind(v.due).bind(now()).bind(&v.automatic).bind(&v.sender).bind(&v.sms_route).bind(&v.whatsapp_route).execute(&mut *c).await?;
             if v.due <= now() {
                 deliver(&mut c, &v).await?
             }
             format!(
-                "Comunicado · {} · {}{}",
+                "Comunicado · {} · {}{}{}{}",
                 v.id,
                 v.segment,
                 if v.sender.is_empty() {
                     ""
                 } else {
                     " · Resend"
+                },
+                if v.sms_route.is_empty() {
+                    ""
+                } else {
+                    " · SMS Twilio"
+                },
+                if v.whatsapp_route.is_empty() {
+                    ""
+                } else {
+                    " · WhatsApp Twilio"
                 }
             )
         }
@@ -355,6 +410,7 @@ pub(crate) async fn overview(
         data["campaigns"] = json!(campaigns);
         data["stats"] = json!(stats);
         direct::overview(c, o, y, &mut data).await?;
+        phone::overview(c, o, y, &mut data).await?;
     }
     Ok(data)
 }
@@ -376,6 +432,7 @@ pub(crate) struct Relay {
     reference: String,
     issue: String,
     pause: i64,
+    receipt: String,
 }
 pub(crate) async fn relay(
     State(pool): State<AnyPool>,
@@ -392,6 +449,9 @@ pub(crate) async fn relay(
                     .is_ok_and(|s| digest(s) == digest(&format!("Bearer {key}")))
             }),
     )?;
+    if matches!(input.driver.as_str(), "twilio" | "twilio_status") {
+        return phone::step(&pool, &vault, &input).await;
+    }
     if input.driver == "resend" {
         return direct::step(&pool, &input).await;
     }
@@ -400,7 +460,7 @@ pub(crate) async fn relay(
     let stamp = now();
     if !input.id.is_empty() {
         let n =
-            sqlx::query("UPDATE delivery SET status=$2,retry=$3 WHERE id=$1 AND status='sending' AND (channel<>'email' OR campaign IN (SELECT id FROM campaign WHERE sender=''))")
+            sqlx::query("UPDATE delivery SET status=$2,retry=$3 WHERE id=$1 AND status='sending' AND twilio_route='' AND (channel<>'email' OR campaign IN (SELECT id FROM campaign WHERE sender=''))")
                 .bind(&input.id)
                 .bind(if input.accepted { "accepted" } else { "queued" })
                 .bind(stamp + 300)
@@ -411,7 +471,7 @@ pub(crate) async fn relay(
         c.commit().await?;
         return Ok(Json(json!({"ok":true})));
     }
-    let row:Option<(String,String,String,String)>=sqlx::query_as("UPDATE delivery SET status='sending',tries=tries+1,retry=$2 WHERE id=(SELECT d.id FROM delivery d JOIN campaign v ON v.id=d.campaign JOIN org_policy p ON p.org=d.org JOIN club b ON b.org=d.org JOIN contact_opt t ON t.org=d.org AND t.uid=d.uid WHERE d.status IN ('sending','queued') AND d.retry<=$1 AND (d.channel<>'email' OR v.sender='') AND p.paused=0 AND v.cancelled=0 AND v.yr=b.active AND (','||t.channels||',') LIKE ('%,'||d.channel||',%') ORDER BY d.instant,d.id LIMIT 1) AND retry<=$1 RETURNING id,org,uid,channel").bind(stamp).bind(stamp+120).fetch_optional(&mut *c).await?;
+    let row:Option<(String,String,String,String)>=sqlx::query_as("UPDATE delivery SET status='sending',tries=tries+1,retry=$2 WHERE id=(SELECT d.id FROM delivery d JOIN campaign v ON v.id=d.campaign JOIN org_policy p ON p.org=d.org JOIN club b ON b.org=d.org JOIN contact_opt t ON t.org=d.org AND t.uid=d.uid WHERE d.status IN ('sending','queued') AND d.twilio_route='' AND d.retry<=$1 AND (d.channel<>'email' OR v.sender='') AND p.paused=0 AND v.cancelled=0 AND v.yr=b.active AND (','||t.channels||',') LIKE ('%,'||d.channel||',%') ORDER BY d.instant,d.id LIMIT 1) AND twilio_route='' AND status IN ('sending','queued') AND retry<=$1 RETURNING id,org,uid,channel").bind(stamp).bind(stamp+120).fetch_optional(&mut *c).await?;
     let Some((id, org, _uid, channel)) = row else {
         return Ok(Json(Value::Null));
     };

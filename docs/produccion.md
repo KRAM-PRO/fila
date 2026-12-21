@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.11 Beta
+# Servicios de producción · Filà 0.15.12 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -294,7 +294,7 @@ Crear el enlace no envía el mensaje. La aceptación del proveedor se muestra al
 
 ## Correo, SMS, WhatsApp y avisos de Wallet
 
-El buzón de Filà es interno. Para las campañas por correo puedes habilitar Resend, un relé HTTPS propio o ambos. SMS, WhatsApp Business y las actualizaciones de Wallet utilizan el relé. Cada destinatario elige sus canales en **Comunicaciones → Preferencias**. El canal externo empieza desactivado para el usuario.
+El buzón de Filà es interno. Para las campañas por correo puedes habilitar Resend, un relé HTTPS propio o ambos. Para SMS y WhatsApp Business puedes elegir Twilio o el relé. Las actualizaciones de Wallet siguen utilizando el relé. Cada destinatario elige sus canales en **Comunicaciones → Preferencias**. El canal externo empieza desactivado para el usuario.
 
 ### Preparar el servidor de comunicaciones
 
@@ -303,7 +303,7 @@ Configura el dominio HTTPS y crea dos archivos privados propiedad de `root` con 
 | Archivo | Qué contiene |
 |---|---|
 | `/etc/fila/cola.env` | `FILA_RELAY_KEY` con una clave aleatoria de al menos 32 caracteres compartida por el servidor y el proceso de envíos. Puede incluir la lista de remitentes autorizados. |
-| `/etc/fila/canales.env` | Credenciales del proveedor de correo o del relé. Solo las necesita el proceso de envíos. |
+| `/etc/fila/canales.env` | Credenciales de Resend, Twilio o del relé. Solo las necesita el proceso de envíos. |
 
 Mantén la ruta `/api/relay` restringida a la interfaz local. La plantilla de Nginx la bloquea para los visitantes.
 
@@ -322,9 +322,35 @@ FILA_RESEND_SENDERS='{"la-estrella":"avisos@estrella.ejemplo.es","la-torre":"jun
 
 Cada correo va a una única cuenta con el canal autorizado. Filà envía texto sin formato, añade la firma configurada y excluye las fichas de menores del envío externo. Una campaña conserva el remitente elegido. Los correos que estaban en cola para el relé siguen por el relé. Si vas a cambiar el remitente, revisa antes las campañas automáticas y programadas.
 
+### SMS y WhatsApp Business con Twilio
+
+La salida directa por teléfono es opcional. **Cada publicación puede generar cargos** en la cuenta que configure el operador. Los canales se habilitan por separado y las campañas que ya están en la cola conservan el proveedor elegido al publicarse.
+
+1. Prepara la cuenta de [Twilio](https://www.twilio.com/docs/messaging/api/message-resource) y el remitente que corresponda a cada canal. Para SMS utiliza un número de salida habilitado. Para [WhatsApp Business](https://www.twilio.com/docs/whatsapp/api) registra el remitente y consigue la aprobación de una [plantilla de texto con dos variables](https://www.twilio.com/docs/content/send-templates-created-with-the-content-template-builder). Filà envía el título en `{{1}}` y el mensaje en `{{2}}`. El texto fijo debe identificar a la organización y explicar el aviso.
+2. En `/etc/fila/cola.env` conserva `FILA_RELAY_KEY` y añade un mapa por identificador de cábila. Sustituye todos los campos entre ángulos. El ejemplo autoriza destinos que comienzan por `+34`. El número de salida debe incluir el prefijo internacional, sin espacios ni la palabra `whatsapp`.
+
+```ini
+FILA_TWILIO_ROUTES='{"la-estrella":{"account":"<Account SID AC>","prefixes":["+34"],"sms":"<numero-SMS>","whatsapp":"<numero-WhatsApp>","template":"<Content SID HX>","text":"La Estrella informa. Actividad {{1}}. Detalles del turno {{2}}. Gracias por participar."}}'
+```
+
+Copia en `text` el texto exacto de la plantilla aprobada para que la vista previa coincida con el mensaje. Si solo utilizas SMS, omite `whatsapp`, `template` y `text`. Para usar exclusivamente WhatsApp omite `sms`. Utiliza una lista de prefijos ajustada a tus destinatarios.
+
+3. Genera una [clave de API de Twilio](https://www.twilio.com/docs/usage/requests-to-twilio) con permisos para crear y consultar mensajes. Introduce el SID de cuenta como clave del mapa y el SID de clave y su secreto como valores en `/etc/fila/canales.env`. Puedes añadir una entrada por cuenta. El secreto permanece en el proceso de envíos.
+
+```ini
+FILA_TWILIO_KEYS='{"<Account SID AC>":{"key":"<API Key SID SK>","secret":"<secreto-de-la-clave>"}}'
+```
+
+4. Sigue [Activar los envíos](#activar-los-envíos). Cada destinatario debe activar explícitamente SMS o WhatsApp Business para la cábila y guardar su número en **Comunicaciones → Preferencias**. El teléfono se conserva cifrado. Si cambia, se retiran los mensajes que estaban en cola para el anterior. La ficha de un menor solo admite el buzón interno.
+5. En **Comunicaciones → Comunicados → Redactar** elige la audiencia y selecciona Twilio para el canal deseado. Revisa la vista previa, la programación y la autorización de coste antes de guardar. El SMS incluye título y contenido, con un máximo conjunto de 1600 caracteres. Los mensajes largos pueden dividirse en segmentos facturables. WhatsApp usa una sola línea en cada variable y admite hasta 1024 caracteres con el texto de la plantilla.
+
+**Seguimiento de SMS y WhatsApp** muestra el último estado comunicado por el proveedor. Un mensaje aceptado puede seguir en cola y un mensaje enviado al operador puede carecer de confirmación de entrega. Filà consulta cada referencia hasta diez veces durante las primeras 24 horas. La lectura depende de los ajustes del destinatario en WhatsApp. Consulta la [lista de estados de Twilio](https://www.twilio.com/docs/messaging/api/message-resource#message-status-values) para interpretar los acuses.
+
+Si se interrumpe una petición de envío, busca el mensaje en la consola del proveedor antes de volver a publicarlo. Filà deja las respuestas ambiguas para revisión manual. **Cerrar incidencia** registra la resolución y conserva el historial sin reenviar. Revisa los avisos programados antes de cambiar de cuenta, remitente, plantilla o prefijos. Un cambio en esos datos detiene los envíos afectados para revisión.
+
 ### Relé HTTPS del operador
 
-En `/etc/fila/canales.env` añade `FILA_RELAY_URL` con la URL HTTPS del relé y `FILA_RELAY_TOKEN` con su token privado. Omite las dos variables si solo usas Resend.
+En `/etc/fila/canales.env` añade `FILA_RELAY_URL` con la URL HTTPS del relé y `FILA_RELAY_TOKEN` con su token privado. Omite las dos variables si solo usas los proveedores directos.
 
 El relé recibe POST JSON con `id`, `org`, `channel`, `to`, `title` y `body`. Admite los canales `email`, `sms`, `whatsapp` y `wallet`. En Wallet el destino es `cabila:numeroSocio`. El relé debe resolver el pase correspondiente. Autentica la cabecera `Authorization: Bearer` y evita reenvíos con `Idempotency-Key`. Responde con 2xx tras aceptar el mensaje de forma duradera.
 
@@ -339,7 +365,7 @@ sudo systemctl restart fila
 sudo systemctl enable --now fila-canales.timer
 ```
 
-El trabajador consulta hasta 100 mensajes por ejecución. El temporizador programa otra ejecución un minuto después de terminar. Para detener los envíos usa `sudo systemctl stop fila-canales.timer fila-canales.service`. Para retirarlo de forma persistente, deshabilita también el temporizador.
+El proceso atiende hasta 100 trabajos por ejecución, alternando envíos y consultas de estado. El temporizador programa otra ejecución un minuto después de terminar. Para detener los envíos usa `sudo systemctl stop fila-canales.timer fila-canales.service`. Para retirarlo de forma persistente, deshabilita también el temporizador.
 
 ### Revisar incidencias
 

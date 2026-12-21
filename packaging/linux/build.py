@@ -10,7 +10,7 @@ import tempfile
 
 BASE = Path(__file__).resolve().parent
 PROJECT = BASE.parents[1]
-VERSION = "0.15.11"
+VERSION = "0.15.12"
 TARGET = "x86_64-unknown-linux-musl"
 
 
@@ -45,7 +45,8 @@ def build(dest, opt):
         put(opt.licenses / file, dest / file)
     (dest / "VERSION").write_text(VERSION+"\n")
     for file, name in [('LICENSE','LICENSE'),('docs/produccion.md','produccion.md'),
-                       ('scripts/channels.mjs','canales.mjs'),('docs/bancos.md','bancos.md'),
+                       ('scripts/channels.mjs','canales.mjs'),('scripts/twilio.mjs','twilio.mjs'),
+                       ('docs/bancos.md','bancos.md'),
                        ('docs/linux.md','linux.md'),('docs/terceros.md','Componentes.md')]:
         put(PROJECT / file, dest / name)
     notices = dest / 'Componentes.md'

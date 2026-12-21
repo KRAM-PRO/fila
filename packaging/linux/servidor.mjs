@@ -98,6 +98,7 @@ try {
         "FILA_OCR_LANG",
         "FILA_RELAY_KEY",
         "FILA_RESEND_SENDERS",
+        "FILA_TWILIO_ROUTES",
         "FILA_ACCESS_RESEND_KEY",
         "FILA_ACCESS_FROM",
         "FILA_SIGNIN_GOOGLE_CLIENT",
