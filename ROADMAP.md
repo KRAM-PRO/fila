@@ -14,7 +14,7 @@ Estas mejoras aún no forman parte del [instalador de producción](https://githu
 |---|---|---|
 | Puntos | Elección del saldo que se conserva al renovar, vista previa por familia y traslado por origen con su caducidad. | Incorporar las reglas de renovación individual y conjunta al instalador. |
 | Idiomas | Formatos de fecha e importe, avisos de Wallet y pantallas de administración y cobros en castellano, valenciano e inglés. | Completar mensajes del servidor, documentos e informes. |
-| Reintegros | Devoluciones totales y parciales con Stripe para cuotas, ventas y entradas. | Ampliar a las recargas de puntos y a otros medios de pago donde lo permita el proveedor. |
+| Reintegros | Devoluciones totales y parciales con Stripe, tarjeta de Redsys y Bizum para cuotas, ventas, entradas y recargas de puntos. | Incluir en el instalador la autorización por canal y la conciliación de respuestas pendientes. |
 | Avisos bancarios | Recepción por cuenta de rechazos `pain.002` y devoluciones `camt.054` con revisión de tesorería. | Incorporar la cola al instalador. El intercambio directo con cada entidad dependerá de su canal de entrega. |
 
 ## Próximas prioridades
@@ -39,7 +39,9 @@ Por ejemplo, si una familia termina con 20 puntos comprados sin caducidad y 5 de
 
 ### 3. Tramitar devoluciones desde Filà
 
-**Decisiones 10, 11, 12 y 18.** Filà registra [devoluciones bancarias](docs/bancos.md#cómo-se-protege-el-saldo) y aplica la política de puntos. En los [pedidos por TPV](docs/produccion.md#pedidos-por-tpv) y las [entradas](docs/produccion.md#entradas-por-tpv), el responsable tramita el reintegro en la pasarela y registra el resultado en Filà.
+**Decisiones 10, 11, 12, 13, 17 y 18.** La versión 1.0.0 registra [devoluciones bancarias](docs/bancos.md#cómo-se-protege-el-saldo) y aplica la política de puntos. En los [pedidos por TPV](docs/produccion.md#pedidos-por-tpv) y las [entradas](docs/produccion.md#entradas-por-tpv), el responsable tramita el reintegro en la pasarela y registra el resultado en Filà.
+
+**En desarrollo** · En las recargas de socios e invitados se reservan los puntos de la compra original mientras se tramita el abono. Si el TPV no ofrece un resultado concluyente, administración debe conciliar la solicitud con el comercio antes de repetir la operación.
 
 - [ ] Permitir que una persona autorizada solicite el reintegro desde la operación original cuando el proveedor lo admita.
 - [ ] Mostrar el importe pendiente, la referencia externa y el resultado. Diferenciar las devoluciones totales de las parciales y mantener una vía manual para incidencias.
