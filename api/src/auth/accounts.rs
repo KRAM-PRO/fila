@@ -121,6 +121,7 @@ pub(super) async fn status(State(db): State<AnyPool>, h: HeaderMap) -> Output {
     let production = local(&mut *db.acquire().await?).await?;
     Ok(Json(json!({
         "mail":production && mail::enabled(),
+        "providers":identity::providers(production),
         "first":first(&db).await?,
         "local":production,
         "active":revision.is_some(),
@@ -285,8 +286,15 @@ pub(super) async fn account(State(db): State<AnyPool>, h: HeaderMap) -> Output {
     let u = user(&db, &h).await?;
     require(u.terminal.is_empty())?;
     let (mfa,pin,mail_active):(i64,i64,i64)=sqlx::query_as("SELECT CAST(length(factor) AS BIGINT),CAST(length(pin_hash) AS BIGINT),mail_access FROM account WHERE uid=$1").bind(&u.uid).fetch_one(&db).await?;
-    let mail_ready = local(&mut *db.acquire().await?).await? && mail::enabled();
-    let sessions=sqlx::query_as::<_,(String,String,i64,i64,i64)>("SELECT sid,device,created,seen,via_mail FROM access_session WHERE uid=$1 AND seen>$2 AND created>$3 ORDER BY seen DESC").bind(&u.uid).bind(now()-1800).bind(now()-43200).fetch_all(&db).await?.into_iter().map(|(sid,device,created,seen,via_mail)|json!({"mail":via_mail==1,"current":sid==u.sid,"sid":sid,"device":device,"created":created,"seen":seen})).collect::<Vec<_>>();
+    let production = local(&mut *db.acquire().await?).await?;
+    let mail_ready = production && mail::enabled();
+    let linked: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT provider,created FROM linked_identity WHERE uid=$1 ORDER BY provider",
+    )
+    .bind(&u.uid)
+    .fetch_all(&db)
+    .await?;
+    let sessions=sqlx::query_as::<_,(String,String,i64,i64,i64,String)>("SELECT sid,device,created,seen,via_mail,identity_provider FROM access_session WHERE uid=$1 AND seen>$2 AND created>$3 ORDER BY seen DESC").bind(&u.uid).bind(now()-1800).bind(now()-43200).fetch_all(&db).await?.into_iter().map(|(sid,device,created,seen,via_mail,provider)|json!({"provider":provider,"mail":via_mail==1,"current":sid==u.sid,"sid":sid,"device":device,"created":created,"seen":seen})).collect::<Vec<_>>();
     let events = sqlx::query_as::<_, (String, i64, String)>(
         "SELECT action,instant,org FROM access_event WHERE uid=$1 ORDER BY instant DESC LIMIT 15",
     )
@@ -298,7 +306,7 @@ pub(super) async fn account(State(db): State<AnyPool>, h: HeaderMap) -> Output {
         .fetch_all(&db)
         .await?;
     Ok(Json(
-        json!({"mail_ready":mail_ready,"mail_active":mail_active==1,"mfa":mfa>0,"pin":pin>0,"sessions":sessions,"events":events,"passkeys":keys}),
+        json!({"providers":identity::providers(production),"linked":linked,"mail_ready":mail_ready,"mail_active":mail_active==1,"mfa":mfa>0,"pin":pin>0,"sessions":sessions,"events":events,"passkeys":keys}),
     ))
 }
 #[derive(Deserialize)]

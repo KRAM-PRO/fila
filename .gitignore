@@ -19,6 +19,7 @@ web/next-env.d.ts
 *.pem
 *.p12
 *.pfx
+*.p8
 fila-recuperacion*.txt
 
 *.fila

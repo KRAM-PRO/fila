@@ -144,6 +144,14 @@ La migración 0012 incorpora monederos de invitado, movimientos, compras web, en
 
 La compra pública de demostración en `/api/visitor/{org}` exige habilitar invitados y TPV y deduplica la clave de petición. En producción esa ruta solo permite la consulta. La compra se crea en `/api/topups/{org}` y se acredita tras la confirmación firmada. El resto de acciones de caja y puerta usa `/api/visitors/{org}/{yr}` y la revisión de la cábila. Un QR de entrada y un monedero son credenciales distintas. La validación en puerta registra el paso y comprueba horario, aforo y reutilización en una misma transacción. Los cajeros pueden imprimir por navegador o exportar el trabajo de ticket ESC/POS con los dos QR.
 
+## Identidades externas
+
+`POST /api/auth/identity` tramita el inicio, el retorno, la confirmación y la retirada de una identidad. La migración 0028 añade `linked_identity` y la marca del proveedor en la sesión. La clave lógica se obtiene a partir del proveedor, cliente y sujeto verificado. Existen restricciones de unicidad por proveedor y sujeto y por cuenta y proveedor. No se asignan permisos ni se vinculan perfiles por coincidencia de correo.
+
+El navegador guarda una referencia aleatoria en la sesión de la pestaña. La API cifra el estado de la autorización en `auth_flow`, exige el mismo navegador y utiliza un nonce por solicitud. La autorización de [Google](https://developers.google.com/identity/openid-connect/openid-connect) usa PKCE S256 y el alcance `openid`. [Apple](https://appleid.apple.com/.well-known/openid-configuration) devuelve el código mediante la ruta propia sin solicitar correo ni nombre. La API genera el secreto de cliente de corta duración con la clave de Sign in with Apple.
+
+La API intercambia el código por HTTPS sin redirecciones y obtiene las claves públicas de la dirección fija del proveedor. Se comprueban firma, emisor, audiencia, cliente, tiempo y nonce. El acceso se confirma en Filà con un permiso de un solo uso vinculado a la cuenta y a la configuración vigente. La sesión nueva y el uso del segundo factor comparten transacción. Los tokens del proveedor no se guardan. La retirada de la identidad sigue disponible aunque se quite la configuración del proveedor.
+
 ## Acceso e invitaciones por correo
 
 La migración 0027 añade la activación individual en `account.mail_access`, el origen de la sesión en `access_session.via_mail` y la referencia de aceptación en `invitation.provider_ref`. Con el servidor configurado, `POST /api/auth/mail` permite iniciar y confirmar la activación, deshabilitarla y solicitar o completar el acceso. La activación exige contraseña, confirmación en el mismo contexto de sesión y el segundo factor si existe. El acceso mediante enlace solicita la dirección original. El código queda vinculado al identificador aleatorio entregado al navegador solicitante.

@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.9 Beta
+# Servicios de producción · Filà 0.15.10 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -134,6 +134,20 @@ En **Recibos → Recargas por TPV** se muestran hasta 100 pedidos, con prioridad
 
 ## Carnets en Apple Wallet y Google Wallet
 
+### Certificados para los pases
+
+**¿Sirve Let’s Encrypt?** Sí, para el HTTPS de la web y de la descarga del carnet. La firma de cada pase depende de su emisor.
+
+| Uso | Credenciales | Dónde se configuran |
+|---|---|---|
+| Web y descarga por HTTPS | Certificado de [Let’s Encrypt](https://letsencrypt.org/es/) u otra autoridad TLS y su clave | Nginx, en `ssl_certificate` y `ssl_certificate_key` |
+| Firma de un archivo `.pkpass` | [Pass Type ID Certificate de Apple](https://developer.apple.com/help/account/capabilities/create-wallet-identifiers-and-certificates/), clave del emisor e intermedio WWDR correspondiente | Variables `FILA_APPLE_CERT`, `FILA_APPLE_KEY` y `FILA_APPLE_WWDR` |
+| Alta de un pase en Google Wallet | [Cuenta de servicio autorizada](https://developers.google.com/wallet/generic/getting-started/auth/rest) y clave JSON | Variables `FILA_GOOGLE_KEY_FILE`, `FILA_GOOGLE_ISSUER` y `FILA_GOOGLE_CLASS` |
+
+No copies la clave privada de Nginx al directorio de Wallet. Renueva por separado el certificado de Apple cuando corresponda. Para el carnet web con QR y el ticket impreso puedes utilizar Filà sin configurar los emisores de Wallet.
+
+### Configurar emisores
+
 Configura las credenciales de emisión en el servidor. El carnet usa un QR fijo. Las notificaciones a titulares requieren además el servicio de comunicaciones. Guarda los ficheros en un directorio privado, legible por el usuario `fila` y fuera del árbol de la web. Añade únicamente las variables de los emisores que utilices.
 
 **Apple Wallet** requiere `openssl` y `zip` en el servidor. Configura el [certificado de pases de Apple](https://developer.apple.com/documentation/walletpasses/building-a-pass), su clave privada y el certificado intermedio WWDR correspondientes, en PEM. Si la clave está cifrada, añade `FILA_APPLE_PASSWORD` en el archivo privado.
@@ -155,6 +169,53 @@ FILA_GOOGLE_CLASS=<sufijo-de-la-clase>
 ```
 
 Reinicia Filà. El titular puede solicitar el pase desde su carnet. El servidor aplica el estado y saldo actuales al leer el QR.
+
+## Acceso con Google y Apple
+
+Cada proveedor es opcional. **Vincula la identidad desde una cuenta de Filà que ya exista**. El proceso de vinculación conserva las cuotas, saldos y permisos existentes. No crea una cuenta nueva ni busca otra por su dirección de correo. El proveedor acredita la identidad y Filà comprueba la vinculación y el segundo factor.
+
+Prepara el dominio HTTPS definitivo con `FILA_PUBLIC_ORIGIN`, asegura que el servidor tiene la hora correcta y permite la salida HTTPS hacia el proveedor. En los ejemplos, sustituye `fila.ejemplo.es` por el dominio principal. Registra la URL exacta de retorno, sin añadir barra final, parámetros ni fragmentos. Usa el dominio principal también en instalaciones con alias de cábila.
+
+### Google
+
+1. Crea un [cliente OAuth de aplicación web en Google](https://developers.google.com/identity/openid-connect/openid-connect) y configura la pantalla de consentimiento para los usuarios de la instalación.
+2. Registra `https://fila.ejemplo.es/acceso/google` como URI de redirección autorizada.
+3. En el archivo privado `/etc/fila/fila.env` añade las credenciales de ese cliente. El acceso solicita únicamente el identificador de OpenID Connect.
+
+```ini
+FILA_SIGNIN_GOOGLE_CLIENT=<identificador>.apps.googleusercontent.com
+FILA_SIGNIN_GOOGLE_SECRET=<secreto-del-cliente>
+```
+
+### Apple
+
+1. [Configura Sign in with Apple para la web](https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web/) con un Services ID asociado al App ID principal. Registra `fila.ejemplo.es` y la URL de retorno `https://fila.ejemplo.es/acceso/apple`.
+2. [Crea una clave privada para Sign in with Apple](https://developer.apple.com/help/account/capabilities/create-a-sign-in-with-apple-private-key/). Conserva el archivo `.p8` fuera del repositorio. Anota el identificador de la clave y el del equipo.
+3. Instala la clave en una ruta privada y absoluta. Sustituye la ruta de origen y utiliza un archivo ordinario sin enlaces simbólicos.
+
+```sh
+sudo install -d -o root -g fila -m 0750 /etc/fila/acceso
+sudo install -o root -g fila -m 0640 /ruta/privada/AuthKey.p8 /etc/fila/acceso/apple.p8
+```
+
+4. Añade estos ajustes a `/etc/fila/fila.env`. Utiliza el Services ID como cliente y los identificadores de diez caracteres de tu equipo y tu clave.
+
+```ini
+FILA_SIGNIN_APPLE_CLIENT=<services-id>
+FILA_SIGNIN_APPLE_TEAM=<team-id>
+FILA_SIGNIN_APPLE_KEY_ID=<key-id>
+FILA_SIGNIN_APPLE_KEY_FILE=/etc/fila/acceso/apple.p8
+```
+
+La clave de acceso de Apple, el certificado Pass Type ID de Wallet y el certificado TLS de la web tienen funciones distintas. Google también separa el cliente OAuth del acceso de la cuenta de servicio de Wallet. Consulta la [tabla de certificados](#certificados-para-los-pases).
+
+### Vincular y retirar una identidad
+
+- Reinicia con `sudo systemctl restart fila` después de configurar las credenciales. Mantén `/etc/fila/fila.env` con propietario `root` y modo `0600`. El servidor necesita los certificados raíz del sistema actualizados.
+- Entra en Filà con un método que ya tengas. En **Mi cuenta** elige **Vincular Google** o **Vincular Apple**, confirma la contraseña de Filà y selecciona tu cuenta personal en la página del proveedor. Completa la vinculación en la misma pestaña y confirma el segundo factor si lo utilizas.
+- Para entrar en adelante, pulsa **Continuar con Google** o **Continuar con Apple**. La autorización se inicia en una pestaña con almacenamiento de sesión disponible. Tras volver a Filà tienes cinco minutos para confirmar. Si interrumpes la operación, vuelve a empezar.
+- Solo puedes vincular una identidad de cada proveedor por cuenta de Filà. Una identidad vinculada no se puede asociar a otra cuenta. Un cambio del identificador de cliente puede exigir retirar y volver a establecer el vínculo.
+- Para desvincular, abre **Mi cuenta** y confirma tu contraseña y el segundo factor correspondiente. Se cierran las demás sesiones iniciadas con ese proveedor en Filà. Para gestionar además los permisos de la cuenta externa, utiliza los ajustes del propio proveedor.
 
 ## Acceso e invitaciones por correo
 

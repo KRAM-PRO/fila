@@ -24,6 +24,7 @@
 !packaging/docker/start.sh
 **/.env*
 **/*.key
+**/*.p8
 **/*.pem
 **/*.sqlite*
 **/*.fila

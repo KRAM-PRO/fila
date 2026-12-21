@@ -100,6 +100,12 @@ try {
         "FILA_RESEND_SENDERS",
         "FILA_ACCESS_RESEND_KEY",
         "FILA_ACCESS_FROM",
+        "FILA_SIGNIN_GOOGLE_CLIENT",
+        "FILA_SIGNIN_GOOGLE_SECRET",
+        "FILA_SIGNIN_APPLE_CLIENT",
+        "FILA_SIGNIN_APPLE_TEAM",
+        "FILA_SIGNIN_APPLE_KEY_ID",
+        "FILA_SIGNIN_APPLE_KEY_FILE",
         "FILA_INVITATION_SENDERS",
       ].includes(key)
     )

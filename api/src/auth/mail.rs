@@ -303,7 +303,7 @@ async fn dispatch(
     Ok(())
 }
 
-async fn anonymous(db: &AnyPool, h: &HeaderMap) -> Result<()> {
+pub(super) async fn anonymous(db: &AnyPool, h: &HeaderMap) -> Result<()> {
     match session(db, h, true).await {
         Ok(_) => Err(invalid(
             "Cierra la sesión actual antes de entrar con otro método.",
@@ -536,7 +536,7 @@ async fn redeem(
     ensure(claimed == 1, EXPIRED)?;
     purge(&mut tx, &target.uid).await?;
     let response = if login {
-        let key = issue_in(&mut tx, h, &target.uid, "", "Acceso por correo", true).await?;
+        let key = issue_in(&mut tx, h, &target.uid, "", "Acceso por correo", "mail").await?;
         with_cookie(&key, 43200, json!({"ok":true}))
     } else {
         sqlx::query("UPDATE account SET mail_access=1 WHERE uid=$1")

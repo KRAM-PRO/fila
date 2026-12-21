@@ -10,7 +10,7 @@ import tempfile
 
 BASE = Path(__file__).resolve().parent
 PROJECT = BASE.parents[1]
-VERSION = "0.15.9"
+VERSION = "0.15.10"
 TARGET = "x86_64-unknown-linux-musl"
 
 
@@ -53,7 +53,7 @@ def build(dest, opt):
     # Image optimisation is disabled for this deployment. The Rust API
     # normalises uploads. Do not copy native optional plugins from the host.
     ignore = shutil.ignore_patterns('*.node','*.dylib','*.so','*.so.*','sharp','@img',
-                                    '.env*','.DS_Store','*.pem','*.key','*.sqlite*','*.p12')
+                                    '.env*','.DS_Store','*.pem','*.key','*.p8','*.sqlite*','*.p12')
     web = dest / 'web'
     shutil.copytree(opt.web / '.next/standalone', web, ignore=ignore)
     shutil.copytree(opt.web / '.next/static', web / '.next/static',ignore=ignore)
@@ -61,7 +61,7 @@ def build(dest, opt):
     subprocess.run([sys.executable, PROJECT / 'packaging/macos/notices.py',
                     dest, opt.web, TARGET], cwd=PROJECT, check=True)
     for path in dest.rglob('*'):
-        if path.is_symlink() or path.suffix in ('.sqlite', '.key', '.pem') or path.name.startswith('.env'):
+        if path.is_symlink() or path.suffix in ('.sqlite', '.key', '.pem', '.p8') or path.name.startswith('.env'):
             raise ValueError(path)
         if path.is_file() and str(Path.home()).encode() in path.read_bytes():
             raise ValueError('Ruta privada en '+str(path))

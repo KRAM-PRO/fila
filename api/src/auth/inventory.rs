@@ -823,6 +823,8 @@ pub async fn document(
                 process::{Command, Stdio},
             };
             let mut p = Command::new(bin)
+                .env_remove("FILA_SIGNIN_GOOGLE_SECRET")
+                .env_remove("FILA_SIGNIN_APPLE_KEY_FILE")
                 .env_remove("FILA_ACCESS_RESEND_KEY")
                 .env_remove("FILA_RELAY_KEY")
                 .env_remove("FILA_DATABASE_URL")

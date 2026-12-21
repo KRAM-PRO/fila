@@ -342,3 +342,35 @@ button.team-row {
 .login-card small {
   line-height: 1.55;
 }
+
+.provider-options {
+  display: grid;
+  gap: 10px;
+}
+.identity-return {
+  margin: 0;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  background: linear-gradient(152deg, #113e35, #1c6853);
+  padding: clamp(16px, 5vw, 44px);
+  --link: #126653;
+}
+.identity-return .login-card {
+  background: var(--surface, white);
+  border-radius: 20px;
+  padding: clamp(20px, 4vw, 36px);
+  box-shadow: 0 10px 60px #091c1633;
+}
+.identity-return p {
+  line-height: 1.55;
+}
+.identity-return .row {
+  font-size: 21px;
+}
+.identity-return .link {
+  align-self: center;
+}
+[data-mode="dark"] .identity-return {
+  --link: #bce6d0;
+}

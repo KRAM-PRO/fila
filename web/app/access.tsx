@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, FormEvent, ReactNode } from "react";
+import { beginIdentity, providerName, type Provider } from "./identity";
 import { Privacy } from "./privacy";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -43,6 +44,7 @@ const permissions: Record<string, string> = {
 };
 export const roleName = (r: string) => labels[r] || r;
 type Status = {
+  providers: Provider[];
   mail: boolean;
   local: boolean;
   first: boolean;
@@ -764,6 +766,31 @@ function Login({
                   : "Entrar"}
         <ArrowRight size={17} />
       </button>
+      {mode === "login" && !factor && !!status.providers?.length && (
+        <div className="provider-options">
+          {status.providers.map((provider) => (
+            <button
+              type="button"
+              className="secondary"
+              key={provider}
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError("");
+                setPassword("");
+                try {
+                  await beginIdentity(provider, false, "", invite);
+                } catch (e) {
+                  setError(message(e));
+                  setBusy(false);
+                }
+              }}
+            >
+              Continuar con {providerName(provider)}
+            </button>
+          ))}
+        </div>
+      )}
       {mode === "login" && !factor && status.mail && (
         <button
           type="button"
@@ -822,8 +849,11 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
     pin: boolean;
     mfa: boolean;
     mail_ready: boolean;
+    providers: Provider[];
+    linked: [Provider, number][];
     mail_active: boolean;
     sessions: {
+      provider: Provider | "";
       mail: boolean;
       current: boolean;
       sid: string;
@@ -860,7 +890,17 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
     err("");
     done("");
     try {
-      if (body.action === "mail_on" || body.action === "mail_off") {
+      if (body.action.startsWith("link_")) {
+        await beginIdentity(body.action.slice(5) as Provider, true, password);
+        return;
+      } else if (body.action.startsWith("unlink_")) {
+        await api("/api/auth/identity", {
+          action: "remove",
+          provider: body.action.slice(7),
+          current: password,
+          code: value,
+        });
+      } else if (body.action === "mail_on" || body.action === "mail_off") {
         if (body.action === "mail_on" && !mailTicket) {
           const challenge = await api<{ ticket: string }>("/api/auth/mail", {
             action: "enrol",
@@ -936,6 +976,17 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
     recovery: "Renovar códigos de recuperación",
     pin: "Configurar PIN de turno",
     "add-key": "Registrar llave de acceso",
+    ...Object.fromEntries(
+      (data?.providers || [])
+        .filter((p) => !data?.linked.some(([val]) => val === p))
+        .map((p) => ["link_" + p, "Vincular " + providerName(p)]),
+    ),
+    ...Object.fromEntries(
+      (data?.linked || []).map(([p]) => [
+        "unlink_" + p,
+        "Desvincular " + providerName(p),
+      ]),
+    ),
   };
   if (codes)
     return (
@@ -1003,6 +1054,21 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
             }}
           >
             <h2>{options[mode]}</h2>
+            {mode.startsWith("link_") && (
+              <p className="hint">
+                Confirma tu contraseña de Filà y elige una cuenta personal en la
+                página del proveedor. Conservas tus cábilas y permisos.
+              </p>
+            )}
+            {mode.startsWith("unlink_") && (
+              <>
+                <p className="hint">
+                  Se cerrarán las otras sesiones iniciadas con este proveedor.
+                  Puedes seguir entrando con tu contraseña.
+                </p>
+                {data?.mfa && <Factor code={value} set={entry} />}
+              </>
+            )}
             {mode === "mail_on" && (
               <p className="hint">
                 {mailTicket
@@ -1106,6 +1172,12 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
                   {title}
                 </button>
               ))}
+            {data?.linked.map(([p, t]) => (
+              <small key={p}>
+                {providerName(p)} · Vinculado el {when(t)}
+                {!data.providers.includes(p) ? " · Proveedor inactivo" : ""}
+              </small>
+            ))}
             {!keySupport() && (
               <p className="hint">
                 Las llaves de acceso requieren un navegador compatible y el
@@ -1142,7 +1214,11 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
                 </strong>
                 <small>{s.device}</small>
                 <small>
-                  {s.mail ? "Acceso por correo · " : ""}
+                  {s.provider
+                    ? providerName(s.provider) + " · "
+                    : s.mail
+                      ? "Acceso por correo · "
+                      : ""}
                   {when(s.seen)}
                 </small>
               </div>
