@@ -1,6 +1,7 @@
 import { FormEvent, useState, useEffect } from "react";
 import { Mail, Check, Bell } from "lucide-react";
 import { api, Data, when } from "./model";
+import { PushDevices, PushStats, hasPush } from "./push";
 import { MessageDraft } from "./message-draft";
 import type { Letter } from "./messages-model";
 import {
@@ -97,7 +98,16 @@ export function InboxWatcher({
   useEffect(() => {
     if (!initial) return;
     let active = true;
-    function notify(values: Letter[]) {
+    const linked = hasPush(data.messages.push).catch(() => true);
+    async function notify(values: Letter[]) {
+      if ((await linked) || !active) return;
+      if (data.messages.push) {
+        try {
+          if (sessionStorage.getItem("fila-al-frente-" + org) !== "1") return;
+        } catch {
+          return;
+        }
+      }
       if (!("Notification" in window) || Notification.permission !== "granted")
         return;
       for (const [id, title, body, , , channel] of values
@@ -106,8 +116,10 @@ export function InboxWatcher({
         try {
           if (sessionStorage.getItem("seen-" + id) || channel !== "web")
             continue;
-          const n = new Notification(title, {
-            body,
+          const n = new Notification(data.messages.push ? "Filà" : title, {
+            body: data.messages.push
+              ? "Tienes un nuevo comunicado. Abre Filà para consultarlo."
+              : body,
             tag: id,
             icon: "/fila.svg",
           });
@@ -136,7 +148,7 @@ export function InboxWatcher({
       active = false;
       clearInterval(timer);
     };
-  }, [org, data.season.yr, initial]);
+  }, [org, data.season.yr, initial, data.messages?.push]);
   const unread = initial?.filter((v) => v[5] === "inbox" && !v[4]).length;
   return !current && unread ? (
     <button className="note row" onClick={open}>
@@ -257,13 +269,18 @@ export function MessagesPanel(props: PanelProps) {
                 <h2>Buzón de la cábila</h2>
                 {admin && button("publish", "", "Redactar", "primary")}
               </div>
-              {!box.length && (
+              {!box.length && !web.length && (
                 <p className="empty">Todavía no tienes comunicados.</p>
               )}
               {pane(box)}
               {!!web.length && (
-                <details>
-                  <summary>Avisos del navegador</summary>
+                <details
+                  open={
+                    new URLSearchParams(location.search).has("avisos") ||
+                    !box.length
+                  }
+                >
+                  <summary>Avisos del navegador · {web.length}</summary>
                   {pane(web)}
                 </details>
               )}
@@ -284,13 +301,28 @@ export function MessagesPanel(props: PanelProps) {
               {!!s.changed && (
                 <small>Preferencias actualizadas el {when(s.changed)}</small>
               )}
-              {pref.includes("web") && (
+              {s.push && (
+                <PushDevices
+                  settings={s.push}
+                  enabled={pref.includes("web")}
+                  submit={props.submit}
+                  disabled={busy || archived}
+                />
+              )}
+              {pref.includes("web") && (!s.push || s.push.eligible) && (
                 <button
                   className="secondary"
                   onClick={async () => {
                     try {
+                      const granted =
+                        (await Notification.requestPermission()) === "granted";
+                      if (granted && s.push)
+                        sessionStorage.setItem(
+                          "fila-al-frente-" + props.org.org,
+                          "1",
+                        );
                       tell(
-                        (await Notification.requestPermission()) === "granted"
+                        granted
                           ? "Avisos autorizados en este navegador."
                           : "No se han autorizado los avisos.",
                       );
@@ -300,13 +332,17 @@ export function MessagesPanel(props: PanelProps) {
                   }}
                 >
                   <Bell size={16} />
-                  Autorizar en este navegador
+                  {s.push
+                    ? "Permitir avisos con Filà abierta en esta pestaña"
+                    : "Autorizar en este navegador"}
                 </button>
               )}
               {info && <p className="note">{info}</p>}
               <p className="hint">
-                Los avisos web requieren permiso y la aplicación abierta. Los
-                canales externos necesitan un proveedor configurado.
+                {s.push?.key
+                  ? "En iPhone y iPad, instala Filà en la pantalla de inicio y ábrela desde el icono."
+                  : "Los avisos web en primer plano requieren permiso y la aplicación abierta."}{" "}
+                Los demás canales externos necesitan un proveedor configurado.
               </p>
             </>
           )}
@@ -400,6 +436,9 @@ export function MessagesPanel(props: PanelProps) {
                         {state === "ready" && "· Leídos " + seen}
                       </small>
                     ))}
+                  <PushStats
+                    stats={s.push_stats?.filter((row) => row[0] === c.id) || []}
+                  />
                   {!!c.sender && s.mail?.some((a) => a[0] === c.id) && (
                     <details>
                       <summary>Seguimiento del correo</summary>
@@ -579,6 +618,13 @@ export function MessagesPanel(props: PanelProps) {
                     k,
                   ),
                 )}
+              {s.push && (
+                <p className="hint">
+                  {mode === "publish"
+                    ? "Aviso del navegador envía también una notificación a cada dispositivo vinculado."
+                    : "Si desmarcas Aviso del navegador se desvincularán todos tus dispositivos de esta cábila."}
+                </p>
+              )}
               {mode === "preferences" && (
                 <>
                   {input(

@@ -20,6 +20,7 @@ web/next-env.d.ts
 *.p12
 *.pfx
 *.p8
+*.push.json
 fila-recuperacion*.txt
 
 *.fila

@@ -1,4 +1,4 @@
-# Construcción de Filà 0.15.15 Beta
+# Construcción de Filà 0.15.16 Beta
 
 Para instalar y administrar el servidor utiliza la [guía de producción de Linux](linux.md). Este documento describe el entorno de desarrollo y la construcción de los paquetes.
 
@@ -12,7 +12,7 @@ Para instalar y administrar el servidor utiliza la [guía de producción de Linu
 
 ## Construcción para Linux x86-64
 
-La [guía de Linux](linux.md) explica el uso del paquete. Para reconstruirlo se necesitan Rust con el destino `x86_64-unknown-linux-musl`, un compilador C para musl, OpenSSL estático para esa arquitectura, Node 24, Python 3 y las dependencias fijadas por los dos archivos de bloqueo. En esta edición se usaron Rust 1.100.1, Zig 0.14.1 con `cc -target x86_64-linux-musl`, `zig ar` y el enlazador `rust-lld`. Los paquetes de cabeceras y bibliotecas estáticas de Alpine 3.23 para x86-64 fueron `openssl-dev` y `openssl-libs-static` 3.5.10-r0. En compilación cruzada, configura `CC_x86_64_unknown_linux_musl` y `AR_x86_64_unknown_linux_musl` con los programas para ese destino. En el adaptador de Zig elimina el argumento redundante `--target=x86_64-unknown-linux-musl` que envía Cargo.
+La [guía de Linux](linux.md) explica el uso del paquete. Para reconstruirlo se necesitan Rust con el destino `x86_64-unknown-linux-musl`, un compilador C para musl, OpenSSL estático para esa arquitectura, Node 24, Python 3 y las dependencias fijadas por los tres archivos de bloqueo. En esta edición se usaron Rust 1.100.1, Zig 0.14.1 con `cc -target x86_64-linux-musl`, `zig ar` y el enlazador `rust-lld`. Los paquetes de cabeceras y bibliotecas estáticas de Alpine 3.23 para x86-64 fueron `openssl-dev` y `openssl-libs-static` 3.5.10-r0. En compilación cruzada, configura `CC_x86_64_unknown_linux_musl` y `AR_x86_64_unknown_linux_musl` con los programas para ese destino. En el adaptador de Zig elimina el argumento redundante `--target=x86_64-unknown-linux-musl` que envía Cargo.
 
 1. Prepara la raíz de la imagen oficial `node:24-alpine3.23` de Linux amd64 con Node 24.23.0. El ensamblador lee `usr/local/bin/node`, `usr/local/LICENSE`, `lib/ld-musl-x86_64.so.1`, `usr/lib/libgcc_s.so.1` y `usr/lib/libstdc++.so.6.0.34`. Conserva las rutas y comprueba la arquitectura y el origen de cada componente antes de empaquetar.
 2. Guarda en una carpeta los ficheros [musl-COPYRIGHT](https://git.musl-libc.org/cgit/musl/plain/COPYRIGHT?h=v1.2.5), [GCC-COPYING3](https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-15.2.0/COPYING3), [GCC-COPYING.RUNTIME](https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-15.2.0/COPYING.RUNTIME) y [OpenSSL-LICENSE.txt](https://raw.githubusercontent.com/openssl/openssl/openssl-3.5.10/LICENSE.txt). Adapta los avisos y la lista de bibliotecas si cambias versiones.
@@ -27,6 +27,7 @@ export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="--remap-path-prefix=$HOME=/build -C strip=symbols"
 cargo build --target x86_64-unknown-linux-musl --release --locked
 npm --prefix web ci --no-fund --no-audit
+npm --prefix scripts/push ci --ignore-scripts --no-fund --no-audit
 FILA_BUNDLE=1 NEXT_TELEMETRY_DISABLED=1 npm --prefix web run build
 python3 packaging/linux/build.py --rust "${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-musl/release" \
   --runtime "$RUNTIME" --licenses "$AVISOS" --web web --out target/distribucion
@@ -42,7 +43,7 @@ Usa imágenes oficiales ya descargadas en arquitectura amd64. El comando siguien
 docker run --rm --platform linux/amd64 --network none --user 65534:65534 \
   --cap-drop=ALL --security-opt=no-new-privileges -e HOME=/tmp/user -w /tmp \
   -v "$PWD/target/distribucion:/release:ro" -v "$PWD/packaging:/tests:ro" \
-  python:3.13-slim-bookworm python3 -u /tests/linux/smoke.py /release/Fila-0.15.15-Linux-x86_64.run
+  python:3.13-slim-bookworm python3 -u /tests/linux/smoke.py /release/Fila-0.15.16-Linux-x86_64.run
 ```
 
 ## Construcción para Mac

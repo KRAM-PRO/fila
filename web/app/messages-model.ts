@@ -11,7 +11,21 @@ export type Campaign = Template & {
   due: number;
   cancelled: number;
 };
+export type PushSettings = {
+  key: string | null;
+  eligible: boolean;
+  devices: {
+    id: string;
+    label: string;
+    changed: number;
+    fingerprint: string;
+    preview: boolean;
+    current: boolean;
+  }[];
+};
 export type State = {
+  push?: PushSettings;
+  push_stats?: [string, string, string, number][];
   pref: string;
   phone: string;
   inbox: Letter[];

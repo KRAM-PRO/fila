@@ -219,7 +219,9 @@ pub(crate) async fn change(
             .fetch_all(&mut *c)
             .await?;
             let moves:Vec<(i64,i64,i64,i64,String)>=sqlx::query_as("SELECT yr,instant,cents,points,method FROM demo_entry WHERE org=$1 AND member_id=$2 ORDER BY instant").bind(&o).bind(r.member).fetch_all(&mut *c).await?;
-            details = json!({"org":o,"name":u.name,"email":u.email,"roles":r.roles,"member":r.member,"profile":profile,"movements":moves,"records":values});
+            let devices:Vec<(String,i64,i64)>=sqlx::query_as("SELECT label,preview,changed FROM push_device WHERE org=$1 AND uid=$2 ORDER BY changed DESC").bind(&o).bind(uid).fetch_all(&mut *c).await?;
+            let devices:Vec<_>=devices.into_iter().map(|(label,preview,changed)|json!({"label":label,"preview":preview==1,"changed":changed})).collect();
+            details = json!({"org":o,"name":u.name,"email":u.email,"roles":r.roles,"member":r.member,"profile":profile,"movements":moves,"records":values,"web_push":devices});
             "Privacidad · exportación personal"
         }
         Change::Request => {

@@ -1,5 +1,6 @@
 pub(super) mod direct;
 mod phone;
+mod push;
 use super::{ops::*, *};
 use crate::write::ensure;
 use std::collections::BTreeMap as Map;
@@ -11,6 +12,12 @@ struct Template {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Change {
+    Subscribe {
+        registration: push::Registration,
+    },
+    Unsubscribe {
+        id: String,
+    },
     Preferences {
         channels: Vec<String>,
         phone: String,
@@ -140,7 +147,11 @@ async fn deliver(c: &mut AnyConnection, v: &Campaign) -> Result<()> {
                 "whatsapp" => v.whatsapp_route.as_str(),
                 _ => "",
             };
-            sqlx::query("INSERT INTO delivery(org,uid,campaign,id,channel,status,instant,twilio_route) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING").bind(&v.org).bind(&t.uid).bind(&v.id).bind(id()).bind(channel).bind(status).bind(now()).bind(route).execute(&mut *c).await?;
+            let delivery = id();
+            let added=sqlx::query("INSERT INTO delivery(org,uid,campaign,id,channel,status,instant,twilio_route) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING").bind(&v.org).bind(&t.uid).bind(&v.id).bind(&delivery).bind(channel).bind(status).bind(now()).bind(route).execute(&mut *c).await?.rows_affected();
+            if added == 1 && channel == "web" {
+                push::enqueue(c, &v.org, &t.uid, &delivery).await?;
+            }
         }
     }
     if v.automatic.is_empty() {
@@ -152,6 +163,7 @@ async fn deliver(c: &mut AnyConnection, v: &Campaign) -> Result<()> {
     Ok(())
 }
 pub async fn tick(pool: &AnyPool) -> Result<()> {
+    push::cleanup(pool).await?;
     let ready:Vec<Campaign>=sqlx::query_as("SELECT v.* FROM campaign v JOIN org_policy p ON p.org=v.org JOIN club b ON b.org=v.org AND b.active=v.yr WHERE p.paused=0 AND v.cancelled=0 AND v.automatic<>'done' AND v.due<=$1 ORDER BY v.due").bind(now()).fetch_all(pool).await?;
     for v in ready {
         let mut c = pool.begin().await?;
@@ -194,15 +206,25 @@ pub(crate) async fn change(
 ) -> Output {
     let u = user(&pool, &h).await?;
     require(u.terminal.is_empty())?;
+    if matches!(&input.change, Change::Subscribe { .. }) {
+        limit(&pool, &format!("push:{}", u.uid), 20).await?;
+    }
     let mut c = pool.begin().await?;
     let r = ops::lock(&mut c, &o, y, &u, input.revision).await?;
     let mut templates: Map<String, Template> = read(&mut c, &o, y, "messages").await?;
     let msg = match input.change {
+        Change::Subscribe { registration } => {
+            push::register(&mut c, &vault, &o, y, &u.uid, registration).await?
+        }
+        Change::Unsubscribe { id } => push::remove(&mut c, &o, &u.uid, Some(&id)).await?,
         Change::Preferences {
             channels: list,
             phone,
         } => {
             let pref = channels(list)?;
+            if !accepts(&pref, "web") {
+                push::remove(&mut c, &o, &u.uid, None).await?;
+            }
             let mobile = accepts(&pref, "sms") || accepts(&pref, "whatsapp");
             let number = if mobile {
                 ensure(
@@ -252,8 +274,12 @@ pub(crate) async fn change(
             format!("Correo revisado · {id} · {note}")
         }
         Change::Seen { id } => {
-            let n=sqlx::query("UPDATE delivery SET seen=$4 WHERE org=$1 AND uid=$2 AND id=$3 AND status='ready' AND seen=0").bind(&o).bind(&u.uid).bind(id).bind(now()).execute(&mut *c).await?.rows_affected();
-            require(n == 1)?;
+            // The same campaign can reach both inbox and browser. Mark both
+            // copies as seen before leasing any further browser notifications.
+            let campaign:Option<String>=sqlx::query_scalar("SELECT d.campaign FROM delivery d JOIN campaign v ON v.id=d.campaign WHERE d.org=$1 AND d.uid=$2 AND d.id=$3 AND d.status='ready' AND d.seen=0 AND v.yr=$4 AND v.cancelled=0").bind(&o).bind(&u.uid).bind(id).bind(y).fetch_optional(&mut *c).await?;
+            let campaign = campaign.ok_or_else(denied)?;
+            sqlx::query("UPDATE delivery SET seen=$4 WHERE org=$1 AND uid=$2 AND campaign=$3 AND status='ready' AND seen=0").bind(&o).bind(&u.uid).bind(&campaign).bind(now()).execute(&mut *c).await?;
+            sqlx::query("UPDATE push_job SET status='withdrawn',changed=$4 WHERE status='queued' AND delivery_id IN (SELECT id FROM delivery WHERE org=$1 AND uid=$2 AND campaign=$3)").bind(&o).bind(&u.uid).bind(campaign).bind(now()).execute(&mut *c).await?;
             "Lectura de aviso".into()
         }
         Change::Template { title, body } => {
@@ -364,6 +390,7 @@ pub(crate) async fn change(
             .bind(&id)
             .execute(&mut *c)
             .await?;
+            sqlx::query("UPDATE push_job SET status='withdrawn',changed=$2 WHERE status='queued' AND delivery_id IN (SELECT id FROM delivery WHERE campaign=$1)").bind(&id).bind(now()).execute(&mut *c).await?;
             format!("Aviso retirado · {id}")
         }
     };
@@ -396,6 +423,7 @@ pub(crate) async fn overview(
     };
     let mut data =
         json!({"inbox":inbox(c,o,y,&u.uid).await?,"pref":pref,"phone":number,"changed":changed});
+    push::overview(c, o, y, &u.uid, r.admin, &mut data).await?;
     if r.admin {
         let templates: Map<String, Template> = read(c, o, y, "messages").await?;
         let campaigns: Vec<Campaign> = sqlx::query_as(
@@ -451,6 +479,9 @@ pub(crate) async fn relay(
     )?;
     if matches!(input.driver.as_str(), "twilio" | "twilio_status") {
         return phone::step(&pool, &vault, &input).await;
+    }
+    if input.driver == "web_push" {
+        return push::step(&pool, &vault, &input).await;
     }
     if input.driver == "resend" {
         return direct::step(&pool, &input).await;

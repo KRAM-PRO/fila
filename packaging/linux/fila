@@ -8,6 +8,7 @@ case "${1:-iniciar}" in
   comprobar)
     printf '%s' '{"kind":"display","width":58,"lines":["Fila"]}' | "$root/bin/fila-device" >/dev/null
     exec "$root/bin/node" "$root/comprobar.mjs" ;;
+  claves-push) shift; exec "$root/bin/node" "$root/push/generate.mjs" "$@" ;;
   comunicaciones) exec "$root/bin/node" "$root/canales.mjs" ;;
   iniciar|servicio)
     if [ "${1:-}" = servicio ] && [ -z "${FILA_PUBLIC_ORIGIN:-}" ] && [ "${FILA_PRIMER_ACCESO:-}" != 1 ]; then
@@ -18,5 +19,5 @@ case "${1:-iniciar}" in
         export FILA_OCR="$root/bin/fila-ocr"
     fi
     exec "$root/bin/node" "$root/servidor.mjs" ;;
-  *) echo 'Uso: fila [iniciar | servicio | comunicaciones | comprobar | dispositivo]' >&2; exit 1 ;;
+  *) echo 'Uso: fila [iniciar | servicio | comunicaciones | claves-push /ruta/privada | comprobar | dispositivo]' >&2; exit 1 ;;
 esac

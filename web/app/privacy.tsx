@@ -267,8 +267,9 @@ export function Privacy({ org }: { org: Org }) {
                   Descargar mis datos en JSON
                 </button>
                 <small>
-                  Incluye tu ficha, tus movimientos y los campos y documentos de
-                  esta sección. El archivo descargado queda sin cifrar.
+                  Incluye tu ficha, tus movimientos, los dispositivos Web Push y
+                  los campos y documentos de esta sección. El archivo descargado
+                  queda sin cifrar.
                 </small>
                 <button
                   disabled={busy}

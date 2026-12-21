@@ -97,6 +97,8 @@ try {
         "FILA_OCR",
         "FILA_OCR_LANG",
         "FILA_RELAY_KEY",
+        "FILA_PUSH_ORGS",
+        "FILA_PUSH_PUBLIC",
         "FILA_RESEND_SENDERS",
         "FILA_TWILIO_ROUTES",
         "FILA_ACCESS_RESEND_KEY",

@@ -1,6 +1,7 @@
 """Assemble the offline amd64 user installer from already built, trusted inputs."""
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,7 +11,7 @@ import tempfile
 
 BASE = Path(__file__).resolve().parent
 PROJECT = BASE.parents[1]
-VERSION = "0.15.15"
+VERSION = "0.15.16"
 TARGET = "x86_64-unknown-linux-musl"
 
 
@@ -49,6 +50,17 @@ def build(dest, opt):
                        ('docs/bancos.md','bancos.md'),
                        ('docs/linux.md','linux.md'),('docs/terceros.md','Componentes.md')]:
         put(PROJECT / file, dest / name)
+    push = PROJECT / 'scripts/push'
+    (dest / 'push').mkdir()
+    for name in ['driver.mjs', 'generate.mjs', 'package.json', 'package-lock.json']:
+        put(push / name, dest / 'push' / name)
+    # Copy only the packages declared in the dedicated worker lockfile.
+    for name in json.loads((push / 'package-lock.json').read_text())['packages']:
+        if not name: continue
+        if not name.startswith('node_modules/') or '..' in Path(name).parts:
+            raise ValueError('Ruta de dependencia de Web Push no válida')
+        shutil.copytree(push / name, dest / 'push' / name, symlinks=True,
+                        ignore=shutil.ignore_patterns('node_modules', '.bin', '.git', '.env*', 'test', 'tests', 'examples', '*.pem', '*.key'))
     notices = dest / 'Componentes.md'
     notices.write_text(notices.read_text().replace('../web/public/', 'web/public/'))
     # Image optimisation is disabled for this deployment. The Rust API

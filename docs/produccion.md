@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.15 Beta
+# Servicios de producción · Filà 0.15.16 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -357,7 +357,7 @@ Crear el enlace no envía el mensaje. La aceptación del proveedor se muestra al
 
 ## Correo, SMS, WhatsApp y avisos de Wallet
 
-El buzón de Filà es interno. Para las campañas por correo puedes habilitar Resend, un relé HTTPS propio o ambos. Para SMS y WhatsApp Business puedes elegir Twilio o el relé. Las actualizaciones de Wallet siguen utilizando el relé. Cada destinatario elige sus canales en **Comunicaciones → Preferencias**. El canal externo empieza desactivado para el usuario.
+El buzón de Filà es interno. Para recibir notificaciones con Filà cerrada activa [Web Push](#avisos-web-push). Para las campañas por correo puedes habilitar Resend, un relé HTTPS propio o ambos. Para SMS y WhatsApp Business puedes elegir Twilio o el relé. Las actualizaciones de Wallet siguen utilizando el relé. Cada destinatario elige sus canales en **Comunicaciones → Preferencias**. El canal externo empieza desactivado para el usuario.
 
 ### Preparar el servidor de comunicaciones
 
@@ -366,9 +366,52 @@ Configura el dominio HTTPS y crea dos archivos privados propiedad de `root` con 
 | Archivo | Qué contiene |
 |---|---|
 | `/etc/fila/cola.env` | `FILA_RELAY_KEY` con una clave aleatoria de al menos 32 caracteres compartida por el servidor y el proceso de envíos. Puede incluir la lista de remitentes autorizados. |
-| `/etc/fila/canales.env` | Credenciales de Resend, Twilio o del relé. Solo las necesita el proceso de envíos. |
+| `/etc/fila/canales.env` | Contacto y ruta de las claves de Web Push, credenciales de Resend, Twilio o del relé. Solo las necesita el proceso de envíos. |
 
 Mantén la ruta `/api/relay` restringida a la interfaz local. La plantilla de Nginx la bloquea para los visitantes.
+
+### Avisos Web Push
+
+El canal **Aviso del navegador** permite recibir notificaciones incluso con Filà cerrada. Necesita HTTPS, permiso del navegador y conexión con el servicio de notificaciones del dispositivo. Puedes usar Let’s Encrypt en Nginx. Filà genera sus propias claves VAPID para [Web Push](https://developer.mozilla.org/en-US/docs/Web/API/Push_API). Las credenciales de Apple Wallet y Google Wallet son independientes.
+
+**Preparar el servidor**
+
+1. Sigue [Preparar el servidor de comunicaciones](#preparar-el-servidor-de-comunicaciones). Define `FILA_RELAY_KEY` en `/etc/fila/cola.env`. No necesitas contratar un relé externo para este canal.
+2. Genera un único par de claves por instalación. Conserva el archivo en la copia de seguridad privada y reutilízalo al actualizar. El comando requiere un archivo nuevo y muestra solo la clave pública.
+
+```sh
+sudo install -d -o fila -g fila -m 0700 /etc/fila/push
+sudo -u fila /opt/fila/fila claves-push /etc/fila/push/fila.push.json
+```
+
+3. En `/etc/fila/cola.env` añade la línea `FILA_PUSH_PUBLIC` que acaba de mostrar el comando y los identificadores de las cábilas autorizadas. Mantén la clave compartida anterior.
+
+```ini
+FILA_PUSH_PUBLIC=<clave-pública-generada>
+FILA_PUSH_ORGS=la-estrella,la-torre
+```
+
+4. En `/etc/fila/canales.env` añade la ruta absoluta y sustituye la dirección por el correo del responsable técnico. El archivo de claves debe ser legible por el usuario `fila` y tener modo `0600`.
+
+```ini
+FILA_PUSH_FILE=/etc/fila/push/fila.push.json
+FILA_PUSH_CONTACT=mailto:soporte@ejemplo.es
+```
+
+5. Permite HTTPS de salida hacia los proveedores de tus navegadores. Filà admite las rutas de suscripción de `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `web.push.apple.com` y subdominios de `notify.windows.com`. Mantén publicado `/fila-push.js` en la raíz del dominio. Sigue [Activar los envíos](#activar-los-envíos). Al sustituir las claves VAPID, cada navegador deberá volver a vincularse en sus cábilas.
+
+**En el dispositivo personal**
+
+1. Abre Filà en el dominio principal. En [iPhone o iPad a partir de la versión 16.4](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), añade la web a la pantalla de inicio y ábrela desde el icono.
+2. En **Comunicaciones → Preferencias → Editar**, marca **Aviso del navegador** y guarda. En **Avisos con Filà cerrada** introduce un nombre que te permita reconocer el dispositivo, pulsa **Activar en este dispositivo** y acepta el permiso. Puedes autorizar hasta diez dispositivos por cábila. Usa un perfil de navegador personal.
+3. Por defecto verás un aviso genérico. Si activas la vista previa, se incluirán el título y hasta 180 caracteres del mensaje, visibles según los ajustes del dispositivo. Al pulsar el aviso se abre el buzón de la cábila. Si la sesión ha caducado, inicia sesión para consultarlo.
+4. Cerrar sesión mantiene el permiso. **Desvincular** retira el dispositivo de esta cábila incluso desde otro equipo. Desmarcar el canal en **Editar** retira todos los dispositivos vinculados para esa cábila. Para revocar el permiso del dominio completo utiliza los ajustes del navegador.
+
+**Campañas y seguimiento**
+
+En **Comunicaciones → Comunicados → Redactar** elige la audiencia y marca **Aviso del navegador**. La cola se crea para los dispositivos vinculados al distribuir la campaña. Se revisan de nuevo el permiso, la pertenencia a la cábila, la temporada y las restricciones por edad antes del envío. Los mensajes leídos o retirados dejan de enviarse. Una notificación ya entregada al proveedor puede seguir llegando.
+
+La ficha de la campaña muestra el resultado por dispositivo por separado del recuento de lecturas. El envío cifrado usa [web-push](https://github.com/web-push-libs/web-push). Filà admite hasta cinco intentos por dispositivo en 24 horas ante fallos transitorios. Un destino caducado se retira de las cábilas vinculadas a esa suscripción. El comunicado sigue disponible en el buzón. Si falla la autorización, revisa el contacto, el archivo privado y la coincidencia entre las claves antes de renovar dispositivos.
 
 ### Correo directo con Resend
 

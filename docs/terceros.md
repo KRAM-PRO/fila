@@ -1,12 +1,12 @@
 # Componentes de terceros
 
-La licencia de Filà se aplica a los materiales propios. Las dependencias se descargan por separado y mantienen sus condiciones. Los archivos [Cargo.lock](../Cargo.lock) y [package-lock.json](../web/package-lock.json) fijan las versiones directas y transitivas.
+La licencia de Filà se aplica a los materiales propios. Las dependencias se descargan por separado y mantienen sus condiciones. Los archivos [Cargo.lock](../Cargo.lock), [package-lock.json de la web](../web/package-lock.json) y [package-lock.json del servicio de notificaciones](../scripts/push/package-lock.json) fijan las versiones directas y transitivas.
 
 | Componente | Licencia declarada por el paquete |
 |---|---|
 | Axum, jsonwebtoken 10.4.0, quick-xml 0.41.0, Tokio, totp-rs y Tower | MIT |
 | Argon2, base64, chacha20poly1305, image, rand, reqwest 0.13.5, resvg, roxmltree, sepa 0.12.0, Serde, serde_json, sha2, SQLx, time, url y uuid | MIT o Apache-2.0 |
-| webauthn-rs y sus módulos de autenticación | MPL-2.0 |
+| webauthn-rs y sus módulos de autenticación, [web-push 3.6.7](https://github.com/web-push-libs/web-push/tree/v3.6.7) | MPL-2.0 |
 | Next.js, React, React DOM, Papa Parse y read-excel-file | MIT |
 | openssl 0.10.83 y jsQR | Apache-2.0 |
 | qrcode.react | ISC |
@@ -17,7 +17,7 @@ Los [avisos de Lucide y Feather](../web/public/licencias/lucide.txt) y la [licen
 
 ## Paquete Linux x86-64
 
-El paquete 0.15.15 incluye Node.js 24.23.0 de la imagen oficial Alpine 3.23, musl 1.2.5, las bibliotecas de ejecución de GCC 15.2 y OpenSSL 3.5.10 enlazado con el servidor Rust. Sus avisos se distribuyen en `Node-LICENSE.txt`, `musl-COPYRIGHT`, `GCC-COPYING3`, `GCC-COPYING.RUNTIME` y `OpenSSL-LICENSE.txt`. Consulta también `Dependencias.txt` y los proyectos [Node.js](https://github.com/nodejs/node/tree/v24.23.0), [musl](https://musl.libc.org/), [GCC](https://gcc.gnu.org/releases.html) y [OpenSSL](https://github.com/openssl/openssl/tree/openssl-3.5.10). Los complementos nativos opcionales de optimización de imágenes de Next.js quedan fuera de la distribución.
+El paquete 0.15.16 incluye Node.js 24.23.0 de la imagen oficial Alpine 3.23, musl 1.2.5, las bibliotecas de ejecución de GCC 15.2 y OpenSSL 3.5.10 enlazado con el servidor Rust. Sus avisos se distribuyen en `Node-LICENSE.txt`, `musl-COPYRIGHT`, `GCC-COPYING3`, `GCC-COPYING.RUNTIME` y `OpenSSL-LICENSE.txt`. La carpeta `push/node_modules` contiene el código del servicio Web Push y las licencias de sus dependencias. Consulta también `Dependencias.txt` y los proyectos [Node.js](https://github.com/nodejs/node/tree/v24.23.0), [musl](https://musl.libc.org/), [GCC](https://gcc.gnu.org/releases.html) y [OpenSSL](https://github.com/openssl/openssl/tree/openssl-3.5.10). Los complementos nativos opcionales de optimización de imágenes de Next.js quedan fuera de la distribución.
 
 ## Paquete de Mac
 
