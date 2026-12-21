@@ -1,5 +1,6 @@
 import { useText, translateLabels } from "./language";
 import { useState, FormEvent } from "react";
+import { PrivacyCases } from "./privacy-cases";
 import { FileLock2 } from "lucide-react";
 import { api, Org, when } from "./model";
 import { Modal } from "./common";
@@ -37,6 +38,8 @@ type State = {
   }[];
   requests: [string, string, number, number][];
   dependants: [number, string][];
+  answers: number;
+  pending_cases: number;
   has_key: boolean;
   details?: Receipt;
 };
@@ -64,6 +67,14 @@ export function Privacy({ org }: { org: Org }) {
   const [receipt, view] = useState<Receipt>();
   const [review, prepare] = useState<Challenge>();
   const admin = org.rights.admin;
+  const casesIndex = admin ? 3 : 2;
+  const [queue, manage] = useState(false);
+  function openCases(administration: boolean) {
+    manage(administration);
+    show(casesIndex);
+    tell("");
+    err("");
+  }
   const supportsKey = keySupport();
   async function sign(request: Challenge) {
     if (busy) return;
@@ -228,17 +239,44 @@ export function Privacy({ org }: { org: Org }) {
             </p>
             {tabs(
               admin
-                ? ["Mi ficha", "Registros", "Administrar"]
-                : ["Mi ficha", "Registros"],
+                ? ["Mi ficha", "Registros", "Administrar", "Supresión"]
+                : ["Mi ficha", "Registros", "Supresión"],
               index,
               (i) => {
                 if (busy) return;
                 chooseKind("text");
+                manage(false);
                 show(i);
                 tell("");
                 err("");
               },
             )}
+            {index === 0 &&
+              (state.answers > 0 || (admin && state.pending_cases > 0)) && (
+                <div className="case-controls">
+                  {state.answers > 0 && (
+                    <button
+                      type="button"
+                      className="link"
+                      disabled={busy}
+                      onClick={() => openCases(false)}
+                    >
+                      {tr("Respuestas disponibles")} · {state.answers}
+                    </button>
+                  )}
+                  {admin && state.pending_cases > 0 && (
+                    <button
+                      type="button"
+                      className="link"
+                      disabled={busy}
+                      onClick={() => openCases(true)}
+                    >
+                      {tr("Solicitudes pendientes de la cábila")} ·{" "}
+                      {state.pending_cases}
+                    </button>
+                  )}
+                </div>
+              )}
             {review && (
               <ReviewDeclaration
                 request={review}
@@ -399,27 +437,13 @@ export function Privacy({ org }: { org: Org }) {
                   )}
                 </small>
                 <button
-                  disabled={busy}
+                  type="button"
                   className="link"
-                  onClick={() => {
-                    if (
-                      pending ||
-                      confirm(
-                        "¿Solicitar a la cábila el borrado de los campos y documentos adicionales?",
-                      )
-                    )
-                      run(pending ? "cancel" : "request");
-                  }}
+                  disabled={busy}
+                  onClick={() => openCases(false)}
                 >
-                  {pending
-                    ? tr("Cancelar solicitud")
-                    : tr("Solicitar supresión de campos y documentos")}
+                  {tr("Mis solicitudes de supresión")}
                 </button>
-                <small>
-                  {tr(
-                    "Esta solicitud mantiene la cuenta, las cuotas y el historial de operaciones.",
-                  )}
-                </small>
               </>
             )}
             {index === 1 && (
@@ -474,29 +498,24 @@ export function Privacy({ org }: { org: Org }) {
                 })}
               </>
             )}
+            {index === casesIndex && (
+              <PrivacyCases
+                queue={queue}
+                key={org.org}
+                org={org}
+                changed={() => void run("list")}
+              />
+            )}
             {admin && index === 2 && (
               <>
-                {state.requests.map(([id, name, date]) => (
-                  <div key={id} className="bill-record stack">
-                    <strong>
-                      {name} · {when(date)}
-                    </strong>
-                    <button
-                      disabled={busy}
-                      className="secondary"
-                      onClick={() => {
-                        if (
-                          confirm(
-                            "¿Borrar todos los campos y documentos adicionales de esta solicitud? Esta acción es irreversible.",
-                          )
-                        )
-                          run("erase", { id });
-                      }}
-                    >
-                      {tr("Atender solicitud de supresión")}
-                    </button>
-                  </div>
-                ))}
+                <button
+                  className="secondary"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => openCases(true)}
+                >
+                  {tr("Solicitudes de supresión")}
+                </button>
                 <form
                   className="stack"
                   onSubmit={async (e) => {

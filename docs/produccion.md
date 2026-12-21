@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.34 Beta
+# Servicios de producción · Filà 0.15.35 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -391,7 +391,37 @@ El titular necesita una llave registrada en **Mi cuenta → Registrar llave de a
 
 En **Registros → Consultar** puedes recuperar el justificante de una nueva aceptación y descargarlo en JSON. Incluye la declaración, la persona que acepta, el menor cuando corresponda, el método, el número de registro y las fechas. Filà comprueba la cuenta y registra su aceptación. El justificante es una copia de ese registro interno. No incorpora un certificado personal de firma de documentos ni permite comprobar desde el archivo si hubo una retirada posterior.
 
-**Retirar y borrar** elimina una respuesta. **Solicitar supresión de campos y documentos** bloquea nuevas entregas mientras administración revisa la solicitud. Una vez atendida, se eliminan todas las respuestas adicionales de esa cuenta en la cábila, incluidos sus PDF y justificantes. La cuenta, la ficha de socio, cuotas, movimientos y registro de actividad se mantienen. La retirada y el vencimiento no borran archivos ya descargados ni copias de seguridad antiguas.
+**Retirar y borrar** elimina una respuesta concreta. El borrado no alcanza los archivos ya descargados ni las copias de seguridad antiguas.
+
+### Solicitudes de supresión
+
+**Para la persona titular**
+
+Entra con tu cuenta personal en **Mi cuenta → Privacidad y documentos → Supresión**. En **Mis solicitudes** pulsa **Nueva solicitud de supresión** y comprueba el nombre de la cábila. Marca una o varias categorías y pulsa **Enviar solicitud**. Puedes mantener una solicitud abierta por cábila.
+
+| Categoría | Qué puede hacer Filà si se aprueba |
+|---|---|
+| Campos y documentos | Borrar los campos adicionales, PDF, declaraciones y justificantes enviados desde esa cuenta en la cábila, incluidas las autorizaciones de menores. Los campos privados mantienen su visibilidad. Hasta la resolución o retirada no se admiten nuevas entregas de esa cuenta en la cábila. |
+| Correo de la ficha | Vaciar la dirección de contacto vinculada a esa ficha en todas las temporadas y retirar sus invitaciones pendientes. El correo de acceso a la cuenta se mantiene. |
+| Foto del carnet | Eliminar la imagen de la ficha vinculada. El QR, el PIN, los puntos y el estado del carnet se mantienen. |
+| Avisos externos | Retirar el teléfono de avisos, las vinculaciones Web Push de la cábila y los permisos para avisos externos, incluidos los de Wallet. Los avisos ya enviados o en curso pueden llegar. Se mantiene la preferencia del buzón interno y la actualización de saldos en Wallet. |
+| Otros datos | Pedir una revisión manual. Describe los datos o actuaciones en 10 a 2000 caracteres. Evita adjuntar claves, documentos, información bancaria o datos innecesarios de terceros. |
+
+Solo se muestran el correo de la ficha y la foto si tu cuenta tiene una ficha vinculada. Las acciones automáticas conservan el nombre, la cuenta, los movimientos, las cuotas, los asientos, las trazas de actividad y los datos de otras personas. Los expedientes y datos que deban revisarse fuera de estas categorías corresponden al responsable de la cábila.
+
+Al abrir **Privacidad y documentos**, el acceso **Respuestas disponibles** muestra cuántas resoluciones puedes consultar en tu cuenta. En administración, **Solicitudes pendientes de la cábila** abre directamente la cola de la entidad actual. Estos accesos aparecen cuando el recuento es mayor que cero.
+
+En **Mis solicitudes** puedes abrir el detalle, retirar una petición pendiente o descargar un justificante JSON. La lista incluye tus solicitudes de otras cábilas. Si ya no perteneces a ninguna, entra en **Mis solicitudes de supresión** desde la pantalla de acceso sin cábila asignada. La cuenta debe seguir activa. El justificante descargado queda sin cifrar.
+
+**Para la administración**
+
+1. En **Supresión → Solicitudes de la cábila**, abre la solicitud por nombre o referencia. La primera consulta marca la petición como **En revisión**. Los campos de visibilidad privada siguen sin mostrarse.
+2. Revisa la identidad y el alcance. Indica solo las medidas que vas a aplicar. Si la persona ha cambiado de ficha o ha dejado la cábila, las opciones que ya no pueden aplicarse a esa vinculación se desactivan. Para **Otros datos**, marca la confirmación solo después de completar las actuaciones manuales y descríbelas en la respuesta.
+3. Explica las actuaciones y el motivo de cualquier conservación en 20 a 2000 caracteres. Fija el plazo de conservación de la solicitud y su respuesta, entre 1 y 3650 días desde el cierre. Los 90 días iniciales son un valor editable. Este plazo es independiente del tiempo para responder.
+4. Confirma la revisión y pulsa **Resolver solicitud**. El borrado de las categorías seleccionadas es irreversible. Si pasan 15 minutos o cambia la información relevante, vuelve a abrir el expediente antes de resolverlo. La respuesta se publica en la cuenta del titular. No se envía por correo o SMS.
+5. Activa **Mostrar las resueltas** para consultar los resultados. El estado distingue una actuación completa, una parcial o una respuesta sin medidas. Al vencer el plazo desaparecen la petición y la respuesta de las consultas y de la exportación personal. La limpieza periódica elimina el registro de la base activa. Las solicitudes abiertas siguen pendientes hasta que se retiren o resuelvan.
+
+La cábila debe revisar los plazos, las excepciones, las comunicaciones a terceros y el tratamiento de los datos conservados en copias y sistemas externos. Antes de reabrir una copia restaurada, revisa las supresiones posteriores a su fecha. Consulta las [orientaciones de la AEPD sobre el ejercicio de derechos](https://www.aepd.es/derechos-y-deberes/conoce-tus-derechos) y los [artículos 12, 17 y 19 del RGPD](https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX%3A32016R0679).
 
 ### Descargar mis datos
 
@@ -400,6 +430,7 @@ En **Mi ficha → Descargar mis datos en JSON**, el archivo `fila.personal.v2` a
 | Apartado | Información |
 |---|---|
 | Ficha y documentos | Datos de cuenta, roles, fichas por temporada, campos y autorizaciones vigentes y PDF en base64. |
+| Solicitudes de supresión | Solicitudes abiertas y respuestas aún disponibles de esta cábila, con las fechas, categorías y actuaciones. |
 | Cuotas y puntos | Cuotas a nombre del titular, recibos propios, movimientos, lotes con vencimiento y solicitudes de transferencia sin identificar a la contraparte. |
 | Compras y monederos | Resumen de tickets personales, recargas y movimientos de monederos de invitado vinculados a la cuenta. |
 | Eventos y turnos | Reservas, entradas asignadas, pasos por el control de acceso, disponibilidad, turnos y fichajes. |
@@ -863,7 +894,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.34
+programa=/opt/fila-0.15.35
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos

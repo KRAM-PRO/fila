@@ -1,5 +1,6 @@
 "use client";
 import { translator, LanguageScope, PublicLanguage } from "./language";
+import { PersonalCases } from "./privacy-cases";
 import { navigate } from "./motion";
 import { Showcase } from "./showcase";
 import { ShiftsPanel } from "./shifts";
@@ -288,6 +289,7 @@ function Workspace() {
               ? tr("Contacta con la administración de tu cábila.")
               : tr("Abre un enlace de invitación para unirte a una cábila.")}
           </p>
+          {!idx.user.terminal && <PersonalCases />}
           <button className="primary" onClick={logout}>
             {tr("Cerrar sesión")}
           </button>

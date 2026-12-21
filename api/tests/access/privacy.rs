@@ -211,3 +211,178 @@ async fn personal_archive_limits_guest_and_staff_history_to_the_account() {
         }
     }
 }
+
+async fn cases(a: &Router, actor: &str, body: Value, status: u16) -> Value {
+    call(a, "/api/privacy-cases", actor, body, status).await.0
+}
+fn case_request(topics: &[&str]) -> Value {
+    json!({"action":"ask","org":"lluna","topics":topics,"note":"Texto privado de la solicitud"})
+}
+fn decide(id: &Value, ticket: &Value, applied: &[&str]) -> Value {
+    json!({"action":"resolve","org":"lluna","id":id,"ticket":ticket,"applied":applied,
+        "reply":"Texto privado de la respuesta administrativa","days":15,"confirmed":true})
+}
+
+#[tokio::test]
+async fn scoped_cases_check_review_and_deliver_private_receipts() {
+    let (a, p) = setup().await;
+    let field = change(&a, "admin", field("text", "self"), 200).await;
+    let value = save(&field["fields"][0]["id"], 0, "texto no compartido");
+    change(&a, "ana", value.clone(), 200).await;
+    let ask = case_request(&["documents", "photo"]);
+    let created = cases(&a, "ana", ask.clone(), 200).await;
+    let id = &created["id"];
+    cases(&a, "ana", ask, 422).await;
+    change(&a, "ana", value, 422).await;
+    change(&a, "admin", json!({"action":"erase","id":id}), 403).await;
+    let read = json!({"action":"read","org":"lluna","id":id});
+    cases(&a, "bar", read.clone(), 403).await;
+    cases(
+        &a,
+        "ana",
+        json!({"action":"read","org":"torres","id":id}),
+        403,
+    )
+    .await;
+    let queue = json!({"action":"queue","org":"lluna"});
+    cases(&a, "bar", queue.clone(), 403).await;
+    assert!(
+        !cases(&a, "admin", queue, 200)
+            .await
+            .to_string()
+            .contains("Texto privado")
+    );
+    let review = json!({"action":"review","id":id,"org":"lluna"});
+    let first = cases(&a, "admin", review.clone(), 200).await;
+    assert!(!first.to_string().contains("texto no compartido"));
+    cases(&a, "admin", decide(id, &first["ticket"], &["contact"]), 403).await;
+    sqlx::query(
+        "INSERT INTO credential(org,member,photo) VALUES('lluna',1,'new')
+        ON CONFLICT(org,member) DO UPDATE SET photo='new'",
+    )
+    .execute(&p)
+    .await
+    .unwrap();
+    cases(
+        &a,
+        "admin",
+        decide(id, &first["ticket"], &["documents"]),
+        422,
+    )
+    .await;
+    let second = cases(&a, "admin", review, 200).await;
+    let action = decide(id, &second["ticket"], &["documents"]);
+    let result = cases(&a, "admin", action.clone(), 200).await;
+    assert_eq!(result["record"]["result"], "partial");
+    cases(&a, "admin", action, 422).await;
+    assert_eq!(
+        cases(&a, "ana", read.clone(), 200).await["record"],
+        result["record"]
+    );
+    let archive = change(&a, "ana", json!({"action":"export"}), 200).await;
+    assert_eq!(archive["details"]["privacy_cases"][0], result["record"]);
+    assert_eq!(archive["details"]["records"], json!([]));
+    let sealed: String = sqlx::query_scalar("SELECT sealed FROM privacy_case WHERE id=$1")
+        .bind(id.as_str().unwrap())
+        .fetch_one(&p)
+        .await
+        .unwrap();
+    assert!(!sealed.contains("Texto privado"));
+    let photo: String =
+        sqlx::query_scalar("SELECT photo FROM credential WHERE member=1 AND org='lluna'")
+            .fetch_one(&p)
+            .await
+            .unwrap();
+    assert_eq!(photo, "new");
+    sqlx::query("UPDATE privacy_case SET created=1,reviewed=1,closed=1,expires=2")
+        .execute(&p)
+        .await
+        .unwrap();
+    cases(&a, "ana", read, 403).await;
+    fila_api::auth::privacy::purge(&p).await.unwrap();
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM privacy_case")
+        .fetch_one(&p)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[tokio::test]
+async fn account_receives_response_after_departure_without_member_access() {
+    let (a, _) = setup().await;
+    let created = cases(&a, "ana", case_request(&["contact", "other"]), 200).await;
+    let id = &created["id"];
+    let review = json!({"action":"review","id":id,"org":"lluna"});
+    let old = cases(&a, "admin", review.clone(), 200).await;
+    call(
+        &a,
+        "/api/team/lluna",
+        "admin",
+        json!({"action":"remove","uid":"ana"}),
+        200,
+    )
+    .await;
+    change(&a, "ana", json!({"action":"list"}), 403).await;
+    cases(&a, "admin", decide(id, &old["ticket"], &["contact"]), 422).await;
+    let next = cases(&a, "admin", review, 200).await;
+    assert_eq!(next["allowed"], json!(["other"]));
+    cases(&a, "admin", decide(id, &next["ticket"], &["contact"]), 403).await;
+    cases(&a, "admin", decide(id, &next["ticket"], &["other"]), 200).await;
+    let mine = cases(&a, "ana", json!({"action":"mine"}), 200).await;
+    assert_eq!(mine["rows"][0]["id"], *id);
+    let response = cases(
+        &a,
+        "ana",
+        json!({"action":"read","id":id,"org":"lluna"}),
+        200,
+    )
+    .await;
+    assert_eq!(response["record"]["result"], "partial");
+    cases(&a, "ana", case_request(&["documents"]), 403).await;
+}
+
+#[tokio::test]
+async fn communication_erasure_respects_the_inbox_and_other_accounts() {
+    let (a, p) = setup().await;
+    sqlx::query(
+        "INSERT INTO contact_opt(org,uid,channels,phone,changed) VALUES
+        ('lluna','ana','sms,web','sealed',1),('lluna','bar','inbox,email','',1)",
+    )
+    .execute(&p)
+    .await
+    .unwrap();
+    let req = cases(&a, "ana", case_request(&["alerts"]), 200).await;
+    let id = &req["id"];
+    let review = cases(
+        &a,
+        "admin",
+        json!({"action":"review","id":id,"org":"lluna"}),
+        200,
+    )
+    .await;
+    let done = cases(&a, "admin", decide(id, &review["ticket"], &["alerts"]), 200).await;
+    assert_eq!(done["record"]["result"], "done");
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT channels,phone FROM contact_opt WHERE org='lluna'
+        AND uid IN ('ana','bar') ORDER BY uid",
+    )
+    .fetch_all(&p)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            (String::new(), String::new()),
+            ("inbox,email".to_string(), String::new())
+        ]
+    );
+    let again = cases(&a, "ana", case_request(&["alerts"]), 200).await;
+    let withdraw = json!({"action":"withdraw","org":"lluna","id":again["id"]});
+    cases(&a, "bar", withdraw.clone(), 403).await;
+    cases(&a, "ana", withdraw, 200).await;
+    sqlx::query("UPDATE access_session SET terminal='lluna' WHERE uid='bar'")
+        .execute(&p)
+        .await
+        .unwrap();
+    cases(&a, "bar", json!({"action":"mine"}), 403).await;
+}

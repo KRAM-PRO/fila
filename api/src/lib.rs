@@ -168,6 +168,11 @@ pub fn app_with_runtime(
             axum::routing::post(auth::finance::change),
         )
         .route(
+            "/api/privacy-cases",
+            axum::routing::post(auth::privacy::cases::change)
+                .layer(axum::extract::DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
             "/api/privacy/{org}",
             axum::routing::post(auth::privacy::change),
         )

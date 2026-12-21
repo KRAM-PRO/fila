@@ -251,6 +251,10 @@ pub async fn change(
 ) -> Output {
     let u = user(&db, &h).await?;
     let mut tx = db.begin().await?;
+    sqlx::query("UPDATE org_policy SET data_rev=data_rev WHERE org=$1")
+        .bind(&org)
+        .execute(&mut *tx)
+        .await?;
     require(scope(&mut tx, &u, &org).await?.admin)?;
     let mut response = json!({"ok":true});
     if let Manage::Update { uid, .. } | Manage::Remove { uid } = &i {
@@ -331,6 +335,10 @@ pub async fn change(
             .execute(&mut *tx)
             .await
             .map_err(|_| invalid("La ficha no existe o ya está vinculada."))?;
+            // The original request must never follow a reassigned member, even
+            // if that numeric ID is linked to the account again later.
+            sqlx::query("UPDATE privacy_case SET member=0 WHERE org=$1 AND uid=$2 AND closed=0 AND member<>$3")
+                .bind(&org).bind(&uid).bind(member.unwrap_or(0)).execute(&mut *tx).await?;
             format!(
                 "Actualización de roles · {uid} · {roles}{}",
                 if grants.is_empty() {
@@ -345,6 +353,11 @@ pub async fn change(
             sqlx::query("UPDATE duty SET candidate='' WHERE org=$1 AND candidate=$2")
                 .bind(&org)
                 .bind(&uid)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query("UPDATE privacy_case SET detached=1 WHERE uid=$1 AND org=$2 AND closed=0")
+                .bind(&uid)
+                .bind(&org)
                 .execute(&mut *tx)
                 .await?;
             sqlx::query("DELETE FROM membership WHERE uid=$1 AND org=$2")

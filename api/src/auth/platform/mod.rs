@@ -65,6 +65,8 @@ async fn handover(c: &mut AnyConnection, org: &str) -> std::result::Result<(), s
     if local > 0 {
         sqlx::query("DELETE FROM invitation WHERE org=$1 AND issuer IN (SELECT uid FROM account WHERE root=1)")
             .bind(org).execute(&mut *c).await?;
+        sqlx::query("UPDATE privacy_case SET detached=1 WHERE org=$1 AND closed=0 AND uid IN (SELECT uid FROM account WHERE root=1)")
+            .bind(org).execute(&mut *c).await?;
         sqlx::query(
             "DELETE FROM membership WHERE org=$1 AND uid IN (SELECT uid FROM account WHERE root=1)",
         )

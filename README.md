@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.34/Fila-0.15.34-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.35/Fila-0.15.35-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.34 · BETA</strong>
+  <strong>Filà 0.15.35 · BETA</strong>
   <br>
-  <sub>67,9 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.34/Fila-0.15.34-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.34">Notas de versión</a></sub>
+  <sub>67,9 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.35/Fila-0.15.35-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.35">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -97,7 +97,9 @@ La tesorería puede conciliar un único abono de **100 €** con dos recibos de 
 
 Altas manuales, invitaciones por correo, enlace o QR, solicitudes con aprobación e importación de Excel o CSV. El carnet admite fotografía, PIN, QR fijo o temporal, bloqueo, reemisión e impresión. Los socios pueden comprar puntos por importe o paquete, consultar el origen y la caducidad de su saldo y solicitar transferencias. Las recargas se contabilizan por separado de los puntos de cuota. Los pases de Apple Wallet y Google Wallet se configuran con las [credenciales de cada emisor](docs/produccion.md#certificados-para-los-pases). Cada socio adulto puede guardar su carnet con saldo actualizado en [Apple Wallet](docs/produccion.md#actualizaciones-de-apple-wallet) y [Google Wallet](docs/produccion.md#saldo-actualizado-en-google-wallet). Los avisos en el pase se autorizan por separado desde Comunicaciones. El panel de plataforma muestra el estado de Wallet y avisa cuando quedan 30 días o menos para renovar los certificados de Apple.
 
-Cada entidad gestiona campos privados, documentos y plazos de conservación. Puede exigir una [llave de acceso para consentimientos y autorizaciones de menores](docs/produccion.md#autorizaciones-y-privacidad). Los titulares pueden descargar justificantes, retirar sus respuestas y [exportar sus datos personales](docs/produccion.md#descargar-mis-datos) por cábila. Cada titular puede entrar con contraseña, una llave compatible o un [enlace o código de un solo uso por correo](docs/produccion.md#acceso-e-invitaciones-por-correo). En **Mi cuenta** también puede [vincular Google o Apple](docs/produccion.md#acceso-con-google-y-apple) y utilizar esa identidad en su siguiente acceso. El segundo factor se mantiene en las cuentas que lo han activado. El titular puede consultar las sesiones y cerrarlas a distancia.
+Cada entidad gestiona campos privados, documentos y plazos de conservación. Puede exigir una [llave de acceso para consentimientos y autorizaciones de menores](docs/produccion.md#autorizaciones-y-privacidad). Los titulares pueden descargar justificantes, retirar sus respuestas y [exportar sus datos personales](docs/produccion.md#descargar-mis-datos) por cábila. También pueden [solicitar la supresión de datos](docs/produccion.md#solicitudes-de-supresión), seguir la revisión y guardar la respuesta incluso después de una baja.
+
+Cada titular puede entrar con contraseña, una llave compatible o un [enlace o código de un solo uso por correo](docs/produccion.md#acceso-e-invitaciones-por-correo). En **Mi cuenta** también puede [vincular Google o Apple](docs/produccion.md#acceso-con-google-y-apple) y utilizar esa identidad en su siguiente acceso. El segundo factor se mantiene en las cuentas que lo han activado. El titular puede consultar las sesiones y cerrarlas a distancia.
 
 </details>
 

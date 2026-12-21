@@ -693,3 +693,17 @@ async fn dispatch_relay(pool: AnyPool, vault: Vault, input: Relay) -> Output {
         json!({"id":id,"org":org,"channel":channel,"to":to,"title":title,"body":body}),
     ))
 }
+
+// Preserve the user's explicit inbox choice. Deleting the preference row would
+// implicitly opt a person who previously refused it back into the inbox.
+pub(super) async fn erase_external(c: &mut AnyConnection, org: &str, uid: &str) -> Result<()> {
+    let year = club::active(c, org).await?;
+    push::remove(c, org, uid, None).await?;
+    apple::consent(c, org, year, uid, false, "").await?;
+    google::consent(c, org, year, uid, false, "", "").await?;
+    sqlx::query("UPDATE delivery SET status='withdrawn' WHERE org=$1 AND uid=$2 AND channel<>'inbox' AND status IN ('queued','ready')")
+        .bind(org).bind(uid).execute(&mut *c).await?;
+    sqlx::query("UPDATE contact_opt SET phone='',channels=CASE WHEN (','||channels||',') LIKE '%,inbox,%' THEN 'inbox' ELSE '' END,changed=$3 WHERE org=$1 AND uid=$2")
+        .bind(org).bind(uid).bind(now()).execute(c).await?;
+    Ok(())
+}

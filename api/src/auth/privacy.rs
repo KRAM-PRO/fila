@@ -1,5 +1,6 @@
 use super::*;
 mod approval;
+pub(crate) mod cases;
 mod export;
 use crate::write::ensure;
 use base64::engine::general_purpose::STANDARD;
@@ -44,6 +45,10 @@ pub(crate) enum Change {
     },
 }
 pub async fn purge(pool: &AnyPool) -> std::result::Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM privacy_case WHERE closed>0 AND expires<=$1")
+        .bind(now())
+        .execute(pool)
+        .await?;
     sqlx::query("DELETE FROM privacy_approval WHERE expires<=$1")
         .bind(now())
         .execute(pool)
@@ -210,7 +215,7 @@ pub(crate) async fn change(
                     .await?
                     .ok_or(invalid("Este campo ya no está disponible."))?;
             let pending: i64 =
-                sqlx::query_scalar("SELECT COUNT(*) FROM privacy_request WHERE org=$1 AND uid=$2")
+                sqlx::query_scalar("SELECT COUNT(*) FROM privacy_case WHERE org=$1 AND uid=$2 AND closed=0 AND detached=0 AND (','||topics||',') LIKE '%,documents,%'")
                     .bind(&o)
                     .bind(uid)
                     .fetch_one(&mut *c)
@@ -351,54 +356,30 @@ pub(crate) async fn change(
             let devices:Vec<_>=devices.into_iter().map(|(label,preview,changed)|json!({"label":label,"preview":preview==1,"changed":changed})).collect();
             details = json!({"org":o,"name":u.name,"email":u.email,"roles":r.roles,"member":r.member,"profile":profile,"movements":moves,"records":values,"web_push":devices});
             export::extend(c, &vault, &o, uid, r.member, &mut details).await?;
+            details["privacy_cases"] = cases::history(c, &vault, &o, uid).await?;
             "Privacidad · exportación personal"
         }
         Change::Request => {
-            sqlx::query("DELETE FROM privacy_approval WHERE org=$1 AND uid=$2")
-                .bind(&o)
-                .bind(uid)
-                .execute(&mut *c)
-                .await?;
-            sqlx::query("INSERT INTO privacy_request(org,uid,id,created) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING").bind(&o).bind(uid).bind(Uuid::new_v4().simple().to_string()).bind(now()).execute(&mut *c).await?;
+            cases::legacy_request(c, &o, uid).await?;
             "Privacidad · solicitud de supresión"
         }
         Change::Cancel => {
             require(
-                sqlx::query("DELETE FROM privacy_request WHERE org=$1 AND uid=$2")
-                    .bind(&o)
-                    .bind(uid)
-                    .execute(&mut *c)
-                    .await?
-                    .rows_affected()
+                sqlx::query(
+                    "DELETE FROM privacy_case WHERE org=$1 AND uid=$2 AND legacy=1 AND closed=0",
+                )
+                .bind(&o)
+                .bind(uid)
+                .execute(&mut *c)
+                .await?
+                .rows_affected()
                     == 1,
             )?;
             "Privacidad · solicitud cancelada"
         }
         Change::Erase { id } => {
             require(r.admin)?;
-            let target: String =
-                sqlx::query_scalar("SELECT uid FROM privacy_request WHERE org=$1 AND id=$2")
-                    .bind(&o)
-                    .bind(&id)
-                    .fetch_one(&mut *c)
-                    .await?;
-            sqlx::query("DELETE FROM privacy_record WHERE org=$1 AND uid=$2")
-                .bind(&o)
-                .bind(&target)
-                .execute(&mut *c)
-                .await?;
-            sqlx::query("DELETE FROM privacy_request WHERE org=$1 AND id=$2")
-                .bind(&o)
-                .bind(&id)
-                .execute(&mut *c)
-                .await?;
-            audit(
-                c,
-                uid,
-                &o,
-                &format!("Privacidad · suprimidos los campos de la solicitud {id}"),
-            )
-            .await?;
+            cases::legacy_erase(c, &vault, &o, &u, &id).await?;
             ""
         }
     };
@@ -412,14 +393,24 @@ pub(crate) async fn change(
             .await?;
     let records:Vec<Entry>=sqlx::query_as("SELECT e.id,e.field_id,e.subject,a.name AS owner,CAST(CASE WHEN e.uid=$2 THEN 1 ELSE 0 END AS BIGINT) AS mine,e.created,e.expires FROM privacy_record e JOIN privacy_field f ON e.org=f.org AND f.id=e.field_id JOIN account a ON e.uid=a.uid WHERE e.org=$1 AND (e.uid=$2 OR ($3=1 AND f.audience='admin')) AND e.expires>$4 ORDER BY mine DESC,e.created DESC")
         .bind(&o).bind(uid).bind(i64::from(r.admin)).bind(now()).fetch_all(&mut *c).await?;
-    let requests:Vec<(String,String,i64,i64)>=sqlx::query_as("SELECT e.id,a.name,e.created,CAST(CASE WHEN e.uid=$2 THEN 1 ELSE 0 END AS BIGINT) FROM privacy_request e JOIN account a ON e.uid=a.uid WHERE e.org=$1 AND (e.uid=$2 OR $3=1) ORDER BY e.created")
+    let requests:Vec<(String,String,i64,i64)>=sqlx::query_as("SELECT e.id,a.name,e.created,CAST(CASE WHEN e.uid=$2 THEN 1 ELSE 0 END AS BIGINT) FROM privacy_case e JOIN account a ON e.uid=a.uid WHERE e.org=$1 AND e.closed=0 AND e.detached=0 AND (','||e.topics||',') LIKE '%,documents,%' AND (e.uid=$2 OR ($3=1 AND e.legacy=1)) ORDER BY e.created")
         .bind(&o).bind(uid).bind(i64::from(r.admin)).fetch_all(&mut *c).await?;
+    let (answers, pending_cases): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM privacy_case WHERE uid=$1 AND closed>0 AND expires>$2),
+         (SELECT COUNT(*) FROM privacy_case WHERE org=$3 AND closed=0 AND $4=1)",
+    )
+    .bind(uid)
+    .bind(now())
+    .bind(&o)
+    .bind(i64::from(r.admin))
+    .fetch_one(&mut *c)
+    .await?;
     let passkeys: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM passkey WHERE uid=$1")
         .bind(uid)
         .fetch_one(&mut *c)
         .await?;
     tx.commit().await?;
     Ok(Json(
-        json!({"fields":fields,"records":records,"requests":requests,"details":details,"dependants":dependants,"name":u.name,"has_key":passkeys>0}),
+        json!({"fields":fields,"records":records,"requests":requests,"details":details,"dependants":dependants,"name":u.name,"has_key":passkeys>0,"answers":answers,"pending_cases":pending_cases}),
     ))
 }

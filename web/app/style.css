@@ -1378,3 +1378,90 @@ fieldset:disabled {
   border-radius: 10px;
   font-size: 13px;
 }
+
+.case-box,
+.case-row span,
+.case-detail {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.case-controls,
+.case-switch,
+.case-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.case-switch {
+  padding: 4px;
+  background: var(--faint);
+  border-radius: 14px;
+  gap: 4px;
+}
+.case-switch button {
+  flex: 1 1 124px;
+  padding: 10px;
+  border-radius: 11px;
+  font-size: 13px;
+  text-align: center;
+}
+.case-switch button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--link);
+}
+.case-row {
+  width: 100%;
+  border: 1px solid var(--line);
+  padding: 14px;
+  border-radius: 14px;
+  flex-wrap: nowrap;
+}
+.case-row > span {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.case-row svg {
+  flex-shrink: 0;
+  color: var(--link);
+}
+.case-row:focus-visible,
+.case-row:hover {
+  border-color: var(--accent);
+}
+.case-detail .note {
+  white-space: pre-wrap;
+}
+.case-detail ul {
+  margin: 0;
+  padding-inline-start: 20px;
+  line-height: 1.75;
+}
+.case-form label.check {
+  align-items: flex-start;
+  line-height: 1.45;
+}
+.case-form .check input[type="checkbox"] {
+  flex-shrink: 0;
+  width: 17px;
+  height: 17px;
+}
+.case-form textarea {
+  width: 100%;
+  min-height: 100px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  background: var(--faint);
+  color: inherit;
+  font: inherit;
+  border-radius: 12px;
+  padding: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .case-detail,
+  .case-form {
+    animation: fila-fade-in 170ms ease-out;
+  }
+}

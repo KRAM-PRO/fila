@@ -8,6 +8,7 @@ import {
   type KeyClient,
   type KeyStart,
 } from "./passkey-client";
+import { PersonalCases } from "./privacy-cases";
 import { Privacy } from "./privacy";
 import { LocalServices } from "./service-status";
 import { QRCodeSVG } from "qrcode.react";
@@ -1024,6 +1025,7 @@ export function Profile({ who, org }: { who: Who; org?: Org }) {
       <section className="card padding stack">
         <h2>{who.name}</h2>
         <div className="hint">{who.email}</div>
+        {!org && !who.terminal && <PersonalCases />}
         {org && !who.terminal && (
           <>
             <label>
