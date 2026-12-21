@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.41 Beta
+# Servicios de producción · Filà 0.15.42 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -660,6 +660,27 @@ Crear el enlace no envía el mensaje. La aceptación del proveedor se muestra al
 
 El buzón de Filà es interno. Para recibir notificaciones con Filà cerrada activa [Web Push](#avisos-web-push). Para las campañas por correo puedes habilitar Resend, un relé HTTPS propio o ambos. Para SMS y WhatsApp Business puedes elegir Twilio o el relé. Para Wallet puedes enviar [mensajes directos a Google Wallet](#mensajes-directos-en-google-wallet) o utilizar la integración de tu relé. Para Apple puedes activar [actualizaciones directas del carnet y avisos](#actualizaciones-de-apple-wallet). Cada destinatario elige sus canales en **Comunicaciones → Preferencias**. El canal externo empieza desactivado para el usuario.
 
+### Alcance de los comunicados
+
+En **Comunicaciones → Comunicados → Redactar** o desde una plantilla, escribe el título y el cuerpo. Selecciona un grupo de cuentas, los canales y, si procede, la hora de publicación. La hora se introduce en la zona del navegador.
+
+- Puedes elegir todas las cuentas, un rol de la cábila, cuotas pendientes, puntos que caducan en siete días o turnos de las próximas 24 horas. Las tres últimas condiciones admiten **Automatizar al cumplir la condición**. Una campaña automática avisa una sola vez por cuenta y canal. Para avisos de cada plazo o turno, configura los [recordatorios por temporada](#recordatorios-por-temporada).
+- En **Por evento**, elige una actividad de la temporada. Puedes dirigirte a quienes tienen reserva, a titulares de entradas vigentes, a la unión de ambos grupos o al personal con turno asignado. Una reserva y dos entradas a nombre de la misma cuenta representan un destinatario. Quedan fuera las entradas sin cuenta titular, revocadas o retenidas para devolución. Una reserva de un familiar sin cuenta propia no se atribuye automáticamente al titular de la familia.
+- Pulsa **Calcular destinatarios**. Esta operación consulta las cuentas y sus preferencias sin crear la campaña ni contactar con el proveedor. En el grupo figuran las cuentas elegibles que coinciden con la selección. Con algún canal cuenta cuántas tienen al menos uno disponible. Avisos previstos suma una copia por cuenta y canal. Los dispositivos Web Push vinculados se muestran aparte.
+- **Avisos excluidos por canal** explica las exclusiones por preferencia, edad o pase no disponible. Las cuentas de menores solo pueden recibir el aviso en el buzón interno. El cálculo no comprueba si el teléfono acepta mensajes, si el servidor tiene saldo o si el operador entregará cada aviso.
+
+**Ejemplo.** De 40 cuentas con reserva, 30 aceptan el buzón y 15 el correo. Si 10 utilizan ambos canales, se prevén 45 avisos para 35 cuentas distintas. Cinco cuentas se quedan sin canal disponible.
+
+Revisa el texto, el grupo, los canales y la fecha. Pulsa **Editar** para corregirlos. Para publicar, marca la confirmación y pulsa **Publicar** o **Programar**. Twilio requiere además la autorización de coste. Si cambian los destinatarios entre la vista previa y la confirmación, vuelve a calcular. Las campañas programadas y automáticas calculan de nuevo el grupo al distribuirse. La cifra inicial puede cambiar. Un evento cancelado deja de admitir destinatarios. Los avisos ya publicados en el buzón se retiran desde la ficha de campaña.
+
+#### Interpretar el informe
+
+En **Comunicados** pulsa la cifra de cuentas únicas. Filà cuenta una sola vez cada cuenta con registros para esa campaña, incluidos los retirados y los pendientes. **Con lectura** reúne las cuentas que han marcado el aviso como leído en Filà o que tienen confirmación de lectura del proveedor. Una marca en Filà puede corresponder tanto al buzón como al navegador. Los estados de aceptación, envío y entrega se muestran por separado. Ninguno equivale por sí mismo a una lectura.
+
+**Grupo al iniciar la distribución** conserva la estimación agregada al comenzar el reparto de los nuevos comunicados. Una campaña automática puede sumar otras cuentas con el tiempo. Los recordatorios recurrentes y las campañas ya distribuidas antes de actualizar conservan los datos disponibles. El CSV incluye todas las campañas del filtro, una fila de totales por campaña y filas separadas por canal y estado. No contiene teléfonos, direcciones ni el texto del mensaje. Los títulos sí se exportan.
+
+En **Preferencias → Cambios en mis canales** se muestran los últimos 20 cambios personales desde la actualización. El historial anota los canales y si cambió el teléfono de avisos, sin guardar el número en el registro histórico. También se incluye en la exportación personal. Al retirar un canal o cambiar de teléfono se bloquean los reintentos afectados. Si el proveedor ya recibió un aviso, podría entregarlo igualmente.
+
 ### Recordatorios por temporada
 
 Los recordatorios están desactivados de inicio. La administración puede activar una regla por tipo en **Comunicaciones → Recordatorios**. Los plazos de pago usan el calendario de la cuota, incluidas las prórrogas. Las fechas y las horas de los avisos se calculan en UTC.
@@ -774,7 +795,7 @@ FILA_TWILIO_KEYS='{"<Account SID AC>":{"key":"<API Key SID SK>","secret":"<secre
 ```
 
 4. Sigue [Activar los envíos](#activar-los-envíos). Cada destinatario debe activar explícitamente SMS o WhatsApp Business para la cábila y guardar su número en **Comunicaciones → Preferencias**. El teléfono se conserva cifrado. Si cambia, se retiran los mensajes que estaban en cola para el anterior. La ficha de un menor solo admite el buzón interno.
-5. En **Comunicaciones → Comunicados → Redactar** elige la audiencia y selecciona Twilio para el canal deseado. Revisa la vista previa, la programación y la autorización de coste antes de guardar. El SMS incluye título y contenido, con un máximo conjunto de 1600 caracteres. Los mensajes largos pueden dividirse en segmentos facturables. WhatsApp usa una sola línea en cada variable y admite hasta 1024 caracteres con el texto de la plantilla.
+5. En **Comunicaciones → Comunicados → Redactar** elige la audiencia y selecciona Twilio para el canal deseado. Pulsa **Calcular destinatarios** y revisa el alcance, la programación y la autorización de coste antes de publicar. El SMS incluye título y contenido, con un máximo conjunto de 1600 caracteres. Los mensajes largos pueden dividirse en segmentos facturables. WhatsApp usa una sola línea en cada variable y admite hasta 1024 caracteres con el texto de la plantilla.
 
 **Seguimiento de SMS y WhatsApp** muestra el último estado comunicado por el proveedor. Un mensaje aceptado puede seguir en cola y un mensaje enviado al operador puede carecer de confirmación de entrega. Filà consulta cada referencia hasta diez veces durante las primeras 24 horas. La lectura depende de los ajustes del destinatario en WhatsApp. Consulta la [lista de estados de Twilio](https://www.twilio.com/docs/messaging/api/message-resource#message-status-values) para interpretar los acuses.
 
@@ -1027,7 +1048,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.41
+programa=/opt/fila-0.15.42
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos

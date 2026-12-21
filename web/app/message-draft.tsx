@@ -121,17 +121,6 @@ export function MessageDraft({
                   ". Solo reciben el aviso las cuentas que han activado ese canal.",
                 )}
               </small>
-              <label className="row">
-                <input
-                  type="checkbox"
-                  name="confirm_phone"
-                  required
-                  key={sms + whatsapp}
-                />
-                {tr(
-                  "Autorizo este envío por Twilio con las tarifas de la cuenta configurada.",
-                )}
-              </label>
             </div>
           )}
         </>

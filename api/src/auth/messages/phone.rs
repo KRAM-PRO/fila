@@ -203,6 +203,13 @@ async fn claim(c: &mut AnyConnection, vault: &Vault, stamp: i64) -> Result<Value
     let Some((id, org, ch, route)) = row else {
         return Ok(Value::Null);
     };
+    if !audience::current(c, &id).await? {
+        sqlx::query("UPDATE delivery SET status='withdrawn',retry=0 WHERE id=$1")
+            .bind(&id)
+            .execute(c)
+            .await?;
+        return Ok(json!({"skipped":true}));
+    }
     let (title, body, phone): (String, String, String) = sqlx::query_as(
         "SELECT v.title,v.body,p.phone FROM delivery d JOIN campaign v ON v.id=d.campaign
          JOIN contact_opt p ON p.org=d.org AND p.uid=d.uid WHERE d.id=$1",

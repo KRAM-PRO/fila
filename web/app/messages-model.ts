@@ -3,6 +3,7 @@ export type Template = { title: string; body: string };
 export type Campaign = Template & {
   id: string;
   segment: string;
+  meeting: string;
   sender: string;
   google_class: string;
   apple_type: string;
@@ -35,7 +36,28 @@ export type ReminderRule = {
   last_run: number;
   next_run: number;
 };
+export type Reach = {
+  selected: number;
+  people: number;
+  deliveries: number;
+  devices: number;
+  channels: Record<string, number>;
+  declined: number;
+  restricted: number;
+  unavailable: number;
+};
+export type CampaignCounts = {
+  people: number;
+  read: number;
+  app_read: number;
+  attempts: number;
+  latest: number;
+  first?: Reach;
+  measured?: number;
+};
 export type State = {
+  choices: [number, string, number][];
+  reach: Record<string, CampaignCounts>;
   reminders?: {
     rules: ReminderRule[];
     stats: [kind: ReminderKind, events: number, people: number, last: number][];

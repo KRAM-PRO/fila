@@ -3,6 +3,12 @@ import { FormEvent, useState, useEffect } from "react";
 import { Mail, Check, Bell } from "lucide-react";
 import { api, Data, when } from "./model";
 import { PushDevices, PushStats, hasPush } from "./push";
+import {
+  AudiencePicker,
+  CampaignComposer,
+  CampaignExport,
+  CampaignReach,
+} from "./campaign";
 import { MessageDraft } from "./message-draft";
 import { ReminderChoices, Reminders } from "./reminders";
 import type { Letter } from "./messages-model";
@@ -31,6 +37,10 @@ const baseGroups: Record<string, string> = {
   reminder_expiry: "Caducidad de puntos",
   reminder_shift: "Próximo turno",
   all: "Todas las cuentas",
+  booking: "Con reserva",
+  ticket: "Con entrada vigente",
+  participants: "Con reserva o entrada",
+  staff: "Personal con turno asignado",
   admin: "Administración",
   camarero: "Barra",
   cajero: "Caja",
@@ -221,11 +231,18 @@ export function MessagesPanel(props: PanelProps & { refresh: () => void }) {
     busy,
     archived,
   } = props;
-  const { tab, show, mode, key, button, modal, notice, send } = usePanel(
-    props,
-    "messages",
-    titles,
-  );
+  const {
+    tab,
+    show,
+    mode,
+    key,
+    button,
+    modal,
+    notice,
+    send,
+    open,
+    tell: confirm,
+  } = usePanel(props, "messages", titles);
   const [info, tell] = useState("");
   const [filter, chooseFilter] = useState("all");
   const [limit, more] = useState(15);
@@ -239,7 +256,7 @@ export function MessagesPanel(props: PanelProps & { refresh: () => void }) {
   });
   const pref = s.pref.split(",");
   async function save(e: FormEvent<HTMLFormElement>) {
-    const { f, v, all } = fields(e),
+    const { v, all } = fields(e),
       action = mode,
       title = v("title"),
       body = v("body"),
@@ -263,38 +280,6 @@ export function MessagesPanel(props: PanelProps & { refresh: () => void }) {
     const google_class = channels.includes("google_wallet")
       ? s.google_wallet?.class_id || ""
       : "";
-    if (action === "publish") {
-      const delivery = v("mail");
-      if (delivery === "direct" || delivery === "relay") channels.push("email");
-      const route = (channel: string) => {
-        const method = v(channel);
-        if (!method || method === "none") return "";
-        channels.push(channel);
-        return method === "relay" ? "" : method;
-      };
-      const sms_route = route("sms"),
-        whatsapp_route = route("whatsapp");
-      await send(
-        {
-          action,
-          title,
-          body,
-          channels,
-          google_class,
-          apple_type: channels.includes("apple_wallet")
-            ? s.apple_wallet?.type
-            : "",
-          sender: delivery === "direct" ? s.sender : "",
-          sms_route,
-          whatsapp_route,
-          confirm_phone: f.has("confirm_phone"),
-          automatic: f.has("automatic"),
-          segment: v("segment"),
-          due: v("due") ? Math.floor(Date.parse(v("due")) / 1000) : 0,
-        },
-        "Comunicado guardado",
-      );
-    }
     if (action === "preferences")
       await send({
         action,
@@ -343,6 +328,215 @@ export function MessagesPanel(props: PanelProps & { refresh: () => void }) {
       </article>
     ));
   }
+  const editor = (
+    <>
+      {mode === "reminder_choices" && (
+        <ReminderChoices muted={s.muted_reminders ?? []} />
+      )}
+      {["publish", "template"].includes(mode) && (
+        <MessageDraft
+          key={mode + key}
+          template={tpl}
+          publish={mode === "publish"}
+          twilio={s.twilio}
+        />
+      )}
+      {mode === "publish" && (
+        <>
+          <AudiencePicker
+            groups={groups}
+            events={props.data.club.events || []}
+          />
+          {pick(
+            tr("Correo electrónico"),
+            "mail",
+            {
+              none: "Sin correo electrónico",
+              ...(s.sender ? { direct: "Resend · " + s.sender } : {}),
+              relay: "Relé HTTPS del servidor",
+            },
+            "none",
+          )}
+          {s.sender && (
+            <small>
+              {tr(
+                "Resend enviará un correo individual a cada destinatario que lo haya autorizado. Se aplican las condiciones de tu proveedor.",
+              )}
+            </small>
+          )}
+          {input(
+            tr("Programar para · vacío para ahora"),
+            "due",
+            "",
+            "datetime-local",
+            true,
+          )}
+        </>
+      )}
+      {["publish", "preferences"].includes(mode) && (
+        <>
+          {Object.entries(channels)
+            .filter(
+              ([k]) =>
+                k !== "google_wallet" &&
+                k !== "apple_wallet" &&
+                (mode !== "publish" ||
+                  !["email", "sms", "whatsapp"].includes(k)),
+            )
+            .map(([k, label]) =>
+              check(
+                label,
+                "channels",
+                mode === "publish" ? k === "inbox" : pref.includes(k),
+                k,
+              ),
+            )}
+          {s.apple_wallet &&
+            (mode === "publish" || s.apple_wallet.devices > 0) && (
+              <div className="note stack">
+                {check(
+                  mode === "publish"
+                    ? tr("Actualizar el aviso de Apple Wallet")
+                    : tr("Autorizo avisos en mi pase de Apple Wallet"),
+                  "channels",
+                  mode === "preferences" && s.apple_wallet.active,
+                  "apple_wallet",
+                )}
+                <small>
+                  {mode === "publish"
+                    ? tr(
+                        "Solo para cambios relacionados con el carnet. El último aviso sustituye al anterior. Evita promociones y datos personales. No combines el envío directo con el relé.",
+                      )
+                    : tr(
+                        "El aviso será visible en todos los dispositivos que hayan guardado el pase. Si retiras el permiso se borrará en la siguiente actualización.",
+                      )}
+                </small>
+              </div>
+            )}
+          {s.google_wallet?.class_id &&
+            (mode === "publish" || s.google_wallet.eligible) && (
+              <div className="note stack">
+                {check(
+                  mode === "publish"
+                    ? tr("Publicar en Google Wallet y solicitar notificación")
+                    : tr("Autorizo mensajes en mi pase de Google Wallet"),
+                  "channels",
+                  mode === "preferences" && s.google_wallet.active,
+                  "google_wallet",
+                )}
+                {mode === "preferences" &&
+                  s.google_pass?.live &&
+                  pick(
+                    tr("Pase que recibirá los mensajes"),
+                    "google_pass_id",
+                    {
+                      "": "Solo carnet",
+                      [s.google_pass.id]: "Carnet con saldo",
+                    },
+                    s.google_wallet.active
+                      ? s.google_wallet.pass_id
+                      : s.google_pass.id,
+                  )}
+                <small>
+                  {tr(
+                    "Todos los que hayan guardado el pase podrán leer el aviso.",
+                  )}{" "}
+                  {mode === "publish"
+                    ? tr(
+                        "Usa solo información relacionada con el carnet y evita datos personales. Evita combinar el envío directo con el relé. Se admiten tres avisos en 24 horas y diez mensajes en el pase.",
+                      )
+                    : tr(
+                        "Si desactivas este canal, los mensajes ya publicados permanecerán en el pase.",
+                      )}
+                </small>
+              </div>
+            )}
+          {s.push && (
+            <p className="hint">
+              {mode === "publish"
+                ? tr(
+                    "Aviso del navegador envía también una notificación a cada dispositivo vinculado.",
+                  )
+                : tr(
+                    "Si desmarcas Aviso del navegador se desvincularán todos tus dispositivos de esta cábila.",
+                  )}
+            </p>
+          )}
+          {mode === "preferences" && (
+            <>
+              {input(
+                tr("Teléfono para SMS o WhatsApp"),
+                "phone",
+                s.phone,
+                "tel",
+                true,
+              )}
+              <p className="hint">
+                {tr("Autorizo a")} {props.org.label}{" "}
+                {tr(
+                  "a enviarme avisos por los canales seleccionados. Para SMS y WhatsApp Business indico mi número con prefijo internacional. Puedo retirar cada permiso desmarcándolo. Si cambio de número, se retiran los mensajes pendientes al anterior.",
+                )}
+              </p>
+            </>
+          )}
+        </>
+      )}
+      {(mode === "resolve_mail" ||
+        mode === "resolve_phone" ||
+        mode === "resolve_google") && (
+        <>
+          <p>
+            {tr("Revisa el envío en")}{" "}
+            {mode === "resolve_google"
+              ? "Google Wallet"
+              : mode === "resolve_mail"
+                ? "Resend"
+                : "Twilio"}{" "}
+            {tr(
+              "antes de cerrar la incidencia. El cierre queda registrado y conserva el historial sin reenviar el mensaje.",
+            )}
+          </p>
+          <small style={{ overflowWrap: "anywhere" }}>{key}</small>
+          <label>
+            {tr("Resolución")}
+            <input
+              name="note"
+              minLength={5}
+              maxLength={120}
+              required
+              placeholder={tr("Resultado de la revisión")}
+            />
+          </label>
+        </>
+      )}
+      {mode === "stop_google_pass" && (
+        <p>
+          {tr(
+            "Se retirarán el saldo y el QR del pase con actualizaciones. Filà dejará de enviarle avisos. Tu cuenta, el carnet web y tus puntos se conservarán. Si has perdido el dispositivo, bloquea el carnet y regenera el QR.",
+          )}
+        </p>
+      )}
+      {mode === "retry_google_passes" && (
+        <p>
+          {tr(
+            "Se volverá a solicitar a Google la actualización de los pases en revisión de esta cábila para la clase configurada. Los comunicados quedan fuera de este reintento.",
+          )}
+        </p>
+      )}
+      {mode === "cancel" && (
+        <p>
+          {tr(
+            "Se retirará del buzón y se cancelarán los envíos pendientes. Las entregas en curso o procesadas no se pueden recuperar.",
+          )}
+        </p>
+      )}
+      {mode === "remove" && (
+        <p>
+          {tr("Se eliminará esta plantilla. Se conservarán sus comunicados.")}
+        </p>
+      )}
+    </>
+  );
   return (
     <div className="billing ops stack">
       {notice}
@@ -403,6 +597,33 @@ export function MessagesPanel(props: PanelProps & { refresh: () => void }) {
                     </small>
                   </div>
                 ))}
+              {s.choices?.length > 0 && (
+                <details>
+                  <summary>{tr("Cambios en mis canales")}</summary>
+                  {s.choices.map(([stamp, list, phone], i) => (
+                    <div key={i} className="bill-record">
+                      <div>
+                        <strong>
+                          {new Date(stamp * 1000).toLocaleString()}
+                        </strong>
+                        <small>
+                          {list
+                            ? list
+                                .split(",")
+                                .map((k) => channels[k])
+                                .join(" · ")
+                            : tr("Sin canales activos")}
+                        </small>
+                        {phone === 1 && (
+                          <small>
+                            {tr("Se actualizó el teléfono de avisos.")}
+                          </small>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </details>
+              )}
               <div className="bill-record bill-wrap">
                 <div>
                   <strong>{tr("Recordatorios")}</strong>
@@ -684,6 +905,15 @@ export function MessagesPanel(props: PanelProps & { refresh: () => void }) {
                     {tr("Para revisar")} · {review.size}
                   </option>
                 </select>
+                <CampaignExport
+                  campaigns={campaigns}
+                  state={s}
+                  groups={groups}
+                  labels={channels}
+                  states={statuses}
+                  events={props.data.club.events || []}
+                  year={props.data.season.yr}
+                />
                 <button
                   type="button"
                   className="link"
@@ -708,7 +938,12 @@ export function MessagesPanel(props: PanelProps & { refresh: () => void }) {
                     </b>
                   </div>
                   <span>
-                    {groups[c.segment]} · {when(c.due)}
+                    {groups[c.segment]}{" "}
+                    {c.meeting &&
+                      " · " +
+                        (props.data.club.events?.find((m) => m.id === c.meeting)
+                          ?.title || tr("Evento"))}{" "}
+                    · {when(c.due)}
                   </span>
                   <small>
                     {c.channels
@@ -739,12 +974,19 @@ export function MessagesPanel(props: PanelProps & { refresh: () => void }) {
                   >
                     {c.body}
                   </p>
+                  <CampaignReach
+                    campaign={c}
+                    metrics={s.reach?.[c.id]}
+                    labels={channels}
+                    states={statuses}
+                    stats={s.stats}
+                  />
                   {s.stats
                     .filter((a) => a[0] === c.id)
                     .map(([, ch, state, n, seen]) => (
                       <small key={ch + state}>
                         {channels[ch]} · {statuses[state]} {n}{" "}
-                        {state === "ready" && "· Leídos " + seen}
+                        {state === "ready" && "· " + tr("Leídos") + " " + seen}
                       </small>
                     ))}
                   <PushStats
@@ -909,227 +1151,29 @@ export function MessagesPanel(props: PanelProps & { refresh: () => void }) {
           )}
         </div>
       </section>
-      {modal(
-        save,
-        <>
-          {mode === "reminder_choices" && (
-            <ReminderChoices muted={s.muted_reminders ?? []} />
-          )}
-          {["publish", "template"].includes(mode) && (
-            <MessageDraft
-              key={mode + key}
-              template={tpl}
-              publish={mode === "publish"}
-              twilio={s.twilio}
-            />
-          )}
-          {mode === "publish" && (
-            <>
-              {pick(tr("Destinatarios"), "segment", groups)}
-              {pick(
-                tr("Correo electrónico"),
-                "mail",
-                {
-                  none: "Sin correo electrónico",
-                  ...(s.sender ? { direct: "Resend · " + s.sender } : {}),
-                  relay: "Relé HTTPS del servidor",
-                },
-                "none",
-              )}
-              {s.sender && (
-                <small>
-                  {tr(
-                    "Resend enviará un correo individual a cada destinatario que lo haya autorizado. Se aplican las condiciones de tu proveedor.",
-                  )}
-                </small>
-              )}
-              {input(
-                tr("Programar para · vacío para ahora"),
-                "due",
-                "",
-                "datetime-local",
-                true,
-              )}
-              {check(tr("Automatizar al cumplir la condición"), "automatic")}
-              <p className="hint">
-                {tr(
-                  "Automatización para cuota pendiente, caducidad de puntos o turno próximo. Se avisa una sola vez por persona y canal en esta campaña.",
-                )}
-              </p>
-            </>
-          )}
-          {["publish", "preferences"].includes(mode) && (
-            <>
-              {Object.entries(channels)
-                .filter(
-                  ([k]) =>
-                    k !== "google_wallet" &&
-                    k !== "apple_wallet" &&
-                    (mode !== "publish" ||
-                      !["email", "sms", "whatsapp"].includes(k)),
-                )
-                .map(([k, label]) =>
-                  check(
-                    label,
-                    "channels",
-                    mode === "publish" ? k === "inbox" : pref.includes(k),
-                    k,
-                  ),
-                )}
-              {s.apple_wallet &&
-                (mode === "publish" || s.apple_wallet.devices > 0) && (
-                  <div className="note stack">
-                    {check(
-                      mode === "publish"
-                        ? tr("Actualizar el aviso de Apple Wallet")
-                        : tr("Autorizo avisos en mi pase de Apple Wallet"),
-                      "channels",
-                      mode === "preferences" && s.apple_wallet.active,
-                      "apple_wallet",
-                    )}
-                    <small>
-                      {mode === "publish"
-                        ? tr(
-                            "Solo para cambios relacionados con el carnet. El último aviso sustituye al anterior. Evita promociones y datos personales. No combines el envío directo con el relé.",
-                          )
-                        : tr(
-                            "El aviso será visible en todos los dispositivos que hayan guardado el pase. Si retiras el permiso se borrará en la siguiente actualización.",
-                          )}
-                    </small>
-                  </div>
-                )}
-              {s.google_wallet?.class_id &&
-                (mode === "publish" || s.google_wallet.eligible) && (
-                  <div className="note stack">
-                    {check(
-                      mode === "publish"
-                        ? tr(
-                            "Publicar en Google Wallet y solicitar notificación",
-                          )
-                        : tr("Autorizo mensajes en mi pase de Google Wallet"),
-                      "channels",
-                      mode === "preferences" && s.google_wallet.active,
-                      "google_wallet",
-                    )}
-                    {mode === "preferences" &&
-                      s.google_pass?.live &&
-                      pick(
-                        tr("Pase que recibirá los mensajes"),
-                        "google_pass_id",
-                        {
-                          "": "Solo carnet",
-                          [s.google_pass.id]: "Carnet con saldo",
-                        },
-                        s.google_wallet.active
-                          ? s.google_wallet.pass_id
-                          : s.google_pass.id,
-                      )}
-                    <small>
-                      {tr(
-                        "Todos los que hayan guardado el pase podrán leer el aviso.",
-                      )}{" "}
-                      {mode === "publish"
-                        ? tr(
-                            "Usa solo información relacionada con el carnet y evita datos personales. Evita combinar el envío directo con el relé. Se admiten tres avisos en 24 horas y diez mensajes en el pase.",
-                          )
-                        : tr(
-                            "Si desactivas este canal, los mensajes ya publicados permanecerán en el pase.",
-                          )}
-                    </small>
-                  </div>
-                )}
-              {s.push && (
-                <p className="hint">
-                  {mode === "publish"
-                    ? tr(
-                        "Aviso del navegador envía también una notificación a cada dispositivo vinculado.",
-                      )
-                    : tr(
-                        "Si desmarcas Aviso del navegador se desvincularán todos tus dispositivos de esta cábila.",
-                      )}
-                </p>
-              )}
-              {mode === "preferences" && (
-                <>
-                  {input(
-                    tr("Teléfono para SMS o WhatsApp"),
-                    "phone",
-                    s.phone,
-                    "tel",
-                    true,
-                  )}
-                  <p className="hint">
-                    {tr("Autorizo a")} {props.org.label}{" "}
-                    {tr(
-                      "a enviarme avisos por los canales seleccionados. Para SMS y WhatsApp Business indico mi número con prefijo internacional. Puedo retirar cada permiso desmarcándolo. Si cambio de número, se retiran los mensajes pendientes al anterior.",
-                    )}
-                  </p>
-                </>
-              )}
-            </>
-          )}
-          {(mode === "resolve_mail" ||
-            mode === "resolve_phone" ||
-            mode === "resolve_google") && (
-            <>
-              <p>
-                {tr("Revisa el envío en")}{" "}
-                {mode === "resolve_google"
-                  ? "Google Wallet"
-                  : mode === "resolve_mail"
-                    ? "Resend"
-                    : "Twilio"}{" "}
-                {tr(
-                  "antes de cerrar la incidencia. El cierre queda registrado y conserva el historial sin reenviar el mensaje.",
-                )}
-              </p>
-              <small style={{ overflowWrap: "anywhere" }}>{key}</small>
-              <label>
-                {tr("Resolución")}
-                <input
-                  name="note"
-                  minLength={5}
-                  maxLength={120}
-                  required
-                  placeholder={tr("Resultado de la revisión")}
-                />
-              </label>
-            </>
-          )}
-          {mode === "stop_google_pass" && (
-            <p>
-              {tr(
-                "Se retirarán el saldo y el QR del pase con actualizaciones. Filà dejará de enviarle avisos. Tu cuenta, el carnet web y tus puntos se conservarán. Si has perdido el dispositivo, bloquea el carnet y regenera el QR.",
-              )}
-            </p>
-          )}
-          {mode === "retry_google_passes" && (
-            <p>
-              {tr(
-                "Se volverá a solicitar a Google la actualización de los pases en revisión de esta cábila para la clase configurada. Los comunicados quedan fuera de este reintento.",
-              )}
-            </p>
-          )}
-          {mode === "cancel" && (
-            <p>
-              {tr(
-                "Se retirará del buzón y se cancelarán los envíos pendientes. Las entregas en curso o procesadas no se pueden recuperar.",
-              )}
-            </p>
-          )}
-          {mode === "remove" && (
-            <p>
-              {tr(
-                "Se eliminará esta plantilla. Se conservarán sus comunicados.",
-              )}
-            </p>
-          )}
-        </>,
-        mode === "stop_google_pass"
-          ? "Desactivar pase"
-          : mode === "retry_google_passes"
-            ? "Reintentar actualizaciones"
-            : "Guardar",
+      {mode === "publish" ? (
+        <CampaignComposer
+          props={props}
+          close={() => open("")}
+          success={() => {
+            open("");
+            confirm(tr("Comunicado guardado"));
+          }}
+          groups={groups}
+          labels={channels}
+        >
+          {editor}
+        </CampaignComposer>
+      ) : (
+        modal(
+          save,
+          editor,
+          mode === "stop_google_pass"
+            ? "Desactivar pase"
+            : mode === "retry_google_passes"
+              ? "Reintentar actualizaciones"
+              : "Guardar",
+        )
       )}
     </div>
   );

@@ -76,7 +76,7 @@ async fn render(c: &mut AnyConnection, p: &Pass) -> Result<Value> {
     }
     let mut card = wallet::pass_card(c, &p.org, m.id, &m.fullname, &m.pass).await?;
     card["points"] = json!(wallet::pass_points(c, &p.org, p.yr, &m).await?);
-    if p.opted != 0 && !p.notice.is_empty() {
+    if p.opted != 0 && !p.notice.is_empty() && audience::current(c, &p.notice).await? {
         let msg:Option<(String,String)>=sqlx::query_as("SELECT v.title,v.body FROM delivery d JOIN campaign v ON v.id=d.campaign
             JOIN contact_opt t ON t.org=d.org AND t.uid=d.uid WHERE d.org=$1 AND d.uid=$2 AND d.id=$3 AND v.yr=$4
             AND d.status='published' AND v.cancelled=0 AND d.channel='apple_wallet' AND v.apple_type=$5 AND (','||t.channels||',') LIKE '%,apple_wallet,%'")

@@ -534,7 +534,8 @@ function Workspace() {
       if (
         module === "messages" &&
         "action" in change &&
-        change.action === "preview_reminders"
+        (change.action === "preview_reminders" ||
+          change.action === "preview_campaign")
       )
         return result;
       if (

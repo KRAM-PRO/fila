@@ -109,6 +109,9 @@ pub(super) async fn extend(
     section!("reminders",
         "SELECT yr,kind,created FROM reminder_hit WHERE org=$1 AND uid=$2 ORDER BY created,kind",
         [uid],{yr:i64,kind:String,created:i64});
+    section!("channel_choices",
+        "SELECT instant,channels,changed_number FROM channel_choice WHERE org=$1 AND uid=$2 ORDER BY revision",
+        [uid],{instant:i64,channels:String,changed_number:i64});
     section!("deliveries",
         "SELECT channel,status,instant,seen FROM delivery WHERE org=$1 AND uid=$2 ORDER BY instant,id",
         [uid],{channel:String,status:String,instant:i64,seen:i64});

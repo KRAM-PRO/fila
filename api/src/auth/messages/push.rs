@@ -184,6 +184,14 @@ pub(super) async fn remove(
     Ok("Avisos Web Push · autorización retirada".into())
 }
 
+pub(super) async fn device_counts(c: &mut AnyConnection, o: &str) -> Result<Map<String, i64>> {
+    let Some(app) = config(o) else {
+        return Ok(Map::new());
+    };
+    let rows:Vec<(String,i64)>=sqlx::query_as("SELECT w.uid,COUNT(*) FROM push_device w JOIN push_endpoint e ON e.fingerprint=w.fingerprint AND e.uid=w.uid WHERE w.org=$1 AND e.app_key=$2 GROUP BY w.uid")
+        .bind(o).bind(app).fetch_all(c).await?;
+    Ok(rows.into_iter().collect())
+}
 pub(super) async fn enqueue(
     c: &mut AnyConnection,
     o: &str,
@@ -319,7 +327,9 @@ pub(super) async fn step(pool: &AnyPool, v: &Vault, input: &Relay) -> Output {
         tx.commit().await?;
         return Ok(Json(json!({"skipped":true})));
     };
-    if !reminders::current(&mut tx, &item.delivery_id, stamp).await? {
+    if !audience::current(&mut tx, &item.delivery_id).await?
+        || !reminders::current(&mut tx, &item.delivery_id, stamp).await?
+    {
         sqlx::query("UPDATE push_job SET status='withdrawn' WHERE id=$1")
             .bind(&id)
             .execute(&mut *tx)

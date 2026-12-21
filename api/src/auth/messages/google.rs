@@ -232,9 +232,10 @@ async fn lease(c: &mut AnyConnection, worker: &str) -> Result<Value> {
         return skip(c, &id, "route").await;
     }
     ensure(v.google_class == worker, STALE)?;
-    if !authorized(c, &v, &j.uid)
-        .await?
-        .is_some_and(|(s, k)| s == j.google_serial && k == j.google_pass_id)
+    if !audience::current(c, &id).await?
+        || !authorized(c, &v, &j.uid)
+            .await?
+            .is_some_and(|(s, k)| s == j.google_serial && k == j.google_pass_id)
     {
         return skip(c, &id, "changed").await;
     }

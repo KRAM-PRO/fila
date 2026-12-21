@@ -138,7 +138,7 @@ async fn result(c: &mut AnyConnection, input: &Relay, stamp: i64) -> Result<()> 
     if state == "queued" {
         sqlx::query(
             "UPDATE delivery SET status='withdrawn' WHERE id=$1 AND status='queued'
-             AND (campaign IN (SELECT id FROM campaign WHERE cancelled<>0) OR NOT EXISTS
+             AND (stop_retry=1 OR campaign IN (SELECT id FROM campaign WHERE cancelled<>0) OR NOT EXISTS
              (SELECT 1 FROM contact_opt p WHERE p.org=delivery.org AND p.uid=delivery.uid AND (','||p.channels||',') LIKE '%,email,%'))"
         ).bind(&input.id).execute(c).await?;
     }
@@ -179,7 +179,8 @@ pub(super) async fn step(pool: &AnyPool, input: &Relay) -> Output {
     let Some(d) = row else {
         return Ok(Json(Value::Null));
     };
-    if !reminders::current(&mut c, &d.id, stamp).await? {
+    if !audience::current(&mut c, &d.id).await? || !reminders::current(&mut c, &d.id, stamp).await?
+    {
         sqlx::query("UPDATE delivery SET status=CASE WHEN tries=1 THEN 'withdrawn' ELSE 'review' END,mail_issue='changed',retry=0 WHERE id=$1")
             .bind(&d.id).execute(&mut *c).await?;
         c.commit().await?;
