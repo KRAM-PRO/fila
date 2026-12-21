@@ -11,7 +11,7 @@ import tempfile
 
 BASE = Path(__file__).resolve().parent
 PROJECT = BASE.parents[1]
-VERSION = "0.15.45"
+VERSION = "1.0.0"
 TARGET = "x86_64-unknown-linux-musl"
 
 

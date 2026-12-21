@@ -5,7 +5,7 @@ umask 077
 version='@VERSION@'
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 usage() {
-    printf '%s\n' "Filà $version Beta · Producción · Linux x86-64" \
+    printf '%s\n' "Filà $version · Producción · Linux x86-64" \
       "  sh $0                         Instalar en ~/.local/opt/fila-$version" \
       "  sh $0 --destino DIRECTORIO    Elegir una carpeta nueva" \
       "  sh $0 --actualizar            Actualizar /opt/fila con copia cifrada en systemd" \
@@ -57,7 +57,7 @@ if [ "$update" = 1 ]; then
     /usr/bin/python3 -I -B "$dest/desplegar.py" activar
     exit 0
 fi
-printf '\nFilà %s Beta · Producción · Linux x86-64\n' "$version"
+printf '\nFilà %s · Producción · Linux x86-64\n' "$version"
 printf 'Programa instalado en %s\n' "$dest"
 printf 'Guía de despliegue y primer acceso privado   %s/linux.md\n' "$dest"
 printf 'TPV, Wallet y comunicaciones               %s/produccion.md\n' "$dest"
