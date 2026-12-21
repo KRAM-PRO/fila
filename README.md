@@ -17,8 +17,9 @@ Los puntos se desbloquean cuando se confirma el pago completo. Por ejemplo, una 
 - Tipos de cuota con importes por adulto y menor, descuentos y puntos. Pago único, plazos fijos o aportaciones libres.
 - Calendario de cobro con días de gracia, recargos y prórrogas individuales.
 - Recibos con seguimiento de los importes por cobrar, pendientes de confirmación y confirmados. Las devoluciones conservan el historial y permiten reintentar el cobro.
-- Cuentas de cobro, registro de mandatos firmados y descarga de remesas SEPA Core de prueba en XML.
-- Importación de extractos en euros con Norma 43, detección de duplicados y conciliación manual o automática por referencia e importe.
+- Cuentas de cobro, registro de mandatos firmados y descarga de remesas SEPA Core de prueba en XML. Cada cuenta puede solicitar apuntes individuales, agrupados o según convenio.
+- Importación de extractos en euros con Norma 43, detección de duplicados y conciliación manual o automática por referencia e importe. Revisión de abonos agrupados con desglose por familia.
+- Vista previa de extractos y avisos bancarios XML compatibles (camt.053, camt.054 y pain.002). Revisión de rechazos y devoluciones antes de aplicarlos a las cuotas y los puntos.
 
 ### Temporadas y eventos
 

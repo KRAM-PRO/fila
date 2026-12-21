@@ -3,6 +3,7 @@ use crate::{
     Fee, Season,
     write::{date, ensure},
 };
+mod iso;
 mod ledger;
 mod norma43;
 mod sepa;
@@ -94,8 +95,8 @@ impl Ledger<'_> {
                     .await?;
             response["rates"]=json!(rates.into_iter().map(|(code,s)|json!({"code":code,"rate":serde_json::from_str::<Value>(&s).unwrap_or_default()})).collect::<Vec<_>>());
             response["accounts"] = json!(
-                sqlx::query_as::<_, (String, String, String)>(
-                    "SELECT id,label,ending FROM bank_account WHERE org=$1 ORDER BY label"
+                sqlx::query_as::<_, (String, String, String, String)>(
+                    "SELECT id,label,ending,booking FROM bank_account WHERE org=$1 ORDER BY label"
                 )
                 .bind(self.org)
                 .fetch_all(&mut *self.c)
@@ -108,6 +109,8 @@ impl Ledger<'_> {
                 line.4 = String::from_utf8(vault.open(&line.4)?).map_err(fail)?;
             }
             response["lines"] = json!(lines);
+            response["allocations"]=json!(sqlx::query_as::<_,(String,String,i64)>("SELECT line_id,ref,direction FROM bank_allocation WHERE org=$1 AND yr=$2 ORDER BY line_id,ref").bind(self.org).bind(self.yr).fetch_all(&mut *self.c).await?);
+            response["incidents"]=json!(sqlx::query_as::<_,(String,String,String,i64)>("SELECT ref,kind,code,instant FROM bank_incident WHERE org=$1 AND yr=$2 ORDER BY instant DESC").bind(self.org).bind(self.yr).fetch_all(&mut *self.c).await?);
         }
         Ok(response)
     }
@@ -203,6 +206,21 @@ enum Action {
     },
     Download {
         id: String,
+    },
+    Booking {
+        account: String,
+        booking: String,
+    },
+    LinkGroup {
+        line: String,
+        batch: String,
+        reason: String,
+    },
+    BankXml {
+        account: String,
+        text: String,
+        approval: Option<String>,
+        reason: Option<String>,
     },
     Statement {
         text: String,
@@ -396,6 +414,69 @@ pub async fn change(
             result = json!({"id":id,"xml":String::from_utf8(vault.open(&xml)?).map_err(fail)?});
             format!("Exportación XML · {id}")
         }
+        Action::Booking { account, booking } => {
+            ensure(
+                matches!(booking.as_str(), "single" | "group" | "contract"),
+                "Tipo de apunte no disponible.",
+            )?;
+            let n = sqlx::query("UPDATE bank_account SET booking=$1 WHERE org=$2 AND id=$3")
+                .bind(&booking)
+                .bind(&org)
+                .bind(&account)
+                .execute(&mut *l.c)
+                .await?
+                .rows_affected();
+            ensure(n == 1, "Cuenta no encontrada.")?;
+            format!("Tipo de apunte SEPA · {account} · {booking}")
+        }
+        Action::LinkGroup {
+            line,
+            batch,
+            reason,
+        } => {
+            let reason = note(&reason)?;
+            let n = l.grouped(&vault, &line, &batch, reason).await?;
+            format!("Norma 43 · remesa {batch} · {n} recibos · {reason}")
+        }
+        Action::BankXml {
+            account,
+            text,
+            approval,
+            reason,
+        } => {
+            let preview = approval.is_none();
+            let reason = if preview {
+                "Vista previa"
+            } else {
+                note(reason.as_deref().unwrap_or_default())?
+            };
+            result = l
+                .import_xml(&vault, &u.uid, &account, &text, reason)
+                .await?;
+            let binding = digest(&json!([u.sid, org, yr, rev, account, result]).to_string());
+            let n = result["rows"].as_array().map_or(0, Vec::len);
+            if preview {
+                if n > 0 {
+                    result["approval"] = json!(
+                        vault.seal(&serde_json::to_vec(&(binding, now() + 600)).map_err(fail)?)?
+                    );
+                }
+                // Validate on the same ledger as a real import. Neither the
+                // revision, receipts, nor account balances survive preview.
+                tx.rollback().await?;
+                return Ok(Json(result));
+            }
+            let raw = vault
+                .open(approval.as_deref().unwrap_or_default())
+                .map_err(|_| denied())?;
+            let (expected, expires): (String, i64) =
+                serde_json::from_slice(&raw).map_err(|_| denied())?;
+            require(n > 0 && expected == binding && expires > now())?;
+            format!(
+                "Informe bancario · {} · {n} recibos · {reason}",
+                result["format"]
+            )
+        }
         Action::Statement { text, auto } => {
             result = l.import(&vault, &text, auto).await?;
             format!(
@@ -409,7 +490,7 @@ pub async fn change(
             reason,
         } => {
             let reason = note(&reason)?;
-            l.reconcile(&line, &reference, reason).await?;
+            l.reconcile(&vault, &line, &reference, reason).await?;
             format!("Conciliación manual · {reference} · {reason}")
         }
     };

@@ -188,17 +188,61 @@ pub(super) fn parse(text: &str) -> Result<Vec<Movement>> {
     )?;
     Ok(result)
 }
+fn references(note: &str) -> Vec<&str> {
+    note.split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '-')
+        .filter(|v| v.starts_with("DEMO-") || v.len() == 16 && v.starts_with('F'))
+        .collect()
+}
+fn concept_text(vault: &Vault, raw: &str) -> Result<String> {
+    String::from_utf8(vault.open(raw)?).map_err(fail)
+}
 impl Ledger<'_> {
-    pub async fn reconcile(&mut self, line: &str, reference: &str, reason: &str) -> Result<()> {
-        let (amount, account): (i64, String) = sqlx::query_as(
-            "SELECT cents,account FROM bank_line WHERE org=$1 AND yr=$2 AND id=$3 AND ref=''",
+    pub async fn reconcile(
+        &mut self,
+        vault: &Vault,
+        line: &str,
+        reference: &str,
+        reason: &str,
+    ) -> Result<()> {
+        let (amount, account, concept): (i64, String, String) = sqlx::query_as(
+            "SELECT cents,account,concept FROM bank_line WHERE org=$1 AND yr=$2 AND id=$3 AND ref=''",
         )
         .bind(self.org)
         .bind(self.yr)
         .bind(line)
         .fetch_one(&mut *self.c)
         .await?;
+        let note = concept_text(vault, &concept)?;
+        let ids = references(&note);
+        ensure(
+            ids.is_empty() || ids == [reference],
+            "El concepto identifica una remesa u otro recibo. Revisa las referencias.",
+        )?;
         let r = self.receipt(reference).await?;
+        self.allocate(line, &account, amount, &r, reason).await?;
+        self.finish_line(line, reference).await
+    }
+    pub(super) async fn finish_line(&mut self, line: &str, label: &str) -> Result<()> {
+        let n =
+            sqlx::query("UPDATE bank_line SET ref=$3 WHERE org=$1 AND id=$2 AND yr=$4 AND ref=''")
+                .bind(self.org)
+                .bind(line)
+                .bind(label)
+                .bind(self.yr)
+                .execute(&mut *self.c)
+                .await?
+                .rows_affected();
+        ensure(n == 1, "El movimiento ya está vinculado.")
+    }
+    pub(super) async fn allocate(
+        &mut self,
+        line: &str,
+        account: &str,
+        amount: i64,
+        r: &Receipt,
+        reason: &str,
+    ) -> Result<()> {
+        let reference = &r.reference;
         ensure(
             amount.abs() == r.cents && r.method != "Efectivo",
             "Revisa el importe y el método del recibo.",
@@ -214,16 +258,17 @@ impl Ledger<'_> {
             .await?;
             ensure(id == account, "La remesa pertenece a otra cuenta.")?;
         }
-        let n =
-            sqlx::query("INSERT INTO match_receipt VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING")
-                .bind(self.org)
-                .bind(self.yr)
-                .bind(reference)
-                .bind(amount.signum())
-                .bind(line)
-                .execute(&mut *self.c)
-                .await?
-                .rows_affected();
+        let n = sqlx::query(
+            "INSERT INTO bank_allocation VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
+        )
+        .bind(self.org)
+        .bind(self.yr)
+        .bind(reference)
+        .bind(amount.signum())
+        .bind(line)
+        .execute(&mut *self.c)
+        .await?
+        .rows_affected();
         ensure(n == 1, "Este recibo o este movimiento ya se conciliaron.")?;
         if amount > 0 {
             ensure(
@@ -231,22 +276,71 @@ impl Ledger<'_> {
                 "Este recibo no admite abonos.",
             )?;
             if r.pending() && r.status != "waiting" {
-                self.bank_confirmation(&r, reason).await?;
+                self.bank_confirmation(r, reason).await?;
             }
+        } else if matches!(r.status.as_str(), "cancelled" | "returned") {
+            let n:i64=sqlx::query_scalar("SELECT COUNT(*) FROM bank_incident WHERE org=$1 AND yr=$2 AND ref=$3 AND account=$4")
+                .bind(self.org).bind(self.yr).bind(reference).bind(account).fetch_one(&mut *self.c).await?;
+            ensure(
+                n == 1,
+                "La devolución no tiene un aviso XML vinculado a esta cuenta.",
+            )?;
         } else {
             ensure(
                 matches!(r.status.as_str(), "confirmed" | "sent" | "waiting"),
                 "Solo se puede devolver un cobro confirmado o enviado.",
             )?;
-            self.reject(&r, reason).await?;
+            self.reject(r, reason).await?;
         }
-        sqlx::query("UPDATE bank_line SET ref=$3 WHERE org=$1 AND id=$2")
-            .bind(self.org)
-            .bind(line)
-            .bind(reference)
-            .execute(&mut *self.c)
-            .await?;
         Ok(())
+    }
+    pub(super) async fn grouped(
+        &mut self,
+        vault: &Vault,
+        line: &str,
+        batch: &str,
+        reason: &str,
+    ) -> Result<usize> {
+        let (amount,account,booked,concept):(i64,String,String,String)=sqlx::query_as("SELECT cents,account,booked,concept FROM bank_line WHERE org=$1 AND yr=$2 AND id=$3 AND ref='' AND origin='N43'")
+            .bind(self.org).bind(self.yr).bind(line).fetch_one(&mut *self.c).await?;
+        let note = concept_text(vault, &concept)?;
+        let ids = references(&note);
+        ensure(
+            ids == [batch] && amount > 0,
+            "El concepto debe identificar una única remesa.",
+        )?;
+        let others: Vec<String> = sqlx::query_scalar("SELECT concept FROM bank_line WHERE org=$1 AND yr=$2 AND account=$3 AND booked=$4 AND cents=$5 AND id<>$6 AND origin='N43'")
+            .bind(self.org).bind(self.yr).bind(&account).bind(&booked).bind(amount).bind(line).fetch_all(&mut *self.c).await?;
+        for other in others {
+            ensure(
+                !references(&concept_text(vault, &other)?).contains(&batch),
+                "Hay varios apuntes con esta referencia de remesa. Revisa el extracto antes de conciliar.",
+            )?;
+        }
+        let qty:i64=sqlx::query_scalar("SELECT quantity FROM debit_batch WHERE org=$1 AND yr=$2 AND id=$3 AND account=$4 AND charge_date=$5 AND amount=$6 AND sent>0")
+            .bind(self.org).bind(self.yr).bind(batch).bind(&account).bind(&booked).bind(amount).fetch_optional(&mut *self.c).await?.ok_or(invalid("Comprueba la fecha, la cuenta y el total de la remesa enviada."))?;
+        let rows: Vec<Receipt> = sqlx::query_as(
+            "SELECT * FROM receipt WHERE org=$1 AND yr=$2 AND batch=$3 ORDER BY ref",
+        )
+        .bind(self.org)
+        .bind(self.yr)
+        .bind(batch)
+        .fetch_all(&mut *self.c)
+        .await?;
+        ensure(
+            rows.len() as i64 == qty
+                && rows.iter().map(|r| r.cents).sum::<i64>() == amount
+                && rows.iter().all(|r| {
+                    r.method == "Domiciliación"
+                        && matches!(r.status.as_str(), "confirmed" | "sent" | "waiting")
+                }),
+            "Hay recibos anulados o diferencias en la remesa.",
+        )?;
+        for r in &rows {
+            self.allocate(line, &account, r.cents, r, reason).await?;
+        }
+        self.finish_line(line, batch).await?;
+        Ok(rows.len())
     }
     pub async fn import(&mut self, vault: &Vault, raw: &str, auto: bool) -> Result<Value> {
         let rows = parse(raw)?;
@@ -265,24 +359,50 @@ impl Ledger<'_> {
             let account = accounts.get(&row.account).ok_or(invalid(
                 "El extracto contiene una cuenta sin registrar en esta cábila.",
             ))?;
+            let foreign:i64=sqlx::query_scalar("SELECT COUNT(*) FROM bank_line WHERE org=$1 AND account=$2 AND booked=$3 AND cents=$4 AND origin<>'N43'")
+                .bind(self.org).bind(account).bind(&row.date).bind(row.cents).fetch_one(&mut *self.c).await?;
+            if foreign > 0 {
+                let refs = references(&row.note);
+                if let [id] = refs.as_slice() {
+                    let n:i64=sqlx::query_scalar("SELECT COUNT(*) FROM bank_line l
+                        WHERE l.org=$1 AND l.yr=$2 AND l.account=$3 AND l.booked=$4 AND l.cents=$5 AND l.origin<>'N43' AND
+                        (l.ref=$6 OR EXISTS (SELECT 1 FROM debit_batch b WHERE b.org=l.org AND b.yr=l.yr AND b.id=$6 AND b.amount=l.cents AND b.account=l.account AND b.charge_date=l.booked AND b.sent>0 AND
+                        b.quantity=(SELECT COUNT(*) FROM bank_allocation a JOIN receipt r ON r.org=a.org AND r.yr=a.yr AND r.ref=a.ref WHERE a.org=l.org AND a.yr=l.yr AND a.line_id=l.id AND r.batch=b.id)))")
+                        .bind(self.org).bind(self.yr).bind(account).bind(&row.date).bind(row.cents).bind(id).fetch_one(&mut *self.c).await?;
+                    if n == 1 {
+                        continue;
+                    }
+                }
+                ensure(
+                    foreign == 0,
+                    "Posible duplicado de un extracto XML. Revisa los movimientos del mismo día e importe.",
+                )?;
+            }
             let n=sqlx::query("INSERT INTO bank_line(org,yr,id,account,booked,cents,concept) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING").bind(self.org).bind(self.yr).bind(&row.identity).bind(account).bind(row.date).bind(row.cents).bind(vault.seal(row.note.as_bytes())?).execute(&mut *self.c).await?.rows_affected();
             if n == 0 {
+                let prior: String =
+                    sqlx::query_scalar("SELECT concept FROM bank_line WHERE org=$1 AND id=$2")
+                        .bind(self.org)
+                        .bind(&row.identity)
+                        .fetch_one(&mut *self.c)
+                        .await?;
+                ensure(
+                    concept_text(vault, &prior)? == row.note,
+                    "El concepto ha cambiado en un apunte ya importado. Comprueba el extracto.",
+                )?;
                 continue;
             }
             added += 1;
             if auto {
-                let refs: Vec<_> = row
-                    .note
-                    .split(|ch: char| !ch.is_ascii_alphanumeric())
-                    .filter(|v| v.len() == 16 && v.starts_with('F'))
-                    .collect();
+                let refs = references(&row.note);
                 if let [id] = refs.as_slice() {
                     let valid:i64=sqlx::query_scalar("SELECT count(*) FROM receipt r WHERE r.org=$1 AND r.yr=$2 AND r.ref=$3 AND r.cents=$4 AND r.method='Domiciliación' AND
-              (r.status IN ('confirmed','sent','waiting') OR (r.status='pending' AND $5=1))
+              (r.status IN ('confirmed','sent','waiting') OR (r.status='pending' AND $5=1) OR ($5=-1 AND r.status IN ('returned','cancelled') AND EXISTS (SELECT 1 FROM bank_incident i WHERE i.org=r.org AND i.yr=r.yr AND i.ref=r.ref AND i.account=$6)))
               AND (r.batch='' OR EXISTS (SELECT 1 FROM debit_batch b WHERE b.org=r.org AND b.yr=r.yr AND b.id=r.batch AND b.account=$6))
-              AND NOT EXISTS (SELECT 1 FROM match_receipt m WHERE m.org=r.org AND m.yr=r.yr AND m.ref=r.ref AND m.direction=$5)").bind(self.org).bind(self.yr).bind(id).bind(row.cents.abs()).bind(row.cents.signum()).bind(account).fetch_one(&mut *self.c).await?;
+              AND NOT EXISTS (SELECT 1 FROM bank_allocation m WHERE m.org=r.org AND m.yr=r.yr AND m.ref=r.ref AND m.direction=$5)").bind(self.org).bind(self.yr).bind(id).bind(row.cents.abs()).bind(row.cents.signum()).bind(account).fetch_one(&mut *self.c).await?;
                     if valid == 1 {
                         self.reconcile(
+                            vault,
                             &row.identity,
                             id,
                             "Norma 43 · referencia e importe exactos",

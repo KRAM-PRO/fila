@@ -54,7 +54,9 @@ export type BillingData = {
   rules: Rules;
   quotes: Quote[];
   receipts: Receipt[];
-  accounts: [string, string, string][];
+  accounts: [string, string, string, Booking][];
+  allocations: [string, string, number][];
+  incidents: [string, string, string, number][];
   mandates: [number, string, string, string, number][];
   batches: [string, string, string, number, number, number][];
   lines: Line[];
@@ -66,4 +68,90 @@ export type BillResult = {
   added?: number;
   matched?: number;
   duplicates?: number;
+  format?: string;
+  rows?: BankRow[];
+  skipped?: number;
+  approval?: string;
 };
+export type Booking = "single" | "group" | "contract";
+export type BankRow = {
+  reference: string;
+  household: number;
+  amount: number;
+  code: string;
+  date: string;
+  effect: "confirm" | "return" | "cancel" | "link" | "noted" | "wait";
+};
+export const bookings: Record<Booking, string> = {
+  single: "Un apunte por recibo",
+  group: "Un apunte por remesa",
+  contract: "Según el convenio con el banco",
+};
+function bankIds(note: string) {
+  return note
+    .split(/[^A-Za-z0-9-]+/)
+    .filter(
+      (id) =>
+        id.startsWith("DEMO-") || (id.length === 16 && id.startsWith("F")),
+    );
+}
+export function batchReview(b: BillingData, line: Line) {
+  const [id, account, day, cents, note, linked] = line;
+  const refs = bankIds(note);
+  if (linked || !refs.some((r) => r.startsWith("DEMO-"))) return;
+  const batch = b.batches.find(
+    ([ref, acc, date, total, , sent]) =>
+      ref === refs[0] &&
+      acc === account &&
+      date === day &&
+      cents > 0 &&
+      total === cents &&
+      sent > 0,
+  );
+  if (!batch || refs.length !== 1) return null;
+  if (
+    b.lines.some(
+      ([other, acc, date, total, concept]) =>
+        other !== id &&
+        acc === account &&
+        date === day &&
+        cents === total &&
+        bankIds(concept).includes(batch[0]),
+    )
+  )
+    return null;
+  const items = b.receipts.filter((r) => r.batch === batch[0]);
+  const allocated = new Set(
+    b.allocations.filter((a) => a[2] === 1).map((a) => a[1]),
+  );
+  if (
+    items.length !== batch[4] ||
+    items.reduce((sum, r) => sum + r.cents, 0) !== cents ||
+    items.some(
+      (r) =>
+        r.method !== "Domiciliación" ||
+        allocated.has(r.reference) ||
+        !["confirmed", "sent", "waiting"].includes(r.status),
+    )
+  )
+    return null;
+  return { id: batch[0], items };
+}
+
+// Códigos españoles de entidad. El nombre es orientativo, no acredita la cuenta.
+const entities: Record<string, string> = {
+  "0049": "Santander",
+  "0081": "Sabadell",
+  "0128": "Bankinter",
+  "0182": "BBVA",
+  "2100": "CaixaBank",
+  "2103": "Unicaja",
+  "3058": "Cajamar",
+};
+export function bankName(iban: string) {
+  const key = iban
+    .toUpperCase()
+    .replace(/\s/g, "")
+    .match(/^ES\d{2}(\d{4})/)?.[1];
+  return key ? entities[key] || "Entidad " + key : "";
+}

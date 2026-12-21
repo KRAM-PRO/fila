@@ -453,6 +453,13 @@ function Workspace() {
           change,
         },
       );
+      if (
+        module === "billing" &&
+        "action" in change &&
+        change.action === "bank_xml" &&
+        !("approval" in change)
+      )
+        return result;
       try {
         setData(await api<Data>(url(org, yr)));
       } catch {

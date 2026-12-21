@@ -14,6 +14,8 @@ import {
   HandCoins,
   Check,
 } from "lucide-react";
+import { BankXml } from "./bank-xml";
+import { batchReview, bookings, bankName } from "./billing-model";
 import { Modal, SearchBox } from "./common";
 import { money, number, when, code, normalize, Data, Member } from "./model";
 
@@ -42,7 +44,7 @@ const statuses: Record<string, string> = {
   returned: "Devuelto",
   cancelled: "Anulado",
 };
-const tabs = ["Recibos", "Tipos de cuota", "Domiciliaciones", "Norma 43"];
+const tabs = ["Recibos", "Tipos de cuota", "Domiciliaciones", "Banco y XML"];
 const tabIcons = [ReceiptText, WalletCards, Landmark, FileCheck2];
 const labels: Record<string, string> = {
   rate: "Nuevo tipo de cuota",
@@ -61,6 +63,8 @@ const labels: Record<string, string> = {
   cancel: "Anular remesa",
   statement: "Importar Norma 43",
   link: "Conciliar movimiento",
+  link_group: "Conciliar remesa",
+  booking: "Tipo de apunte SEPA",
 };
 const waiting = (r: Receipt) =>
   ["pending", "prepared", "sent", "waiting"].includes(r.status);
@@ -149,6 +153,23 @@ function Field({
         max={max}
         maxLength={180}
       />
+    </label>
+  );
+}
+function BankField() {
+  const [bank, setBank] = useState("");
+  return (
+    <label>
+      IBAN
+      <input
+        name="iban"
+        required
+        autoComplete="off"
+        maxLength={42}
+        spellCheck={false}
+        onChange={(event) => setBank(bankName(event.currentTarget.value))}
+      />
+      <small aria-live="polite">{bank && "Código de entidad · " + bank}</small>
     </label>
   );
 }
@@ -343,8 +364,13 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
             holder: field("holder"),
             iban: field("iban"),
             identifier: field("identifier"),
+            booking: field("booking"),
           },
         });
+      case "booking":
+        return change({ action, account: target, booking: field("booking") });
+      case "link_group":
+        return change({ action, line: line?.[0], batch: target, reason });
       case "mandate":
         return change({
           action,
@@ -466,6 +492,50 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
       {label}
     </button>
   );
+  const byRef = new Map(receipts.map((r) => [r.reference, r]));
+  const allocations = new Map<string, Receipt[]>();
+  for (const [id, ref] of b.allocations) {
+    const receipt = byRef.get(ref);
+    if (!receipt) continue;
+    if (!allocations.has(id)) allocations.set(id, []);
+    allocations.get(id)!.push(receipt);
+  }
+  const receiptList = (items: Receipt[]) =>
+    items.map((r) => (
+      <div className="bill-record" key={r.reference}>
+        <div>
+          <strong>{family(r.household)}</strong>
+          <small>
+            {r.reference} · {statuses[r.status]}
+          </small>
+        </div>
+        <b>{money(r.cents)}</b>
+      </div>
+    ));
+  const groupAction = (l: Line) => {
+    const review = batchReview(b, l);
+    if (review === null)
+      return (
+        <small>Revisar con el banco · remesa sin coincidencia única</small>
+      );
+    return (
+      <button
+        className="link"
+        disabled={busy}
+        onClick={() => {
+          choose(l);
+          if (review) dialog("link_group", review.id);
+          else dialog("link");
+        }}
+      >
+        {review
+          ? "Revisar remesa · " +
+            review.items.length +
+            (review.items.length === 1 ? " recibo" : " recibos")
+          : "Conciliar"}
+      </button>
+    );
+  };
   const empty = (text: string) => <p className="empty">{text}</p>;
   return (
     <div className="stack billing">
@@ -653,13 +723,25 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               <h2>Cuentas de cobro</h2>
               {!archived && controls("account", "Añadir cuenta")}
             </div>
-            {accounts.map(([id, label, ending]) => (
+            {accounts.map(([id, label, ending, booking]) => (
               <div className="bill-record" key={id}>
                 <span className="row">
                   <Landmark size={17} />
                   {label}
                 </span>
-                <b>•••• {ending}</b>
+                <div>
+                  <b>•••• {ending}</b>
+                  <small>{bookings[booking]}</small>
+                </div>
+                {!archived && (
+                  <button
+                    className="link"
+                    disabled={busy}
+                    onClick={() => dialog("booking", id)}
+                  >
+                    Cambiar apunte
+                  </button>
+                )}
               </div>
             ))}
             {!accounts.length && (
@@ -713,10 +795,11 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               <div className="bill-record" key={id}>
                 <div>
                   <strong>
-                    {money(amount)} · {qty} recibos
+                    {money(amount)} · {qty} {qty === 1 ? "recibo" : "recibos"}
                   </strong>
                   <small>
-                    {date(d)} · {accounts.find((a) => a[0] === account)?.[1]} ·{" "}
+                    {id} · {date(d)} ·{" "}
+                    {accounts.find((a) => a[0] === account)?.[1]} ·{" "}
                     {sent < 0
                       ? "Anulada"
                       : sent
@@ -762,14 +845,23 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
             <div className="line bill-wrap">
               <h2>Movimientos bancarios</h2>
               {!archived && (
-                <button
-                  className="primary"
-                  disabled={!accounts.length}
-                  onClick={() => dialog("statement")}
-                >
-                  <FileUp size={17} />
-                  Importar extracto
-                </button>
+                <div className="club-actions">
+                  <BankXml
+                    accounts={accounts}
+                    family={family}
+                    busy={busy}
+                    submit={submit}
+                    tell={tell}
+                  />
+                  <button
+                    className="primary"
+                    disabled={!accounts.length}
+                    onClick={() => dialog("statement")}
+                  >
+                    <FileUp size={17} />
+                    Importar Norma 43
+                  </button>
+                </div>
               )}
             </div>
             <p className="hint">
@@ -779,6 +871,29 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               Los cargos y abonos se comprueban por separado. Los movimientos ya
               importados se omiten.
             </p>
+            {b.incidents.length > 0 && (
+              <details className="bill-schedule">
+                <summary>
+                  Rechazos y devoluciones pain.002 · {b.incidents.length}
+                </summary>
+                {b.incidents.map(([ref, kind, reason, instant]) => (
+                  <div key={ref} className="bill-record">
+                    <div>
+                      <strong>
+                        {kind === "return" ? "Devolución" : "Rechazo"} ·{" "}
+                        {reason}
+                      </strong>
+                      <small>
+                        {ref} · {when(instant)}
+                      </small>
+                    </div>
+                    <span>
+                      {byRef.has(ref) && family(byRef.get(ref)!.household)}
+                    </span>
+                  </div>
+                ))}
+              </details>
+            )}
             {!lines.length && empty("Aún no hay extractos en esta temporada.")}
             {lines.map((l) => (
               <div className="bill-record" key={l[0]}>
@@ -790,19 +905,12 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   <small>{l[4] || "Sin concepto"}</small>
                 </div>
                 {l[5] ? (
-                  <small>Conciliado · {l[5]}</small>
+                  <details className="bill-schedule">
+                    <summary>Conciliado · {l[5]}</summary>
+                    {receiptList(allocations.get(l[0]) ?? [])}
+                  </details>
                 ) : (
-                  !archived && (
-                    <button
-                      className="link"
-                      onClick={() => {
-                        choose(l);
-                        dialog("link");
-                      }}
-                    >
-                      Conciliar
-                    </button>
-                  )
+                  !archived && groupAction(l)
                 )}
               </div>
             ))}
@@ -1008,6 +1116,29 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   )}
                 </>
               )}
+              {(form === "booking" || form === "account") && (
+                <>
+                  <label>
+                    Apuntes para nuevas remesas
+                    <select
+                      name="booking"
+                      defaultValue={
+                        accounts.find((a) => a[0] === target)?.[3] ?? "single"
+                      }
+                    >
+                      {Object.entries(bookings).map(([v, label]) => (
+                        <option key={v} value={v}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="hint">
+                    La preferencia se incluye en el XML de las próximas remesas.
+                    El banco decide cómo refleja el cobro según el contrato.
+                  </p>
+                </>
+              )}
               {form === "account" && (
                 <>
                   <Field name="label" label="Alias de la cuenta" />
@@ -1038,7 +1169,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               {["account", "mandate"].includes(form) && (
                 <>
                   <Field name="holder" label="Titular" />
-                  <Field name="iban" label="IBAN" />
+                  <BankField />
                   <p className="hint">Introduce únicamente datos de prueba.</p>
                 </>
               )}
@@ -1108,6 +1239,25 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   </p>
                 </>
               )}
+              {form === "link_group" && line && (
+                <>
+                  <div className="note">
+                    <strong>
+                      {money(line[3])} · {date(line[2])}
+                    </strong>
+                    <p>
+                      {accounts.find((a) => a[0] === line[1])?.[1]} · {target}
+                    </p>
+                  </div>
+                  <p>
+                    Se vinculará el apunte a todos estos recibos. Los pendientes
+                    se confirmarán según sus reglas de espera y liberación de
+                    puntos.
+                  </p>
+                  {receiptList(receipts.filter((r) => r.batch === target))}
+                  {reason}
+                </>
+              )}
               {form === "link" && line && (
                 <>
                   <p className="note">
@@ -1126,7 +1276,11 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                               "sent",
                               "confirmed",
                               "waiting",
-                              ...(line[3] > 0 ? ["pending"] : []),
+                              ...(line[3] > 0
+                                ? ["pending"]
+                                : b.incidents.some((i) => i[0] === r.reference)
+                                  ? ["returned", "cancelled"]
+                                  : []),
                             ].includes(r.status),
                         )
                         .map((r) => (

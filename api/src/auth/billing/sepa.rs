@@ -9,6 +9,8 @@ pub struct Creditor {
     pub holder: String,
     pub iban: String,
     pub identifier: String,
+    #[serde(default)]
+    pub booking: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -83,9 +85,14 @@ impl Ledger<'_> {
                 && mod97(&format!("{}{}", &id[..4], &id[7..])),
             "Identificador de acreedor español no válido.",
         )?;
+        let booking = creditor.booking.as_deref().unwrap_or("single");
+        ensure(
+            matches!(booking, "single" | "group" | "contract"),
+            "Tipo de apunte no disponible.",
+        )?;
         let secret = vault.seal(&serde_json::to_vec(&creditor).map_err(fail)?)?;
         let n = sqlx::query(
-            "INSERT INTO bank_account VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING",
+            "INSERT INTO bank_account(org,id,label,fingerprint,ending,secret,booking) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING",
         )
         .bind(self.org)
         .bind(Uuid::new_v4().to_string())
@@ -93,6 +100,7 @@ impl Ledger<'_> {
         .bind(key)
         .bind(&v[20..])
         .bind(secret)
+        .bind(booking)
         .execute(&mut *self.c)
         .await?
         .rows_affected();
@@ -144,8 +152,8 @@ impl Ledger<'_> {
             !refs.is_empty() && refs.len() <= 500 && date(charge_date)? >= today(),
             "Elige entre 1 y 500 recibos y una fecha de cobro válida.",
         )?;
-        let raw: String =
-            sqlx::query_scalar("SELECT secret FROM bank_account WHERE org=$1 AND id=$2")
+        let (raw, booking): (String, String) =
+            sqlx::query_as("SELECT secret,booking FROM bank_account WHERE org=$1 AND id=$2")
                 .bind(self.org)
                 .bind(account)
                 .fetch_one(&mut *self.c)
@@ -153,6 +161,12 @@ impl Ledger<'_> {
         let creditor: Creditor = serde_json::from_slice(&vault.open(&raw)?).map_err(fail)?;
         let id = format!("DEMO-{}", &Uuid::new_v4().simple().to_string()[..24]);
         let mut total = 0;
+        let grouping = match booking.as_str() {
+            "group" => "<BtchBookg>true</BtchBookg>",
+            "contract" => "",
+            _ => "<BtchBookg>false</BtchBookg>",
+        };
+        let mut snapshots = Vec::new();
         let mut lines = String::new();
         for reference in &refs {
             let r = self.receipt(reference).await?;
@@ -169,6 +183,7 @@ impl Ledger<'_> {
             .await?
             .ok_or(invalid("Falta un mandato activo para la familia."))?;
             let m: Mandate = serde_json::from_slice(&vault.open(&raw)?).map_err(fail)?;
+            snapshots.push((reference, m.reference.clone(), digest(&m.iban)));
             total += r.cents;
             write!(lines,"<DrctDbtTxInf><PmtId><EndToEndId>{}</EndToEndId></PmtId><InstdAmt Ccy=\"EUR\">{}</InstdAmt><DrctDbtTx><MndtRltdInf><MndtId>{}</MndtId><DtOfSgntr>{}</DtOfSgntr></MndtRltdInf></DrctDbtTx><DbtrAgt><FinInstnId><Othr><Id>NOTPROVIDED</Id></Othr></FinInstnId></DbtrAgt><Dbtr><Nm>{}</Nm></Dbtr><DbtrAcct><Id><IBAN>{}</IBAN></Id></DbtrAcct><RmtInf><Ustrd>DEMO FILA {} {}</Ustrd></RmtInf></DrctDbtTxInf>",
           xml(reference),money(r.cents),xml(&m.reference),m.signed,xml(&m.holder),m.iban,self.yr,xml(reference)).map_err(fail)?;
@@ -194,7 +209,7 @@ impl Ledger<'_> {
             r#"<?xml version="1.0" encoding="UTF-8"?>
 <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.008.001.08"><CstmrDrctDbtInitn>
 <GrpHdr><MsgId>{id}</MsgId><CreDtTm>{stamp}</CreDtTm><NbOfTxs>{qty}</NbOfTxs><CtrlSum>{amount}</CtrlSum><InitgPty><Nm>{holder}</Nm></InitgPty></GrpHdr>
-<PmtInf><PmtInfId>{id}</PmtInfId><PmtMtd>DD</PmtMtd><BtchBookg>false</BtchBookg><NbOfTxs>{qty}</NbOfTxs><CtrlSum>{amount}</CtrlSum>
+<PmtInf><PmtInfId>{id}</PmtInfId><PmtMtd>DD</PmtMtd>{grouping}<NbOfTxs>{qty}</NbOfTxs><CtrlSum>{amount}</CtrlSum>
 <PmtTpInf><SvcLvl><Cd>SEPA</Cd></SvcLvl><LclInstrm><Cd>CORE</Cd></LclInstrm><SeqTp>RCUR</SeqTp></PmtTpInf>
 <ReqdColltnDt>{charge_date}</ReqdColltnDt><Cdtr><Nm>{holder}</Nm></Cdtr><CdtrAcct><Id><IBAN>{}</IBAN></Id></CdtrAcct>
 <CdtrAgt><FinInstnId><Othr><Id>NOTPROVIDED</Id></Othr></FinInstnId></CdtrAgt><ChrgBr>SLEV</ChrgBr>
@@ -213,6 +228,17 @@ impl Ledger<'_> {
             .bind(vault.seal(document.as_bytes())?)
             .execute(&mut *self.c)
             .await?;
+        for (reference, mandate, debtor) in snapshots {
+            sqlx::query("INSERT INTO debit_snapshot VALUES($1,$2,$3,$4,$5,$6)")
+                .bind(self.org)
+                .bind(self.yr)
+                .bind(reference)
+                .bind(&id)
+                .bind(mandate)
+                .bind(debtor)
+                .execute(&mut *self.c)
+                .await?;
+        }
         Ok(json!({"id":id,"xml":document}))
     }
     pub async fn batch(&mut self, id: &str, send: bool) -> Result<()> {

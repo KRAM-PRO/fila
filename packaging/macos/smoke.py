@@ -179,12 +179,14 @@ def workflows(mode, dbpath):
         assert post('offline', action='sync', sale=sale)['repeated']
         assert not read()['offline']['holds']
         print('Reserva de 6 puntos, canje de 2 y sincronización sin duplicar, OK')
+        from bank_files import bank_files
+        bank_files(fetch, path, bill, read)
         assert fetch('auth/logout', dict(logout=True))['ok']
         print('Panel, copia cifrada, verificación y recuperación por HTTP correctos')
 
 
 def test_mode(app, profile, mode):
-    env = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "FILA_CHECK_SECONDS": "18",
+    env = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "FILA_CHECK_SECONDS": "28" if mode == "demo" else "18",
            "HOME": str(profile), "TMPDIR": str(profile)}
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     p = subprocess.Popen([app, "--check", mode, profile], env=env)

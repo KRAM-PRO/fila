@@ -23,3 +23,4 @@ fila-recuperacion*.txt
 
 *.fila
 *.partial
+__pycache__/
