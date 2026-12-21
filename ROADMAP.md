@@ -6,7 +6,7 @@
 
 ## Qué falta por hacer
 
-Las prioridades son completar los idiomas, mantener los dominios de las cábilas y conectar con los bancos que ofrezcan intercambio directo. Aún no hay fechas de entrega. Los números corresponden a las [45 decisiones de producto](docs/requisitos.md).
+Las prioridades son completar las traducciones y conectar con los bancos que ofrezcan intercambio directo. Aún no hay fechas de entrega. Los números corresponden a las [45 decisiones de producto](docs/requisitos.md).
 
 ### 1. Completar el castellano, el valenciano y el inglés
 
@@ -15,14 +15,7 @@ Las prioridades son completar los idiomas, mantener los dominios de las cábilas
 - [ ] Completar los textos que genera Filà en los documentos de gestión y los avisos de cobro. Conservar los nombres propios, las notas del personal y los conceptos que envía el banco.
 - [ ] Ampliar el catálogo de mensajes de pago y seguridad que cada usuario recibe en su idioma y que el editor de la cábila mantiene protegidos.
 
-### 2. Mantener el dominio propio en instalaciones compartidas
-
-**Decisiones 25 y 33.** Una instalación dedicada ya puede usar el dominio de la cábila. En una compartida, el [dominio de entrada](docs/produccion.md#dominio-de-entrada-opcional) redirige al principal.
-
-- [ ] Permitir que cada cábila conserve su dirección durante toda la sesión y asociar cada dominio autorizado a una sola entidad.
-- [ ] Usar esa dirección en el acceso, las invitaciones y los enlaces de pago. Mantener separados los permisos y las sesiones de las distintas cábilas.
-
-### 3. Conectar directamente con los bancos que lo permitan
+### 2. Conectar directamente con los bancos que lo permitan
 
 **Decisiones 10, 11, 12 y 43.** Filà prepara remesas SEPA, importa extractos y puede [recibir Norma 43 por cuenta](docs/bancos.md#recepción-automática-de-norma-43). En [Caja Rural](docs/bancos.md#caja-rural-y-ruralvía), el responsable presenta y firma la remesa en Ruralvía Empresas.
 
@@ -47,6 +40,7 @@ Estas mejoras están en desarrollo local para una entrega posterior al instalado
 - **Historial de operaciones** · Administración puede buscar por referencia, cuenta, origen y fechas en todas las temporadas de la cábila. El historial incluye avisos automáticos, pagos de entradas e invitados sin cuenta. Distingue la autorización del TPV del abono de puntos y permite consultar el texto original junto con las traducciones al castellano, valenciano e inglés.
 - **Wallet y avisos** · Los pases personales con actualizaciones de Apple Wallet y Google Wallet siguen el idioma de la cuenta. Las notificaciones del navegador ocultan el contenido salvo autorización de vista previa en el dispositivo. Antes de activar un recordatorio se pueden consultar ejemplos en los tres idiomas y el número de cuentas y avisos de cada uno.
 - **Seguimiento de remesas** · Tesorería puede buscar por justificante, familia o recibo, consultar los abonos y las incidencias y exportar el desglose filtrado. Los avisos de grupo `pain.002` se registran aparte. La aceptación del fichero deja intactos los recibos y los puntos. La presentación y la firma siguen a cargo de la cábila.
+- **Dominio propio por cábila · decisiones 25 y 33** · En una instalación compartida, cada cábila podrá conservar su dirección durante toda la sesión. Las invitaciones, los QR y la vuelta del TPV usarán ese dominio. Cada sitio tendrá sus propias sesiones y llaves de acceso. El operador asignará un dominio HTTPS a cada entidad. La administración central y los avisos del TPV seguirán en el dominio principal. La versión pública permite usar un [alias de entrada con redirección](docs/produccion.md#dominio-de-entrada-opcional).
 
 ## Qué incluye el paquete 1.1.0
 
