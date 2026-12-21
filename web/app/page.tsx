@@ -1190,6 +1190,7 @@ function Workspace() {
             )}
             {screen === 14 && (
               <Counter
+                refresh={() => setRefresh((v) => v + 1)}
                 data={data}
                 org={current}
                 archived={archived}

@@ -76,7 +76,10 @@ export function SaleOrders({
               {p.points ? " + " + p.points + " pt" : ""}
             </strong>
             <small>
-              {tr(channelName[p.channel])} · {p.order_code} · {when(p.created)}
+              {p.reader
+                ? tr("Datáfono") + " · " + p.reader
+                : tr(channelName[p.channel])}{" "}
+              · {p.order_code} · {when(p.created)}
             </small>
             {p.status === "open" && (
               <small>
@@ -86,10 +89,35 @@ export function SaleOrders({
             {p.issue && <p className="error">{p.issue}</p>}
           </div>
           <span>
-            {tr(saleStatus[p.status])}
+            {tr(
+              p.reader && p.status === "declined"
+                ? "Cobro cancelado"
+                : saleStatus[p.status],
+            )}
             {p.ticket ? " · Ticket #" + p.ticket : ""}
           </span>
-          {close && ["open", "review"].includes(p.status) ? (
+          {p.reader && p.status === "open" && (!!p.own || !!close) ? (
+            <div className="stack">
+              <button
+                type="button"
+                className="link"
+                disabled={busy}
+                onClick={() => resume(p.order_code)}
+              >
+                {tr("Consultar datáfono")}
+              </button>
+              {close && p.expires <= Date.now() / 1000 && (
+                <button
+                  type="button"
+                  className="link"
+                  disabled={busy}
+                  onClick={() => close(p.order_code)}
+                >
+                  {tr("Revisar y cerrar")}
+                </button>
+              )}
+            </div>
+          ) : close && ["open", "review"].includes(p.status) ? (
             <button
               type="button"
               className="link"

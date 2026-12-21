@@ -159,6 +159,12 @@ La migración 0032 asocia la autorización de los canales de [pedidos por TPV](p
 
 La notificación firmada vuelve a consultar la reserva bajo el bloqueo de la cábila. Si está vigente y el cobro se aprueba, genera el ticket y las comandas en la misma transacción. En caso de rechazo, cierre o caducidad, la operación de compensación repone los lotes originales. Las respuestas contradictorias y los cobros tardíos quedan en revisión. La devolución compensa los puntos en sus lotes originales y permite decidir si se recuperan los ingredientes. La aplicación conserva el ticket original con el motivo de la operación.
 
+La migración 0042 añade el permiso de cobro presencial y las tablas `sale_reader` y `reader_event`. El permiso empieza desactivado. Los índices parciales reservan el lector para un único pedido activo y vinculan cada pago a un único pedido. El identificador de la ubicación determina el lector en el archivo privado del comercio. La interfaz solo recibe su nombre. Ni la URL de pago ni la clave de consulta de un QR habilitan el envío al dispositivo.
+
+La acción `reader` de `POST /api/pedido` exige sesión y separa envío, consulta y cancelación. Una reserva de operación de 75 segundos evita envíos simultáneos sin mantener abierta una transacción durante las llamadas HTTPS. La creación del pago usa una [clave de idempotencia](https://docs.stripe.com/api/idempotent_requests) estable. Antes del envío se vuelven a comprobar los permisos y se persisten la referencia del pago y el número de intento. Los reintentos de presentación usan el mismo pago.
+
+Los eventos firmados y la consulta al proveedor comprueban comercio, referencia, modalidad presencial, moneda e importe antes de pasar por la transacción de cierre. La caducidad automática omite operaciones en curso y pagos vinculados. Un pago confirmado fuera de plazo libera la reserva y queda en revisión. El operador debe [resolver el cobro pendiente](produccion.md#datáfonos-stripe-terminal) antes de cerrar manualmente.
+
 `POST /api/pos/{org}/{yr}` administra la caja y los cambios de estado de la cocina. Las transiciones de una zona se registran con usuario y hora. La consulta pública `GET /api/board/{org}` solo devuelve número y estado agregado. El modo de cocina oculta los importes de los tickets. No se puede cerrar una temporada con una caja abierta o una comanda pendiente.
 
 ## Invitados y acceso por evento

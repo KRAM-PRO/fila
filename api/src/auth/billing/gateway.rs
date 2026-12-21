@@ -32,6 +32,8 @@ pub(super) struct Config {
     topups: bool,
     #[serde(default)]
     orders: bool,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    readers: std::collections::BTreeMap<String, sales::reader::Reader>,
 }
 fn default_adapter() -> String {
     ADAPTER.into()
@@ -86,6 +88,7 @@ impl Config {
                 BAD,
             )?;
         }
+        sales::reader::validate(self)?;
         if self.stripe() {
             return stripe::validate(self);
         }

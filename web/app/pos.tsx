@@ -128,6 +128,7 @@ export function Terminal({
     [event, setEvent] = useState(""),
     [method, pay] = useState("Puntos"),
     [bizum, useBizum] = useState(false),
+    [useReader, route] = useState(false),
     [cart, set] = useState<Record<string, number>>({}),
     [applied, apply] = useState<Record<string, number>>({}),
     [pass, identify] = useState(""),
@@ -143,7 +144,10 @@ export function Terminal({
     return <p className="empty">{tr("Todavía no hay productos.")}</p>;
   const rule = activeRule(pos, site, event);
   const gateway = pos.gateway;
-  const live = data.local && gateway?.[mobile ? "mobile" : "bar"];
+  const reader =
+    !mobile && gateway?.physical ? gateway.readers?.[site] : undefined;
+  const physical = !!reader && (useReader || !gateway?.bar);
+  const live = data.local && (physical || gateway?.[mobile ? "mobile" : "bar"]);
   const mobileMember = data.members.find((v) => v.id === r.member);
   const code = mobile
     ? guestPass || mobileMember?.pass || data.visitors?.visitors[0]?.pass || ""
@@ -158,11 +162,13 @@ export function Terminal({
   const how = methods.includes(method) ? method : methods[0];
   const channel =
     how === "TPV" && live
-      ? gateway?.adapter === "stripe-live"
-        ? "stripe_live_card"
-        : bizum && gateway?.bizum
-          ? "redsys_live_bizum"
-          : "redsys_live_card"
+      ? physical
+        ? "stripe_terminal"
+        : gateway?.adapter === "stripe-live"
+          ? "stripe_live_card"
+          : bizum && gateway?.bizum
+            ? "redsys_live_bizum"
+            : "redsys_live_card"
       : undefined;
   const items = data.items.map((i) => ({
     ...i,
@@ -455,6 +461,23 @@ export function Terminal({
                 </button>
               ))}
             </div>
+            {channel && reader && gateway?.bar && (
+              <label>
+                {tr("Cobro con tarjeta")}
+                <select
+                  value={physical ? "reader" : "qr"}
+                  onChange={(e) => {
+                    route(e.target.value === "reader");
+                    renew(id());
+                  }}
+                >
+                  <option value="qr">{tr("QR para pagar en el móvil")}</option>
+                  <option value="reader">
+                    {tr("Datáfono")} · {reader}
+                  </option>
+                </select>
+              </label>
+            )}
             {channel && gateway?.bizum && (
               <label>
                 {tr("Forma de pago")}
@@ -576,9 +599,11 @@ export function Terminal({
                         ) +
                         " " +
                         tr(
-                          mobile
-                            ? "Paga en la pasarela del comercio."
-                            : "El cliente pagará en su móvil.",
+                          physical
+                            ? "Confirma el importe antes de enviarlo al datáfono."
+                            : mobile
+                              ? "Paga en la pasarela del comercio."
+                              : "El cliente pagará en su móvil.",
                         )
                       : tr("Tarjeta simulada. Sin cargo real.")}
                   </p>
@@ -591,9 +616,11 @@ export function Terminal({
                 >
                   {mobile ? <Send size={18} /> : <ScanLine size={18} />}
                   {channel
-                    ? mobile
-                      ? tr("Reservar y pagar")
-                      : tr("Mostrar QR de pago")
+                    ? physical
+                      ? tr("Reservar para datáfono")
+                      : mobile
+                        ? tr("Reservar y pagar")
+                        : tr("Mostrar QR de pago")
                     : mobile
                       ? tr("Enviar pedido")
                       : tr("Cobrar")}{" "}
@@ -660,7 +687,7 @@ function receipt(t: Ticket, org: string, footer: string, production: boolean) {
     </div>
   );
 }
-export function Counter(props: PanelProps) {
+export function Counter(props: PanelProps & { refresh: () => void }) {
   const tr = useText();
 
   const { data, org, archived } = props,
@@ -747,7 +774,13 @@ export function Counter(props: PanelProps) {
         break;
       case "order_access":
         await send(
-          { action, version: key, mobile: f.has("mobile"), bar: f.has("bar") },
+          {
+            action,
+            version: key,
+            mobile: f.has("mobile"),
+            bar: f.has("bar"),
+            physical: f.has("physical"),
+          },
           "Permisos de cobro guardados",
         );
         break;
@@ -791,6 +824,7 @@ export function Counter(props: PanelProps) {
               {r.admin && data.local && (
                 <SaleOrders
                   orders={pos.orders || []}
+                  refresh={props.refresh}
                   org={org.org}
                   yr={data.season.yr}
                   close={
@@ -888,12 +922,18 @@ export function Counter(props: PanelProps) {
                     <>
                       <span>
                         {pos.gateway.adapter === "stripe-live"
-                          ? "Stripe Checkout"
+                          ? "Stripe"
                           : "Redsys"}{" "}
                         {tr("· Móvil")}{" "}
-                        {pos.gateway.mobile ? tr("activo") : tr("inactivo")}{" "}
-                        {tr("· Barra")}{" "}
-                        {pos.gateway.bar ? tr("activa") : tr("inactiva")}
+                        {pos.gateway.mobile ? tr("activo") : tr("inactivo")} ·
+                        QR {pos.gateway.bar ? tr("activo") : tr("inactivo")}
+                        {!!Object.keys(pos.gateway.readers || {}).length && (
+                          <>
+                            {" "}
+                            · {tr("Datáfono")}{" "}
+                            {tr(pos.gateway.physical ? "activo" : "inactivo")}
+                          </>
+                        )}
                       </span>
                       <p>
                         {tr(
@@ -913,6 +953,23 @@ export function Counter(props: PanelProps) {
                       )}
                     </p>
                   )}
+                  <details>
+                    <summary>
+                      {tr("Identificadores de ubicación para Stripe Terminal")}
+                    </summary>
+                    <div className="stack">
+                      {Object.entries(sites).map(([id, label]) => (
+                        <label key={id}>
+                          {label}
+                          <input
+                            readOnly
+                            value={id}
+                            onFocus={(event) => event.target.select()}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </details>
                 </div>
               )}
               <div className="club-actions">
@@ -1059,7 +1116,7 @@ export function Counter(props: PanelProps) {
             <>
               <p>
                 {tr(
-                  "Elige dónde aceptar pagos reales con el comercio activo. Deja ambos canales sin marcar para desactivar los pedidos por TPV. Revisa antes las reservas en curso.",
+                  "Elige dónde aceptar pagos reales con el comercio activo. Deja todos los canales sin marcar para desactivar los pedidos por TPV. Revisa antes las reservas en curso.",
                 )}
               </p>
               {check(
@@ -1068,6 +1125,22 @@ export function Counter(props: PanelProps) {
                 pos.gateway.mobile,
               )}
               {check(tr("QR de pago en la barra"), "bar", pos.gateway.bar)}
+              {!!Object.keys(pos.gateway.readers || {}).length && (
+                <>
+                  {check(
+                    tr("Datáfonos Stripe Terminal"),
+                    "physical",
+                    !!pos.gateway.physical,
+                  )}
+                  {Object.entries(pos.gateway.readers || {}).map(
+                    ([id, label]) => (
+                      <small key={id}>
+                        {sites[id] || id} · {label}
+                      </small>
+                    ),
+                  )}
+                </>
+              )}
               <label className="check">
                 <input type="checkbox" required />
                 {tr("Confirmo los permisos de cobro para esta temporada.")}

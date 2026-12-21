@@ -60,6 +60,7 @@ export type PaymentOrder = {
   ticket: number;
   site: string;
   own: number;
+  reader?: string;
 };
 export type Pos = {
   gateway?: {
@@ -67,6 +68,8 @@ export type Pos = {
     bizum: boolean;
     mobile: boolean;
     bar: boolean;
+    physical?: boolean;
+    readers?: Record<string, string>;
     version: string;
   };
   orders?: PaymentOrder[];

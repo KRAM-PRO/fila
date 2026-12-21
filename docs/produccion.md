@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.27 Beta
+# Servicios de producción · Filà 0.15.28 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -89,7 +89,7 @@ Para recibir extractos depositados por un proveedor, configura `FILA_N43_DIR` en
 
 ## TPV de cuotas
 
-El operador instala las credenciales del comercio. La administración de la cábila autoriza su uso y elige cuándo ofrecer TPV. El comercio admite el pago completo o parcial de cuotas. También puede autorizarse para [recargas de puntos](#recargas-por-tpv) y [pedidos por TPV](#pedidos-por-tpv). El datáfono físico requiere una integración específica.
+El operador instala las credenciales del comercio. La administración de la cábila autoriza su uso y elige cuándo ofrecer TPV. El comercio admite el pago completo o parcial de cuotas. También puede autorizarse para [recargas de puntos](#recargas-por-tpv) y [pedidos por TPV](#pedidos-por-tpv). Para cobros presenciales de barra, consulta [Datáfonos Stripe Terminal](#datáfonos-stripe-terminal).
 
 ### Preparar el comercio
 
@@ -200,22 +200,54 @@ En **Recibos → Recargas por TPV** se muestran hasta 100 pedidos, con prioridad
 
 ## Pedidos por TPV
 
-La cábila puede cobrar por web desde la carta móvil y desde el QR de la barra. Cada canal requiere autorización propia. El cliente paga en la página del comercio con tarjeta o con Bizum si está disponible en su terminal Redsys. El camarero no introduce datos de la tarjeta ni necesita un datáfono físico para esta modalidad.
+La cábila puede ofrecer pago desde la carta móvil, por QR en la barra y mediante [datáfono Stripe Terminal](#datáfonos-stripe-terminal). Cada canal requiere autorización propia. En los pagos web el cliente paga en la página del comercio con tarjeta o con Bizum si está disponible en su terminal Redsys.
 
 ### Activación por temporada
 
 1. Confirma con el proveedor que el comercio puede cobrar pedidos. En el archivo privado de la cábila, dentro de `config`, cambia `"orders": false` a `"orders": true`. Conserva `topups` según corresponda. Si el TPV ya estaba activo, resuelve los cobros pendientes antes del cambio y usa un nuevo UUID en `endpoint`. En Stripe registra el nuevo destino y su secreto.
 2. En **Cobros y banco → Recibos → TPV de cuotas**, activa esa versión del comercio. Al cambiar de comercio se retiran los permisos anteriores de pedidos y recargas.
-3. En **Caja y tickets → Configuración → Pedidos por TPV → Configurar cobros**, elige **Pedidos desde el móvil**, **QR de pago en la barra** o ambos. Confirma y guarda. Repite la autorización al empezar otra temporada.
+3. En **Caja y tickets → Configuración → Pedidos por TPV → Configurar cobros**, elige los canales de pago. Puedes activar **Pedidos desde el móvil**, **QR de pago en la barra** y, si hay lectores configurados, **Datáfonos Stripe Terminal**. Confirma y guarda. Repite la autorización al empezar otra temporada.
 4. Activa **TPV** en las reglas de venta de cada ubicación o evento, asigna precios en euros y configura la conversión si se admiten pagos mixtos. Para la carta móvil habilita también los pedidos, la entrega, el horario y la capacidad de cocina. En barra, abre la caja de la ubicación.
 
 ### Cobro y reservas
 
+En los pagos web se aplican estas reglas.
+
 - **Desde la carta** el socio o invitado con sesión selecciona su carnet, la entrega y los productos. Si elige TPV puede aplicar puntos y pagar la diferencia. Al pulsar **Reservar y pagar**, revisa el importe y accede al proveedor.
 - **En barra** el camarero prepara la cesta y lee el carnet. Tras elegir TPV, pulsa **Mostrar QR de pago**. El cliente escanea este segundo QR en su móvil y abre la pasarela sin iniciar sesión. Mantén el QR a la vista solo del cliente. El enlace permite pagar ese pedido y consultar su estado hasta una hora después del límite de la reserva.
 - Se admite una reserva abierta por carnet. Filà retiene existencias, puntos y, cuando corresponda, una plaza de cocina. El TPV requiere conexión. El pedido se convierte en ticket tras recibir la autorización firmada con la reserva vigente. Espera el número de ticket en Filà antes de servir.
-- La reserva dura **15 minutos con Redsys** y **40 minutos con Stripe**. Con Stripe inicia la sesión de pago dentro de los primeros siete minutos. El enlace de pago vence dos minutos antes del fin de la reserva para dar margen a la notificación. Consulta los [plazos de Checkout](https://docs.stripe.com/api/checkout/sessions/create). Para recuperar el mismo pedido usa **Retomar pago** o **Mostrar QR** en el historial.
+- La reserva dura **15 minutos con Redsys** y **40 minutos con Stripe Checkout**. Con Stripe Checkout inicia la sesión de pago dentro de los primeros siete minutos. El enlace de pago vence dos minutos antes del fin de la reserva para dar margen a la notificación. Consulta los [plazos de Checkout](https://docs.stripe.com/api/checkout/sessions/create). Para recuperar el mismo pedido usa **Retomar pago** o **Mostrar QR** en el historial.
 - Si el TPV rechaza el pago o vence la reserva, Filà libera las existencias y los puntos. Cerrar la ventana del navegador mantiene la reserva hasta recibir la respuesta o alcanzar el límite.
+
+### Datáfonos Stripe Terminal
+
+Esta opción permite cobrar **pedidos presenciales de barra en euros**. Funciona con un lector inteligente conectado a internet y registrado en la cuenta del comercio. La integración usa el servidor de Filà, sin instalar el agente de impresoras en el lector. Las cuotas, las recargas y la carta móvil mantienen sus propios pagos web.
+
+#### Preparar los lectores
+
+1. Activa Stripe Terminal para el comercio. Registra el lector en la ubicación de Stripe correspondiente, revisa su conectividad y copia su identificador `tmr_…`. Consulta la [disponibilidad por país y lector](https://docs.stripe.com/terminal/payments/regional?integration-country=ES) y el [cobro desde el servidor](https://docs.stripe.com/terminal/payments/collect-card-payment?terminal-sdk-platform=server-driven).
+2. En **Caja y tickets → Configuración → Pedidos por TPV**, abre **Identificadores de ubicación para Stripe Terminal**. Copia el identificador de Filà de cada barra. La principal usa `main`. Los nombres visibles pueden cambiar.
+3. En el [JSON privado del comercio Stripe](#stripe-checkout-con-tarjeta), sustituye `orders` por `true` y añade `readers` dentro de `config`. El siguiente fragmento muestra ambos campos. Sustituye el identificador del lector por el del comercio. Usa una entrada por ubicación y un lector distinto en cada una. Se admiten hasta 32 lectores dentro del límite de 8 KiB del archivo.
+
+```json
+{
+  "orders": true,
+  "readers": {
+    "main": { "id": "tmr_SUSTITUIR", "label": "Barra principal" }
+  }
+}
+```
+
+4. La clave privada del servidor necesita permisos para consultar lectores, [enviarles el pago](https://docs.stripe.com/api/terminal/readers/process_payment_intent), crear, consultar y cancelar objetos `PaymentIntent`. Conserva los permisos de Checkout. En el [destino de notificaciones](https://docs.stripe.com/webhooks), añade los eventos `payment_intent.succeeded` y `payment_intent.canceled` a los de Checkout. Usa eventos con el objeto completo. Mantén las claves y el secreto de firma fuera de la web y de los repositorios.
+5. Si cambias una configuración ya activa, resuelve primero los pedidos pendientes y usa un nuevo UUID, destino y secreto como se indica en [Activar el TPV](#activar-el-tpv). Activa el comercio en **Recibos**. En **Caja y tickets → Configuración → Pedidos por TPV → Configurar cobros**, marca **Datáfonos Stripe Terminal**, revisa la relación de barras y lectores y confirma la temporada. Puedes habilitar el QR web y la carta móvil por separado. Activa **TPV** en la regla de venta y abre la caja de la ubicación.
+
+#### Cobrar y recuperar un pedido
+
+- En barra, lee el carnet del socio o invitado, elige los productos y pulsa **TPV**. Si también hay QR de pago, elige el datáfono en **Cobro con tarjeta**. Pulsa **Reservar para datáfono**. Revisa el nombre del lector y el importe pendiente tras descontar los puntos. Solo **Enviar al datáfono** solicita la tarjeta.
+- El lector queda reservado para un pedido. Espera el número de ticket en Filà antes de servir. La presentación de una tarjeta o la apertura del diálogo por sí solas no crean un ticket. La reserva dura 15 minutos. Los últimos 45 segundos se destinan a recibir el resultado.
+- Si se corta la conexión, vuelve a **Pedidos por TPV → Consultar datáfono → Consultar pago**. Si Stripe sigue procesando el pago, espera. Cuando Filà indique que se puede volver a presentar la tarjeta, utiliza el mismo pedido. El responsable de la venta necesita permiso de camarero en esa barra y turno para enviarlo. Administración puede consultar y cancelar los pedidos de otros operadores desde **Caja y tickets → Cajas**.
+- Para desistir usa **Cancelar cobro → Confirmar cancelación**. Si el lector sigue esperando una tarjeta, cancela en el propio equipo y repite la confirmación en Filà. [Cancelar un pago pendiente](https://docs.stripe.com/api/payment_intents/cancel) y devolver un cargo confirmado son operaciones distintas.
+- Sin envío al lector, la reserva caduca automáticamente. Si ya hay un pago asociado, Filà retiene las existencias, los puntos y el lector hasta resolverlo. Una confirmación tardía pasa a revisión sin enviar la comanda. Antes de **Revisar y cerrar**, contrasta en Stripe el importe y la referencia `fila_order`, resuelve el cargo o cancela el pago pendiente y registra el motivo. El cierre administrativo por sí solo no detiene un cobro externo.
 
 ### Incidencias y devoluciones
 
@@ -686,7 +718,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.27
+programa=/opt/fila-0.15.28
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos

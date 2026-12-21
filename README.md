@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.27/Fila-0.15.27-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.28/Fila-0.15.28-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.27 · BETA</strong>
+  <strong>Filà 0.15.28 · BETA</strong>
   <br>
-  <sub>67,4 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.27/Fila-0.15.27-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.27">Notas de versión</a></sub>
+  <sub>67,5 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.28/Fila-0.15.28-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.28">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -82,7 +82,7 @@ La tesorería puede conciliar un único abono de **100 €** con dos recibos de 
 | [Recepción automática de Norma 43](docs/bancos.md#recepción-automática-de-norma-43) | Recibir extractos que el proveedor deposita en una carpeta por cuenta. Elegir entre importar para revisión o conciliar abonos individuales de remesas presentadas. Consultar el historial de ficheros. |
 | [Caja Rural y Ruralvía](docs/bancos.md#caja-rural-y-ruralvía) | Reconocer las 30 cajas del grupo por el IBAN, preparar el XML para N19 y conciliar el extracto de la cuenta elegida. El responsable firma la remesa en Ruralvía Empresas. |
 | [TPV de cuotas](docs/produccion.md#tpv-de-cuotas) | Cobrar cuotas completas o parciales con Redsys, Bizum si está contratado o Stripe Checkout. Cada cábila activa su propio comercio. Las autorizaciones llegan por notificación firmada. |
-| [Pedidos por TPV](docs/produccion.md#pedidos-por-tpv) | Pagar desde la carta móvil o escanear el QR de la barra. Filà reserva los productos y los puntos, y envía el pedido a cocina cuando llega la confirmación del comercio. |
+| [Pedidos por TPV](docs/produccion.md#pedidos-por-tpv) | Pagar desde la carta móvil, escanear el QR de la barra o usar un [datáfono Stripe Terminal](docs/produccion.md#datáfonos-stripe-terminal). Filà reserva los productos y los puntos, y envía el pedido a cocina cuando llega la confirmación del comercio. |
 | [Recargas por TPV](docs/produccion.md#recargas-por-tpv) | Autorizar las ventas de puntos a socios e invitados por separado en cada temporada. Consultar pedidos, revisar incidencias y acreditar puntos tras la confirmación del proveedor. |
 | Contabilidad | Llevar un diario simplificado o por partida doble, controlar presupuestos y deudas, registrar subvenciones y patrocinios y preparar el informe de la asamblea. |
 | Temporadas | Renovar familias, conservar carnets y comparar socios, cuotas, puntos, ingresos y gastos entre temporadas. Exportar el diario a CSV. |

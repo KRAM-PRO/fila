@@ -75,7 +75,15 @@ export type Channel =
   | "redsys_live_card"
   | "redsys_live_bizum";
 export type Checkout = {
-  sale?: { key: string; mobile: boolean; points: number; expires: number };
+  sale?: {
+    key: string;
+    mobile: boolean;
+    points: number;
+    expires: number;
+    reader?: string | null;
+    supervisor?: boolean;
+    resumed?: boolean;
+  };
   order: string;
   channel: Channel;
   cents: number;

@@ -1,6 +1,7 @@
 //! A payment QR can settle exactly one basket. It never grants access to the
 //! payer's account or to their reusable spending credential.
 use super::*;
+pub(super) mod reader;
 
 pub(super) const STRIPE_TTL: i64 = 40 * 60;
 const REDSYS_TTL: i64 = 15 * 60;
@@ -23,6 +24,7 @@ struct Summary {
     ticket: i64,
     site: String,
     own: i64,
+    reader: String,
 }
 
 async fn merchant(
@@ -30,7 +32,7 @@ async fn merchant(
     v: &Vault,
     o: &str,
     y: i64,
-) -> Result<Option<(Terminal, bool, bool)>> {
+) -> Result<Option<(Terminal, bool, bool, bool)>> {
     if !local(c).await? {
         return Ok(None);
     }
@@ -46,19 +48,18 @@ async fn merchant(
     let Some(disabled) = flags else {
         return Ok(None);
     };
-    let (mobile, bar): (i64, i64) =
-        sqlx::query_as("SELECT mobile,bar FROM sale_access WHERE org=$1 AND yr=$2 AND terminal=$3")
-            .bind(o)
-            .bind(y)
-            .bind(&t.id)
-            .fetch_optional(c)
-            .await?
-            .unwrap_or_default();
-    Ok(Some((
-        t,
-        mobile == 1,
-        bar == 1 && !disabled.split(',').any(|k| k == "bar"),
-    )))
+    let (mobile, bar, physical): (i64, i64, i64) = sqlx::query_as(
+        "SELECT mobile,bar,physical FROM sale_access WHERE org=$1 AND yr=$2 AND terminal=$3",
+    )
+    .bind(o)
+    .bind(y)
+    .bind(&t.id)
+    .fetch_optional(c)
+    .await?
+    .unwrap_or_default();
+    let allowed = !disabled.split(',').any(|k| k == "bar");
+    let physical = physical == 1 && allowed && !t.config.readers.is_empty();
+    Ok(Some((t, mobile == 1, bar == 1 && allowed, physical)))
 }
 
 pub(crate) async fn access(
@@ -69,13 +70,17 @@ pub(crate) async fn access(
     version: &str,
     mobile: bool,
     bar: bool,
+    physical: bool,
 ) -> Result<String> {
     require(local(c).await?)?;
-    if mobile || bar {
-        let (t, _, _) = merchant(c, v, o, y).await?.ok_or(invalid(BLOCKED))?;
-        ensure(t.id == version, CHANGED)?;
-        sqlx::query("INSERT INTO sale_access(org,yr,terminal,mobile,bar) VALUES($1,$2,$3,$4,$5) ON CONFLICT(org,yr) DO UPDATE SET terminal=excluded.terminal,mobile=excluded.mobile,bar=excluded.bar")
-            .bind(o).bind(y).bind(version).bind(i64::from(mobile)).bind(i64::from(bar)).execute(c).await?;
+    if mobile || bar || physical {
+        let (t, _, _, _) = merchant(c, v, o, y).await?.ok_or(invalid(BLOCKED))?;
+        ensure(
+            t.id == version && (!physical || !t.config.readers.is_empty()),
+            CHANGED,
+        )?;
+        sqlx::query("INSERT INTO sale_access(org,yr,terminal,mobile,bar,physical) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(org,yr) DO UPDATE SET terminal=excluded.terminal,mobile=excluded.mobile,bar=excluded.bar,physical=excluded.physical")
+            .bind(o).bind(y).bind(version).bind(i64::from(mobile)).bind(i64::from(bar)).bind(i64::from(physical)).execute(c).await?;
     } else {
         sqlx::query("DELETE FROM sale_access WHERE org=$1 AND yr=$2 AND terminal=$3")
             .bind(o)
@@ -85,7 +90,7 @@ pub(crate) async fn access(
             .await?;
     }
     Ok(format!(
-        "Pedidos por TPV · temporada {y} · móvil {mobile} · barra {bar}"
+        "Pedidos por TPV · temporada {y} · móvil {mobile} · QR {bar} · datáfono {physical}"
     ))
 }
 
@@ -98,10 +103,17 @@ pub(crate) async fn overview(
     u: &User,
     out: &mut Value,
 ) -> Result<()> {
-    if let Some((t, mobile, bar)) = merchant(c, v, o, y).await? {
-        out["gateway"] = json!({"adapter":t.config.adapter,"bizum":t.config.bizum,"mobile":mobile,"bar":bar,"version":if r.admin{&t.id}else{""}});
+    if let Some((t, mobile, bar, physical)) = merchant(c, v, o, y).await? {
+        let readers: std::collections::BTreeMap<_, _> = t
+            .config
+            .readers
+            .iter()
+            .filter(|(site, _)| r.admin || (physical && r.bar && r.at("camarero", site, None)))
+            .map(|(site, item)| (site, &item.label))
+            .collect();
+        out["gateway"] = json!({"adapter":t.config.adapter,"bizum":t.config.bizum,"mobile":mobile,"bar":bar,"physical":physical,"readers":readers,"version":if r.admin{&t.id}else{""}});
     }
-    let rows:Vec<Summary>=sqlx::query_as("SELECT order_code,channel,cents,points,status,issue,created,expires,mobile,ticket,site,CAST(CASE WHEN owner=$4 THEN 1 ELSE 0 END AS BIGINT) AS own FROM sale_order WHERE org=$1 AND yr=$2 AND ($3=1 OR owner=$4) ORDER BY CASE status WHEN 'review' THEN 0 WHEN 'open' THEN 1 ELSE 2 END,created DESC,order_code DESC LIMIT 100").bind(o).bind(y).bind(i64::from(r.admin)).bind(&u.uid).fetch_all(c).await?;
+    let rows:Vec<Summary>=sqlx::query_as("SELECT order_code,channel,cents,points,status,issue,created,expires,mobile,ticket,site,CAST(CASE WHEN owner=$4 THEN 1 ELSE 0 END AS BIGINT) AS own,COALESCE((SELECT label FROM sale_reader s WHERE s.order_code=sale_order.order_code),'') AS reader FROM sale_order WHERE org=$1 AND yr=$2 AND ($3=1 OR owner=$4) ORDER BY CASE status WHEN 'review' THEN 0 WHEN 'open' THEN 1 ELSE 2 END,created DESC,order_code DESC LIMIT 100").bind(o).bind(y).bind(i64::from(r.admin)).bind(&u.uid).fetch_all(c).await?;
     out["orders"] = json!(rows);
     Ok(())
 }
@@ -126,8 +138,19 @@ pub(crate) async fn start(
     v: &Vault,
     channel: &str,
 ) -> Result<Value> {
-    let (t, mobile, bar) = merchant(c, v, o, y).await?.ok_or(invalid(BLOCKED))?;
-    ensure(if d.mobile { mobile } else { bar }, BLOCKED)?;
+    let (t, mobile, bar, physical) = merchant(c, v, o, y).await?.ok_or(invalid(BLOCKED))?;
+    let device = if channel == "stripe_terminal" {
+        require(!d.mobile && physical && t.config.adapter == live::STRIPE)?;
+        Some(t.config.readers.get(&d.site).ok_or(invalid(BLOCKED))?)
+    } else {
+        ensure(if d.mobile { mobile } else { bar }, BLOCKED)?;
+        None
+    };
+    let channel = if device.is_some() {
+        stripe::LIVE_CHANNEL
+    } else {
+        channel
+    };
     if d.member > 0 {
         let enabled:i64=sqlx::query_scalar("SELECT COUNT(*) FROM org_policy WHERE org=$1 AND (','||disabled||',') NOT LIKE '%,wallet,%'").bind(o).fetch_one(&mut *c).await?;
         ensure(enabled == 1, BLOCKED)?;
@@ -138,7 +161,9 @@ pub(crate) async fn start(
     let key = token();
     let created = now();
     let expires = created
-        + if t.config.stripe() {
+        + if device.is_some() {
+            reader::TTL
+        } else if t.config.stripe() {
             STRIPE_TTL
         } else {
             REDSYS_TTL
@@ -149,9 +174,16 @@ pub(crate) async fn start(
         .bind(&d.site).bind(&d.till).bind(i64::from(d.mobile)).bind(i64::from(d.kitchen)).bind(channel).bind(d.cents).bind(d.points)
         .bind(&d.payload).bind(proof(&key)).bind(v.seal(key.as_bytes())?).bind(ops::encode(d)?).bind(created).bind(expires).execute(&mut *c).await?.rows_affected();
     ensure(n == 1, BUSY)?;
+    if let Some(device) = device {
+        let n=sqlx::query("INSERT INTO sale_reader(order_code,reader_id,label) VALUES($1,$2,$3) ON CONFLICT DO NOTHING")
+            .bind(&order).bind(&device.id).bind(&device.label).execute(&mut *c).await?.rows_affected();
+        ensure(
+            n == 1,
+            "Este datáfono ya tiene un pedido abierto. Consulta la caja antes de continuar.",
+        )?;
+    }
     labels(c, o, y, d, true).await?;
-    result["checkout"]["sale"] =
-        json!({"key":key,"mobile":d.mobile,"expires":expires,"points":d.points});
+    result["checkout"]["sale"] = json!({"key":key,"mobile":d.mobile,"expires":expires,"points":d.points,"reader":device.map(|v|&v.label)});
     Ok(result)
 }
 
@@ -231,6 +263,7 @@ struct Stored {
     access_hash: String,
     access_enc: String,
     terminal: String,
+    reader: String,
 }
 impl Stored {
     fn draft(&self) -> Result<pos::Draft> {
@@ -246,18 +279,37 @@ impl Stored {
         // Keep only the digest for short-lived status queries. The clear
         // details now belong to the paid ticket, or are no longer needed.
         let n=sqlx::query("UPDATE sale_order SET status=$2,ticket=$3,issue=$4,decided=$5,snapshot='',access_enc='' WHERE order_code=$1 AND status=$6")
-            .bind(&self.order_code).bind(state).bind(ticket).bind(issue).bind(now()).bind(&self.status).execute(c).await?.rows_affected();
-        ensure(n == 1, BLOCKED)
+            .bind(&self.order_code).bind(state).bind(ticket).bind(issue).bind(now()).bind(&self.status).execute(&mut *c).await?.rows_affected();
+        ensure(n == 1, BLOCKED)?;
+        if !self.reader.is_empty() {
+            sqlx::query("UPDATE sale_reader SET active=0,busy_until=0 WHERE order_code=$1")
+                .bind(&self.order_code)
+                .execute(c)
+                .await?;
+        }
+        Ok(())
     }
     async fn available(&self, c: &mut AnyConnection, v: &Vault, d: &pos::Draft) -> Result<bool> {
         if self.status != "open" || self.expires <= now() {
             return Ok(false);
         }
         let (o, y) = (&self.org, self.yr);
-        let Some((t, mobile, bar)) = merchant(c, v, o, y).await? else {
+        let Some((t, mobile, bar, physical)) = merchant(c, v, o, y).await? else {
             return Ok(false);
         };
-        if t.id != self.terminal || !(if d.mobile { mobile } else { bar }) {
+        let enabled = if !self.reader.is_empty() {
+            physical
+                && !d.mobile
+                && t.config
+                    .readers
+                    .get(&d.site)
+                    .is_some_and(|item| item.label == self.reader)
+        } else if d.mobile {
+            mobile
+        } else {
+            bar
+        };
+        if t.id != self.terminal || !enabled {
             return Ok(false);
         }
         if !d.mobile {
@@ -285,7 +337,7 @@ impl Stored {
     }
 }
 async fn stored(c: &mut AnyConnection, code: &str) -> Result<Stored> {
-    sqlx::query_as("SELECT * FROM sale_order WHERE order_code=$1")
+    sqlx::query_as("SELECT p.*,COALESCE(s.label,'') AS reader FROM sale_order p LEFT JOIN sale_reader s ON s.order_code=p.order_code WHERE p.order_code=$1")
         .bind(code)
         .fetch_optional(c)
         .await?
@@ -314,6 +366,17 @@ pub(crate) async fn close(
     )?;
     let row = stored(c, code).await?;
     require(row.org == o && row.yr == y && local(c).await?)?;
+    if !row.reader.is_empty() && row.status == "open" {
+        let (busy, started): (i64, i64) =
+            sqlx::query_as("SELECT busy_until,attempts FROM sale_reader WHERE order_code=$1")
+                .bind(code)
+                .fetch_one(&mut *c)
+                .await?;
+        ensure(
+            busy <= now() && (started == 0 || row.expires <= now()),
+            "Consulta o cancela el cobro en el datáfono antes de cerrar esta reserva.",
+        )?;
+    }
     let next = match row.status.as_str() {
         "open" => {
             release(c, o, y, &row.draft()?).await?;
@@ -329,12 +392,18 @@ pub(crate) async fn close(
 }
 
 pub(in crate::auth::billing) async fn expire(pool: &AnyPool) -> Result<()> {
-    let due:Vec<(String,String)>=sqlx::query_as("SELECT org,order_code FROM sale_order WHERE status='open' AND expires<=$1 ORDER BY expires LIMIT 100").bind(now()).fetch_all(pool).await?;
+    let due:Vec<(String,String)>=sqlx::query_as("SELECT org,order_code FROM sale_order p WHERE status='open' AND expires<=$1 AND NOT EXISTS(SELECT 1 FROM sale_reader r WHERE r.order_code=p.order_code AND (r.intent_id<>'' OR r.busy_until>$1)) ORDER BY expires LIMIT 100").bind(now()).fetch_all(pool).await?;
     for (o, code) in due {
         let mut tx = pool.begin().await?;
         let row = locked(&mut tx, &o, &code).await?;
         if row.status != "open" || row.expires > now() {
             continue;
+        }
+        if !row.reader.is_empty() {
+            let guard:i64=sqlx::query_scalar("SELECT COUNT(*) FROM sale_reader WHERE order_code=$1 AND (intent_id<>'' OR busy_until>$2)").bind(&code).bind(now()).fetch_one(&mut *tx).await?;
+            if guard > 0 {
+                continue;
+            }
         }
         release(&mut tx, &o, row.yr, &row.draft()?).await?;
         row.save(&mut tx, "expired", 0, "").await?;
@@ -369,7 +438,19 @@ pub(super) async fn settle(
     let paid = decision == Decision::Authorized;
     let outcome = if paid { "authorized" } else { "declined" };
     if let Some(id) = event {
-        let n=sqlx::query("INSERT INTO sale_event(event_id,order_code,outcome,received) VALUES($1,$2,$3,$4) ON CONFLICT(event_id) DO NOTHING").bind(id).bind(code).bind(outcome).bind(now()).execute(&mut *tx).await?.rows_affected();
+        let query = if row.reader.is_empty() {
+            "INSERT INTO sale_event(event_id,order_code,outcome,received) VALUES($1,$2,$3,$4) ON CONFLICT(event_id) DO NOTHING"
+        } else {
+            "INSERT INTO reader_event(event_id,order_code,outcome,received) VALUES($1,$2,$3,$4) ON CONFLICT(event_id) DO NOTHING"
+        };
+        let n = sqlx::query(query)
+            .bind(id)
+            .bind(code)
+            .bind(outcome)
+            .bind(now())
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
         if n == 0 {
             return Ok("OK");
         }
@@ -426,7 +507,11 @@ async fn response(c: &mut AnyConnection, v: &Vault, row: &Stored, key: &str) -> 
     let mut out = json!({"ok":true,"order":row.order_code,"status":row.status,"ticket":row.ticket,"expires":row.expires});
     if row.status == "open" {
         let d = row.draft()?;
-        if row.available(c, v, &d).await? {
+        if !row.reader.is_empty() {
+            out["checkout"] = json!({"order":row.order_code,"channel":stripe::LIVE_CHANNEL,"cents":d.cents,
+                "sale":{"key":key,"mobile":false,"expires":row.expires,"points":d.points,"reader":row.reader,"resumed":true}});
+            out["pending"] = json!(true);
+        } else if row.available(c, v, &d).await? {
             let p = order(c, &row.order_code).await?;
             let cfg = Config::open(v, &p.settings)?;
             let mut pay = checkout(
@@ -484,10 +569,27 @@ pub(crate) async fn repeat(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, tag = "action", rename_all = "snake_case")]
 pub(crate) enum Action {
-    Resume { order: String, org: String, yr: i64 },
-    Watch { order: String, key: String },
-    Status { order: String, key: String },
-    Stripe { order: String, key: String },
+    Resume {
+        order: String,
+        org: String,
+        yr: i64,
+    },
+    Watch {
+        order: String,
+        key: String,
+    },
+    Status {
+        order: String,
+        key: String,
+    },
+    Stripe {
+        order: String,
+        key: String,
+    },
+    Reader {
+        order: String,
+        operation: reader::Operation,
+    },
 }
 pub(crate) async fn handle(
     State(pool): State<AnyPool>,
@@ -496,6 +598,9 @@ pub(crate) async fn handle(
     Json(input): Json<Action>,
 ) -> Output {
     let (code, key, launch) = match input {
+        Action::Reader { order, operation } => {
+            return reader::operate(&pool, &v, &h, &order, operation).await;
+        }
         Action::Resume {
             order: code,
             org,
@@ -505,8 +610,9 @@ pub(crate) async fn handle(
             let mut tx = pool.begin().await?;
             let r = team::scope(&mut tx, &u, &org).await?;
             let row = stored(&mut tx, &code).await?;
-            require(row.owner == u.uid && row.org == org && row.yr == yr)?;
-            if row.status == "open" {
+            let supervisor = r.admin && !row.reader.is_empty();
+            require((row.owner == u.uid || supervisor) && row.org == org && row.yr == yr)?;
+            if row.status == "open" && !supervisor {
                 let d = row.draft()?;
                 require(if d.mobile {
                     if d.member > 0 {
@@ -518,15 +624,19 @@ pub(crate) async fn handle(
                     r.bar && r.at("camarero", &d.site, Some(&d.meeting))
                 })?;
             }
-            return Ok(Json(resume(&mut tx, &v, &row).await?));
+            let mut out = resume(&mut tx, &v, &row).await?;
+            if !row.reader.is_empty() && row.status == "open" && row.owner != u.uid {
+                out["checkout"]["sale"]["supervisor"] = json!(true);
+            }
+            return Ok(Json(out));
         }
         Action::Watch { order, key } => {
             // A polling client needs the outcome only. Never return payment
             // fields, the basket or the full account on this path.
             require(order.len() == 10 && key.len() == 43)?;
-            let (mut status,expires,ticket):(String,i64,i64)=sqlx::query_as("SELECT status,expires,ticket FROM sale_order WHERE order_code=$1 AND access_hash=$2 AND expires>$3")
+            let (mut status,expires,ticket,physical):(String,i64,i64,i64)=sqlx::query_as("SELECT status,expires,ticket,CAST(CASE WHEN EXISTS (SELECT 1 FROM sale_reader s WHERE s.order_code=p.order_code AND s.active=1) THEN 1 ELSE 0 END AS BIGINT) FROM sale_order p WHERE order_code=$1 AND access_hash=$2 AND expires>$3")
               .bind(&order).bind(proof(&key)).bind(now()-3600).fetch_optional(&pool).await?.ok_or_else(denied)?;
-            if status == "open" && expires <= now() {
+            if status == "open" && physical == 0 && expires <= now() {
                 status = "expired".into()
             }
             return Ok(Json(json!({"status":status,"order":order,"ticket":ticket})));
@@ -538,7 +648,9 @@ pub(crate) async fn handle(
     let p = {
         let mut tx = pool.begin().await?;
         let row = stored(&mut tx, &code).await?;
-        require(row.access_hash == proof(&key) && row.expires + 3600 > now())?;
+        require(
+            row.reader.is_empty() && row.access_hash == proof(&key) && row.expires + 3600 > now(),
+        )?;
         if !launch {
             return Ok(Json(response(&mut tx, &v, &row, &key).await?));
         }
@@ -636,6 +748,68 @@ mod tests {
             settle(&db, &v, &p, Decision::Declined, None).await.unwrap();
         }
         released(&db, "declined").await;
+    }
+
+    #[tokio::test]
+    async fn pending_reader_holds_stock_until_late_confirmation_then_releases_once() {
+        let (db, v, p) = pending().await;
+        let cfg = json!({"adapter":"stripe-live","orders":true,"key":"fixture-only",
+            "origin":"https://example.invalid","endpoint":"disabled",
+            "readers":{"main":{"id":"tmr_A","label":"Barra"}}});
+        let sealed = v.seal(cfg.to_string().as_bytes()).unwrap();
+        sqlx::query("UPDATE payment_terminal SET adapter='stripe-live',settings=$1")
+            .bind(sealed)
+            .execute(&db)
+            .await
+            .unwrap();
+        let mut draft: Value = serde_json::from_str(
+            &sqlx::query_scalar::<_, String>("SELECT snapshot FROM sale_order")
+                .fetch_one(&db)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        draft["mobile"] = json!(false);
+        let key = token();
+        sqlx::query("UPDATE sale_order SET channel='stripe_live_card',mobile=0,snapshot=$1,access_hash=$2,expires=$3")
+            .bind(draft.to_string()).bind(proof(&key)).bind(now()-1).execute(&db).await.unwrap();
+        sqlx::query("INSERT INTO sale_reader(order_code,reader_id,label,intent_id,attempts) VALUES($1,'tmr_A','Barra','pi_bound',1)")
+            .bind(&p.order_code).execute(&db).await.unwrap();
+        expire(&db).await.unwrap();
+        let wrong_route = handle(
+            State(db.clone()),
+            Extension(v.clone()),
+            HeaderMap::new(),
+            Json(Action::Status {
+                order: p.order_code.clone(),
+                key,
+            }),
+        )
+        .await;
+        assert!(wrong_route.is_err());
+        let kind = "payment_intent.succeeded";
+        let mut obj = json!({"object":"payment_intent","id":"pi_other","livemode":true,
+            "amount":100,"amount_received":100,"currency":"eur","payment_method_types":["card_present"],
+            "capture_method":"automatic","status":"succeeded","metadata":{"fila_order":p.order_code,"fila_callback":p.callback}});
+        reader::notify(&db, &v, "disabled", "evt_other", kind, &obj)
+            .await
+            .unwrap();
+        let before: (String,i64,i64) = sqlx::query_as("SELECT status,(SELECT balance FROM visitor),(SELECT stock FROM demo_item) FROM sale_order")
+            .fetch_one(&db).await.unwrap();
+        assert_eq!(before, ("open".into(), 8, 3));
+        obj["id"] = json!("pi_bound");
+        for _ in 0..2 {
+            reader::notify(&db, &v, "disabled", "evt_late", kind, &obj)
+                .await
+                .unwrap();
+        }
+        released(&db, "review").await;
+        let after: (i64, i64) =
+            sqlx::query_as("SELECT active,(SELECT COUNT(*) FROM reader_event) FROM sale_reader")
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        assert_eq!(after, (0, 1));
     }
 
     #[tokio::test]

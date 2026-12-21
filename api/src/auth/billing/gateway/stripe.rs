@@ -14,7 +14,7 @@ const EXPIRED: &str =
     "El enlace ha caducado. Consulta el estado del pedido antes de volver a pagar.";
 const UNAVAILABLE: &str = "No se pudo obtener el enlace de Stripe. Reintenta con el mismo pedido o consulta con tesorería.";
 
-fn identifier(value: &str, prefix: &str) -> bool {
+pub(super) fn identifier(value: &str, prefix: &str) -> bool {
     value.strip_prefix(prefix).is_some_and(|s| {
         !s.is_empty() && s.len() <= 200 && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
     })
@@ -346,6 +346,13 @@ pub(crate) async fn notify(
         identifier(eid, "evt_") && event["livemode"] == config.live() && event["object"] == "event",
     )?;
     let kind = event["type"].as_str().ok_or_else(denied)?;
+    if matches!(kind, "payment_intent.succeeded" | "payment_intent.canceled") {
+        if config.adapter != live::STRIPE || config.readers.is_empty() {
+            return Ok("OK");
+        }
+        return sales::reader::notify(&pool, &vault, &id, eid, kind, &event["data"]["object"])
+            .await;
+    }
     if !matches!(
         kind,
         "checkout.session.completed"

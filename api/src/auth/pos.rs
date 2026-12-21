@@ -549,6 +549,8 @@ pub(crate) enum Change {
         version: String,
         mobile: bool,
         bar: bool,
+        #[serde(default)]
+        physical: bool,
     },
     CloseOrder {
         order: String,
@@ -615,9 +617,10 @@ pub(crate) async fn change(
             version,
             mobile,
             bar,
+            physical,
         } => {
             require(r.admin)?;
-            sales::access(&mut c, &vault, &o, y, &version, mobile, bar).await?
+            sales::access(&mut c, &vault, &o, y, &version, mobile, bar, physical).await?
         }
         Change::CloseOrder { order, reason } => {
             require(r.admin)?;

@@ -1,5 +1,6 @@
 import { useText } from "./language";
 import { ZoomCode } from "./zoom-code";
+import { ReaderPayment } from "./reader-payment";
 import { useEffect, useState, FormEvent } from "react";
 import { CreditCard, ExternalLink, RefreshCw } from "lucide-react";
 import { Modal } from "./common";
@@ -517,7 +518,7 @@ export function CheckoutDialog({
           key: sale!.key,
         });
         if (stopped) return;
-        update(r);
+        update((old) => (old && old.status !== "open" ? old : r));
         warn(false);
         if (r.status !== "open") return;
       } catch {
@@ -551,7 +552,10 @@ export function CheckoutDialog({
       <div className="stack">
         <div className="note">
           <strong>
-            {tr(channelName[checkout.channel])} · {money(checkout.cents)}
+            {sale?.reader
+              ? "Stripe Terminal"
+              : tr(channelName[checkout.channel])}{" "}
+            · {money(checkout.cents)}
           </strong>
           <p>
             {production
@@ -567,7 +571,11 @@ export function CheckoutDialog({
             {finished && receipt ? (
               <>
                 <h2>
-                  {tr(saleStatus[receipt.status])}
+                  {tr(
+                    sale.reader && receipt.status === "declined"
+                      ? "Cobro cancelado"
+                      : saleStatus[receipt.status],
+                  )}
                   {receipt.ticket > 0 ? " · Ticket #" + receipt.ticket : ""}
                 </h2>
                 <p>
@@ -584,16 +592,18 @@ export function CheckoutDialog({
                   {tr("Reserva hasta")} {when(sale.expires)}
                   {sale.points > 0 ? " · " + sale.points + " puntos" : ""}
                 </strong>
-                <p>
-                  {!sale.mobile && !buyer
-                    ? tr(
-                        "Pide al cliente que escanee este QR con su móvil. Espera la confirmación antes de servir.",
-                      )
-                    : tr(
-                        "Comprueba el importe y paga una sola vez. Vuelve aquí para ver tu ticket.",
-                      )}
-                </p>
-                {stripe && (
+                {!sale.reader && (
+                  <p>
+                    {!sale.mobile && !buyer
+                      ? tr(
+                          "Pide al cliente que escanee este QR con su móvil. Espera la confirmación antes de servir.",
+                        )
+                      : tr(
+                          "Comprueba el importe y paga una sola vez. Vuelve aquí para ver tu ticket.",
+                        )}
+                  </p>
+                )}
+                {stripe && !sale.reader && (
                   <small>
                     {tr(
                       "Abre la sesión de Stripe en los primeros 7 minutos. Una sesión creada se puede recuperar hasta su caducidad.",
@@ -626,7 +636,21 @@ export function CheckoutDialog({
               : tr("Utiliza únicamente datos de prueba.")}
           </p>
         )}
-        {sale && (finished || issue) ? null : sale && !sale.mobile && !buyer ? (
+        {sale?.reader ? (
+          !finished &&
+          !buyer && (
+            <ReaderPayment
+              key={order}
+              checkout={checkout}
+              onResult={(r) => {
+                update((old) => (old && old.status !== "open" ? old : r));
+                warn(false);
+              }}
+            />
+          )
+        ) : sale && (finished || issue) ? null : sale &&
+          !sale.mobile &&
+          !buyer ? (
           <div
             style={{
               alignSelf: "center",
