@@ -468,8 +468,8 @@ function Workspace() {
       if (
         module === "billing" &&
         "action" in change &&
-        change.action === "bank_xml" &&
-        !("approval" in change)
+        (change.action === "estimate" ||
+          (change.action === "bank_xml" && !("approval" in change)))
       )
         return result;
       try {

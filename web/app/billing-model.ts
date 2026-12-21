@@ -1,4 +1,16 @@
+export type Band = { from: number; to: number; cents: number; bonus: number };
+export type Calculation = {
+  base: number;
+  base_award: number;
+  lines: { label: string; count: number; cents: number; bonus: number }[];
+  discount: number;
+  discount_bp: number;
+  reduction: number;
+  due: number;
+  award: number;
+};
 export type Quote = {
+  calculation?: Calculation;
   household: number;
   pending: number;
   left: number;
@@ -38,6 +50,8 @@ export type Rules = {
 };
 export type Line = [string, string, string, number, string, string];
 export type Rate = {
+  bands?: Band[];
+  discount_bp?: number;
   title: string;
   base: number;
   adult: number;
@@ -183,6 +197,7 @@ export type BillingData = {
   rates: { code: string; rate: Rate }[];
 };
 export type BillResult = {
+  calculation?: Calculation;
   id?: string;
   xml?: string;
   added?: number;

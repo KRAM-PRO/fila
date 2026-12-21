@@ -50,6 +50,7 @@ impl Rules {
 pub struct Terms {
     pub household: i64,
     pub title: String,
+    pub calculation: String,
     pub plan: i64,
     pub opens: String,
     pub closes: String,
@@ -96,6 +97,10 @@ pub struct Rate {
     pub adult: i64,
     pub minor: i64,
     pub discount: i64,
+    #[serde(default)]
+    pub discount_bp: i64,
+    #[serde(default)]
+    pub bands: Vec<pricing::Band>,
     pub award: i64,
     pub min: i64,
     pub max: i64,
@@ -114,6 +119,7 @@ fn shared() -> String {
 impl Rate {
     pub fn validate(&self) -> Result<()> {
         name(&self.title)?;
+        self.validate_bands()?;
         ensure(
             (1..=12).contains(&self.min)
                 && (self.min..=12).contains(&self.max)
@@ -199,32 +205,24 @@ impl Ledger<'_> {
                 .await?,
         )
     }
-    pub async fn assign(&mut self, h: i64, code: &str) -> Result<()> {
-        let s: String =
-            sqlx::query_scalar("SELECT definition FROM tariff WHERE org=$1 AND code=$2")
-                .bind(self.org)
-                .bind(code)
-                .fetch_one(&mut *self.c)
-                .await?;
-        let v: Rate = serde_json::from_str(&s).map_err(fail)?;
-        let count: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM receipt WHERE org=$1 AND yr=$2 AND household=$3",
-        )
-        .bind(self.org)
-        .bind(self.yr)
-        .bind(h)
-        .fetch_one(&mut *self.c)
-        .await?;
+    pub async fn assign(
+        &mut self,
+        h: i64,
+        code: &str,
+        ages: &[(i64, i64)],
+        approval: &str,
+        revision: i64,
+    ) -> Result<()> {
+        let estimate = self.estimate(h, code, ages, revision).await?;
+        let v = estimate.rate;
         ensure(
-            count == 0 && self.fee(h).await?.paid == 0,
-            "Solo puedes cambiar el tipo antes del primer cobro.",
+            (approval.is_empty() && v.bands.is_empty() && v.discount_bp == 0)
+                || approval == estimate.approval,
+            "Vuelve a calcular la cuota y confirma el desglose antes de guardarlo.",
         )?;
-        let (size,kids):(i64,i64)=sqlx::query_as("SELECT COUNT(*),COUNT(CASE WHEN minor=1 THEN 1 END) FROM roster WHERE org=$1 AND yr=$2 AND household=$3 AND enabled=1").bind(self.org).bind(self.yr).bind(h).fetch_one(&mut *self.c).await?;
-        let due = v.base + (size - kids) * v.adult + kids * v.minor - v.discount;
-        ensure(
-            (v.min..=v.max).contains(&size) && (v.plan.max(1)..=100000000).contains(&due),
-            "El número de integrantes o el importe calculado no es válido.",
-        )?;
+        let due = estimate.calculation.due;
+        let award = estimate.calculation.award;
+        let calculation = serde_json::to_string(&estimate.calculation).map_err(fail)?;
         sqlx::query("INSERT INTO purse_family VALUES($1,$2,$3,$4,0) ON CONFLICT(org,yr,household) DO UPDATE SET mode=excluded.mode,expires=0").bind(self.org).bind(self.yr).bind(h).bind(&v.balance_mode).execute(&mut *self.c).await?;
         sqlx::query("UPDATE purse_person SET reserved=0 WHERE org=$1 AND yr=$2 AND member IN (SELECT id FROM roster WHERE org=$1 AND yr=$2 AND household=$3)").bind(self.org).bind(self.yr).bind(h).execute(&mut *self.c).await?;
         sqlx::query("UPDATE demo_fee SET due=$4,award=$5 WHERE org=$1 AND yr=$2 AND household=$3")
@@ -232,13 +230,13 @@ impl Ledger<'_> {
             .bind(self.yr)
             .bind(h)
             .bind(due)
-            .bind(v.award)
+            .bind(award)
             .execute(&mut *self.c)
             .await?;
-        sqlx::query("INSERT INTO fee_terms(org,yr,household,title,plan,opens,closes,grace,penalty,percent)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(org,yr,household) DO UPDATE SET
-    title=excluded.title,plan=excluded.plan,opens=excluded.opens,closes=excluded.closes,grace=excluded.grace,penalty=excluded.penalty,percent=excluded.percent,extension='',reason=''")
-    .bind(self.org).bind(self.yr).bind(h).bind(v.title).bind(v.plan).bind(v.opens).bind(v.closes).bind(v.grace).bind(v.penalty).bind(i64::from(v.percent)).execute(&mut *self.c).await?;
+        sqlx::query("INSERT INTO fee_terms(org,yr,household,title,plan,opens,closes,grace,penalty,percent,calculation)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(org,yr,household) DO UPDATE SET
+    title=excluded.title,calculation=excluded.calculation,plan=excluded.plan,opens=excluded.opens,closes=excluded.closes,grace=excluded.grace,penalty=excluded.penalty,percent=excluded.percent,extension='',reason=''")
+    .bind(self.org).bind(self.yr).bind(h).bind(v.title).bind(v.plan).bind(v.opens).bind(v.closes).bind(v.grace).bind(v.penalty).bind(i64::from(v.percent)).bind(calculation).execute(&mut *self.c).await?;
         Ok(())
     }
     pub async fn charge(&mut self, input: Attempt<'_>, season: &Season) -> Result<Value> {
@@ -470,6 +468,8 @@ impl Ledger<'_> {
 }
 #[derive(Serialize)]
 pub struct Quote {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub calculation: Option<pricing::Calculation>,
     pub household: i64,
     pub pending: i64,
     pub left: i64,
@@ -520,6 +520,7 @@ pub fn quote(t: &Terms, s: &Season, f: &Fee, pending: i64, day: Date) -> Result<
         }
     }
     Ok(Quote {
+        calculation: None,
         household: f.household,
         pending,
         left,

@@ -7,6 +7,7 @@ pub(crate) mod gateway;
 mod iso;
 mod ledger;
 mod norma43;
+mod pricing;
 mod redsys;
 mod sepa;
 pub(crate) use ledger::Attempt;
@@ -73,13 +74,13 @@ impl Ledger<'_> {
                 .find(|v| v.0 == f.household)
                 .map(|v| v.1)
                 .unwrap_or(0);
-            quotes.push(quote(
-                t.unwrap_or(&Terms::default()),
-                season,
-                f,
-                n,
-                today(),
-            )?);
+            let mut item = quote(t.unwrap_or(&Terms::default()), season, f, n, today())?;
+            if (admin || (rights.wallet && rights.member == f.household))
+                && let Some(t) = t.filter(|t| !t.calculation.is_empty())
+            {
+                item.calculation = Some(serde_json::from_str(&t.calculation).map_err(fail)?);
+            }
+            quotes.push(item);
         }
         let rules = self.policy().await?;
         let mut response = json!({"quotes":quotes,"rules":rules});
@@ -216,9 +217,19 @@ enum Action {
     Rate {
         rate: Rate,
     },
+    Estimate {
+        household: i64,
+        code: String,
+        #[serde(default)]
+        ages: Vec<(i64, i64)>,
+    },
     Assign {
         household: i64,
         code: String,
+        #[serde(default)]
+        ages: Vec<(i64, i64)>,
+        #[serde(default)]
+        approval: String,
     },
     Extend {
         household: i64,
@@ -302,6 +313,9 @@ pub async fn change(
     Json(input): Json<Command>,
 ) -> Output {
     let u = user(&pool, &h).await?;
+    if matches!(&input.change, Action::Estimate { .. }) {
+        return pricing::preview(&pool, &u, &org, yr, &input).await;
+    }
     let mut tx = pool.begin().await?;
     let rev: i64 = sqlx::query_scalar(
         "UPDATE org_policy SET data_rev=data_rev+1 WHERE org=$1 RETURNING data_rev",
@@ -365,8 +379,15 @@ pub async fn change(
             result["code"] = json!(code);
             format!("Nuevo tipo de cuota · {}", rate.title)
         }
-        Action::Assign { household, code } => {
-            l.assign(household, &code).await?;
+        Action::Estimate { .. } => return Err(denied()),
+        Action::Assign {
+            household,
+            code,
+            ages,
+            approval,
+        } => {
+            l.assign(household, &code, &ages, &approval, input.revision)
+                .await?;
             format!("Cambio de tipo de cuota · #{household}")
         }
         Action::Extend {

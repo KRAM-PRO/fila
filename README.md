@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.12/Fila-0.15.12-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.13/Fila-0.15.13-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.12 · BETA</strong>
+  <strong>Filà 0.15.13 · BETA</strong>
   <br>
-  <sub>63 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.12/Fila-0.15.12-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.12">Notas de versión</a></sub>
+  <sub>63 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.13/Fila-0.15.13-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.13">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -33,6 +33,8 @@ La cábila gestiona su propia instalación. Socios y personal acceden desde el m
 La [guía paso a paso](docs/linux.md) incluye comandos, rutas, permisos, copias de seguridad y actualización del servicio.
 
 ## Cuotas y puntos
+
+La cábila puede configurar [tramos de edad, suplementos y descuentos](docs/produccion.md#cuotas-por-edad-y-descuentos). Antes del primer cobro, la administración revisa el importe y los puntos que aporta cada tramo. La familia puede consultar el desglose inicial.
 
 Una familia comparte una cuota de **300 €** que incluye **150 puntos**. Cada integrante tiene su propio QR. La cábila admite varios métodos de pago y exige confirmación bancaria para las domiciliaciones.
 

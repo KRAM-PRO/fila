@@ -2,7 +2,7 @@
 
 **Resultado** · El [instalador de Linux x86-64 de la versión 0.15.4](https://github.com/KRAM-PRO/fila/releases/tag/v0.15.4) se probó en tres distribuciones. También se conserva la edición 0.15.3 para macOS 14 o posterior en Apple Silicon. Los diez módulos de las fases 6 a 15 pueden probarse en local. Este informe separa las pruebas ejecutadas de las dependencias externas y los requisitos que siguen parcialmente cubiertos. Usa datos ficticios. El piloto comienza vacío y no habilita cobros reales.
 
-**Alcance histórico** · Las siguientes tablas corresponden a la edición indicada en el título. Las incorporaciones posteriores se documentan en las guías de [banca](bancos.md) y [servicios de producción](produccion.md), que incluyen el TPV de cuotas, las recargas de socios e invitados, el editor de identidad, las campañas por correo, SMS y WhatsApp, el acceso por correo y las vinculaciones con Google y Apple.
+**Alcance histórico** · Las siguientes tablas corresponden a la edición indicada en el título. Las incorporaciones posteriores se documentan en las guías de [banca](bancos.md) y [servicios de producción](produccion.md), que incluyen las tarifas por edad, el TPV de cuotas, las recargas de socios e invitados, el editor de identidad, las campañas por correo, SMS y WhatsApp, el acceso por correo y las vinculaciones con Google y Apple.
 
 ## Qué se comprobó
 

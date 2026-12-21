@@ -17,6 +17,7 @@ import {
 import { Terminal } from "./checkout";
 import { TopupAdmin } from "./topups";
 import { channelName, paymentStatus } from "./billing-model";
+import { AgeEditor, AssignFee, Breakdown, readBands } from "./fee-pricing";
 import { BankXml } from "./bank-xml";
 import {
   batchReview,
@@ -96,6 +97,12 @@ export function Schedule({ q }: { q: Quote }) {
       <strong>
         {q.title || "Periodo de cobro"} · hasta el {date(q.due_date)}
       </strong>
+      {q.calculation && (
+        <details>
+          <summary>Cómo se calculó la cuota</summary>
+          <Breakdown value={q.calculation} />
+        </details>
+      )}
       {q.pending > 0 && <p>{money(q.pending)} pendientes de confirmación</p>}
       {q.late > 0 && (
         <p>Recargo incluido al pagar fuera de plazo · {money(q.late)}</p>
@@ -366,6 +373,8 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
             adult: c("adult"),
             minor: c("minor"),
             discount: c("discount"),
+            discount_bp: c("discount_bp"),
+            bands: readBands(f),
             award: n("award"),
             min: n("min"),
             max: n("max"),
@@ -378,8 +387,6 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
             percent: f.has("percent"),
           },
         });
-      case "assign":
-        return change({ action, household, code: target });
       case "extend":
         return change({ action, household, until: field("until"), reason });
       case "account":
@@ -471,16 +478,11 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
         <option value="" disabled>
           Elige una cuota
         </option>
-        {households
-          .filter(
-            (m) =>
-              form !== "assign" || !receipts.some((r) => r.household === m.id),
-          )
-          .map((m) => (
-            <option key={m.id} value={m.id}>
-              {family(m.id)}
-            </option>
-          ))}
+        {households.map((m) => (
+          <option key={m.id} value={m.id}>
+            {family(m.id)}
+          </option>
+        ))}
       </select>
     </label>
   );
@@ -725,6 +727,7 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                 <div>
                   <strong>
                     {r.title} · {r.award} pt
+                    {r.bands?.some((b) => b.bonus > 0) && " + puntos por edad"}
                   </strong>
                   <small>
                     {r.min} a {r.max} integrantes ·{" "}
@@ -738,8 +741,17 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   <small>
                     {money(r.base)} de base + {money(r.adult)} por adulto +{" "}
                     {money(r.minor)} por menor − {money(r.discount)} de
-                    descuento
+                    descuento fijo
+                    {r.discount_bp
+                      ? " · " + number(r.discount_bp / 100) + " % adicional"
+                      : ""}
                   </small>
+                  {r.bands?.map((b) => (
+                    <small key={b.from}>
+                      {b.from}–{b.to} años · {money(b.cents)} por persona
+                      {b.bonus > 0 && " · +" + number(b.bonus) + " pt"}
+                    </small>
+                  ))}
                 </div>
                 {!archived && (
                   <button
@@ -768,6 +780,12 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                           : ""}
                     </small>
                   </div>
+                  {q.calculation && (
+                    <details className="bill-schedule">
+                      <summary>Desglose inicial</summary>
+                      <Breakdown value={q.calculation} />
+                    </details>
+                  )}
                   <b>{money(q.left)}</b>
                 </div>
               ))}
@@ -1031,7 +1049,19 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
               {error}
             </p>
           )}
-          {form === "terminal" ? (
+          {form === "assign" ? (
+            <AssignFee
+              key={target + "-" + data.revision}
+              data={data}
+              busy={busy}
+              submit={submit}
+              target={target}
+              done={() => {
+                open("");
+                tell("Tipo de cuota asignado");
+              }}
+            />
+          ) : form === "terminal" ? (
             <Terminal b={b} busy={busy} change={change} />
           ) : form === "detail" && selected ? (
             <div className="stack">
@@ -1159,6 +1189,23 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                     />
                   </div>
                   <label>
+                    Descuento adicional (%)
+                    <input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      max={100}
+                      name="discount_bp"
+                      defaultValue="0"
+                      required
+                    />
+                  </label>
+                  <small>
+                    El porcentaje se aplica después del descuento fijo sobre el
+                    total familiar.
+                  </small>
+                  <AgeEditor />
+                  <label>
                     Saldo de puntos
                     <select name="balance_mode">
                       <option value="shared">Común</option>
@@ -1203,15 +1250,6 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                   <p className="hint">
                     Sin recargo, el cobro se bloquea después del periodo de
                     gracia. Si hay recargo se aplica una sola vez.
-                  </p>
-                </>
-              )}
-              {form === "assign" && (
-                <>
-                  {householdSelect}
-                  <p className="hint">
-                    Se sustituirán los importes, puntos y calendario por los del
-                    tipo seleccionado. Solo aparecen las familias sin recibos.
                   </p>
                 </>
               )}

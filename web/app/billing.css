@@ -268,3 +268,39 @@
 .topup-receipt .note {
   font-weight: 650;
 }
+
+.fee-bands,
+.fee-lines {
+  gap: 12px;
+}
+.fee-band,
+.fee-lines {
+  min-width: 0;
+  border-radius: 14px;
+  padding: 16px;
+  background: var(--faint);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.fee-lines {
+  margin: 12px 0;
+  font-variant-numeric: tabular-nums;
+}
+.fee-lines .line {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.fee-lines strong {
+  white-space: nowrap;
+}
+.fee-lines .fee-result {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  color: var(--ink-accent);
+}
+.fee-lines .fee-result strong {
+  font-size: 19px;
+}
+.fee-band .fields > label {
+  min-width: 0;
+}

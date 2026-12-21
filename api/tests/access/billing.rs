@@ -232,3 +232,56 @@ async fn rates_use_age_discount_installments_and_scoped_deadlines() {
 mod checkout;
 #[path = "multibank.rs"]
 mod multibank;
+
+#[tokio::test]
+async fn family_brackets_preview_approval_and_unlock() {
+    let (a, _) = fixture().await;
+    call(&a, &url("lluna"),"admin",
+        json!({"action":"enrol","people":[["Laia",false],["Pep",true],["Joan",true]],"due":1000,"award":1}),200).await;
+    let rate = json!({"action":"rate","rate":{"title":"Familia con tramos","base":10000,"adult":5000,"minor":2000,
+        "discount":1000,"discount_bp":1000,"award":80,"min":2,"max":5,"plan":0,"opens":"2020-01-01","closes":"2099-12-30",
+        "grace":2,"percent":false,"penalty":0,
+        "bands":[{"from":0,"to":5,"cents":0,"bonus":2},{"from":6,"to":12,"cents":1000,"bonus":5}]}});
+    let mut overlap = rate.clone();
+    overlap["rate"]["bands"][1]["from"] = json!(5);
+    api(&a, overlap, 422).await;
+    let code = api(&a, rate, 200).await;
+    let before = read(&a).await;
+    let mut input =
+        json!({"action":"estimate","code":code["code"],"household":181,"ages":[[182,5],[183,6]]});
+    for ages in [
+        json!([[182, 5]]),
+        json!([[182, 6], [183, 18]]),
+        json!([[182, 5], [182, 7]]),
+        json!([[182, 5], [1, 8]]),
+    ] {
+        let mut bad = input.clone();
+        bad["ages"] = ages;
+        api(&a, bad, 422).await;
+    }
+    let quote = api(&a, input.clone(), 200).await;
+    assert_eq!(quote["calculation"]["due"], 13500);
+    assert_eq!(quote["calculation"]["award"], 87);
+    assert_eq!(read(&a).await["revision"], before["revision"]);
+    input["action"] = json!("assign");
+    api(&a, input.clone(), 422).await;
+    input["approval"] = quote["approval"].clone();
+    let mut different = input.clone();
+    different["ages"][0][1] = json!(7);
+    api(&a, different, 422).await;
+    api(&a, input.clone(), 200).await;
+    let saved = read(&a).await;
+    let detail = saved["billing"]["quotes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|q| q["household"] == 181)
+        .unwrap();
+    assert_eq!(detail["calculation"], quote["calculation"]);
+    assert!(!detail["calculation"].to_string().contains("ages"));
+    pay(&a, 181, "Efectivo", 1000, 200).await;
+    api(&a, input, 422).await;
+    assert_eq!(read(&a).await["fees"][140]["balance"], 0);
+    pay(&a, 181, "Efectivo", 12500, 200).await;
+    assert_eq!(read(&a).await["fees"][140]["balance"], 87);
+}

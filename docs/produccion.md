@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.12 Beta
+# Servicios de producción · Filà 0.15.13 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -22,6 +22,32 @@ En una instalación dedicada, usa el dominio de la cábila en [la configuración
 - Crea el registro DNS y el certificado para el dominio de entrada. Copia `/opt/fila/cabila.conf` a un fichero propio de Nginx junto al sitio principal. Sustituye ambos dominios, el identificador de cábila y las rutas del certificado. Repite con otro fichero para cada alias.
 - Revisa la configuración con `sudo nginx -t` antes de recargar Nginx. La plantilla solo redirige la raíz por HTTPS a una dirección fija. No reenvía parámetros ni rutas adicionales.
 - Conserva `FILA_PUBLIC_ORIGIN`, la configuración de las llaves de acceso, los avisos del TPV, las invitaciones y los enlaces privados en el dominio principal. Utiliza el alias solo para anunciar la entrada pública.
+
+## Cuotas por edad y descuentos
+
+En **Cobros y banco → Tipos de cuota → Nuevo tipo** define la base por familia, los puntos incluidos, el suplemento por adulto y por menor y el número de integrantes. Puedes combinar descuentos y tramos de edad en una misma tarifa.
+
+1. Pulsa **Añadir tramo** y elige sus dos edades límite. Ambas cuentan. Por ejemplo, después de un tramo de 0 a 5 años, el siguiente puede comenzar a los 6. Se admiten hasta 24 tramos sin solapamientos, entre 0 y 130 años.
+2. Fija el importe por persona y los puntos extra. Para quien esté en el tramo, el importe sustituye el suplemento general por adulto o menor. Puedes poner 0 €. Los demás integrantes conservan su suplemento general.
+3. Indica el descuento fijo en euros y, si procede, el porcentaje adicional. Filà suma los suplementos a la base, resta el descuento fijo y calcula el porcentaje sobre el resto. Redondea el descuento porcentual al céntimo más cercano y las mitades hacia arriba. Debe quedar al menos un céntimo por plazo y un importe total positivo.
+4. Guarda el tipo y pulsa **Asignar**. Elige una familia de la temporada activa sin recibos. Indica los años cumplidos en la fecha de asignación de los integrantes que puedan acogerse a un tramo. Si la edad contradice la condición de mayor o menor, revisa la ficha. La tarifa mantiene separadas las restricciones de consumo.
+5. Pulsa **Calcular cuota** y revisa el desglose. **Confirmar cuota** guarda el resultado y aplica el nuevo calendario y el reparto de saldo. No realiza ningún cargo. Si hay cambios simultáneos, actualiza la pantalla y calcula de nuevo.
+
+### Ejemplo de cuota familiar
+
+| Concepto | Importe | Puntos |
+|---|---:|---:|
+| Base de la familia | 100 € | 80 |
+| Una persona adulta | 50 € | 0 |
+| Un menor de 5 años, tramo de 0 a 5 | 0 € | 2 |
+| Un menor de 6 años, tramo de 6 a 12 | 10 € | 5 |
+| Descuento fijo | −10 € | |
+| Descuento del 10 % sobre 150 € | −15 € | |
+| **Cuota inicial** | **135 €** | **87** |
+
+Los 87 puntos de cuota siguen bloqueados hasta completar el pago según las reglas de confirmación. Los recargos y devoluciones posteriores se registran aparte.
+
+La administración y el titular pueden consultar **Cómo se calculó la cuota** en el detalle del pago. Se guardan los importes y las cantidades agrupadas por tramo. Las edades introducidas para calcularla se descartan. Las asignaciones antiguas conservan el importe original. Al renovar familias, revisa la edad y vuelve a asignar la tarifa de la nueva temporada antes de cobrar si quieres actualizar el cálculo.
 
 ## TPV de cuotas
 
