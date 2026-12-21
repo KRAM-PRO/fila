@@ -115,6 +115,8 @@ pub(crate) enum Change {
         denied_item: String,
     },
     Reload {
+        #[serde(default)]
+        till: Option<String>,
         member: i64,
         cents: i64,
         package: i64,
@@ -412,10 +414,6 @@ impl Book<'_> {
     }
     async fn reserved(&mut self, h: i64) -> Result<i64> {
         Ok(sqlx::query_scalar("SELECT CAST(COALESCE(SUM(p.reserved),0) AS BIGINT) FROM purse_person p JOIN roster r ON r.org=p.org AND r.yr=p.yr AND r.id=p.member WHERE p.org=$1 AND p.yr=$2 AND r.household=$3").bind(self.o).bind(self.y).bind(h).fetch_one(&mut *self.c).await?)
-    }
-    async fn reload(&mut self, m: &Member, cents: i64, package: i64, method: String) -> Result<()> {
-        let terms = self.quote_reload(m, cents, package, &method).await?;
-        self.issue_reload(m, cents, &method, terms, id()).await
     }
     async fn quote_reload(
         &mut self,
@@ -799,6 +797,7 @@ pub(crate) async fn change(
             format!("Límites y asignación · #{member}")
         }
         Change::Reload {
+            till,
             member,
             cents,
             package,
@@ -812,7 +811,18 @@ pub(crate) async fn change(
                             && can_manage(&r, &m)
                             && !(r.member == member && m.minor == 1)),
             )?;
-            b.reload(&m, cents, package, method).await?;
+            let terms = b.quote_reload(&m, cents, package, &method).await?;
+            let key = id();
+            pos::cash::Desk::new(&o, y, &u, &r)
+                .collect(
+                    b.c,
+                    &method,
+                    till.as_deref(),
+                    pos::cash::Source::Member(&key, &terms.event),
+                    cents,
+                )
+                .await?;
+            b.issue_reload(&m, cents, &method, terms, key).await?;
             format!("Recarga de puntos · #{member} · {cents} céntimos")
         }
         Change::Offer {

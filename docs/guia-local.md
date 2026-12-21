@@ -213,7 +213,8 @@ Para habilitar el reconocimiento desde el código fuente en macOS, con las herra
 3. Identifica al socio mediante el QR, su código o la lista de prueba de administración. Si tiene PIN de compra debe introducirlo. El importe final se recalcula al cobrar. El TPV es simulado.
 4. Si activas los pedidos móviles, el socio puede abrir **Pedir desde el móvil** o utilizar el enlace generado en **QR de mesa**. Elige recogida o mesa según las opciones habilitadas. El servicio local se limita al equipo de la demo. Los pedidos por móvil siempre generan comanda. Las fotos y los horarios son opcionales.
 5. En **Cocina**, filtra por zona, revisa las notas o imprímelas y cambia el estado de recibida a preparación, lista y entregada. La **Pantalla de recogida** agrupa las zonas de un pedido y se actualiza cada cinco segundos. Una sola zona pendiente mantiene el pedido en preparación.
-6. La pestaña **Tickets** permite imprimir copias. Solo administración puede devolver un ticket completo y decidir si se repone stock. Las ventas en euros se devuelven antes de cerrar su caja. Para el arqueo, cuenta el efectivo de barra, incluido el fondo. Si hay descuadre explica el motivo. El arqueo de barra no incluye las recargas de monedero ni los recibos de cuota.
+6. La pestaña **Tickets** permite imprimir copias. Solo administración puede devolver un ticket completo y decidir si se repone stock. Las ventas en euros se devuelven antes de cerrar su caja. Para el arqueo, cuenta el fondo y el efectivo de barra. Si hay descuadre explica el motivo.
+7. Si la cábila utiliza la misma caja para cuotas, recargas y entradas, activa **Caja y tickets → Cajas → Configurar arqueo → Arqueo integrado**. Elige la apertura correspondiente en cada cobro en efectivo. Incluye estos importes al contar. Toca el importe previsto para ver e imprimir el desglose. Consulta el [ejemplo de cierre](produccion.md#arqueo-integrado).
 
 ## Invitados y entradas
 

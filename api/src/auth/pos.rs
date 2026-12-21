@@ -1,3 +1,4 @@
+pub(crate) mod cash;
 use super::billing::gateway::sales;
 use super::{ops::*, *};
 use crate::{Item, write::ensure};
@@ -41,6 +42,8 @@ impl Default for Rule {
 }
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Config {
+    #[serde(default)]
+    integrated: bool,
     pub rules: Map<String, Rule>,
     overrides: Map<String, Conversion>,
     guest: Map<String, (i64, i64)>,
@@ -84,6 +87,10 @@ pub(crate) struct Options {
 }
 #[derive(FromRow, Serialize)]
 struct Till {
+    #[sqlx(skip)]
+    breakdown: Map<String, i64>,
+    #[sqlx(skip)]
+    available: bool,
     id: String,
     site: String,
     operator: String,
@@ -574,6 +581,9 @@ pub(crate) enum Change {
         sku: String,
         value: String,
     },
+    Integration {
+        enabled: bool,
+    },
     Open {
         site: String,
         cents: i64,
@@ -597,9 +607,6 @@ pub(crate) enum Change {
         note: String,
     },
 }
-async fn cash_expected(c: &mut AnyConnection, id: &str) -> Result<i64> {
-    Ok(sqlx::query_scalar("SELECT t.float_cents+CAST(COALESCE((SELECT SUM(cents) FROM sale_ticket WHERE till=t.id AND method='Efectivo' AND voided=0),0) AS BIGINT) FROM till t WHERE id=$1").bind(id).fetch_one(c).await?)
-}
 pub(crate) async fn change(
     State(pool): State<AnyPool>,
     Extension(vault): Extension<Vault>,
@@ -613,6 +620,16 @@ pub(crate) async fn change(
     let mut cfg: Config = read(&mut c, &o, y, "pos").await?;
     let mut result = json!({"ok":true});
     let log = match input.change {
+        Change::Integration { enabled } => {
+            require(r.admin)?;
+            cfg.integrated = enabled;
+            if enabled {
+                "Activación del arqueo integrado"
+            } else {
+                "Desactivación del arqueo integrado"
+            }
+            .to_owned()
+        }
         Change::OrderAccess {
             version,
             mobile,
@@ -715,7 +732,7 @@ pub(crate) async fn change(
                 holds == 0,
                 "Quedan pedidos de barra pendientes de pago en esta caja.",
             )?;
-            let expected = cash_expected(&mut c, &id).await?;
+            let expected = cash::expected(&mut c, &o, y, &drawer).await?;
             ensure(
                 (0..=1000000000).contains(&cents)
                     && note.len() <= 300
@@ -859,7 +876,7 @@ pub(crate) async fn overview(
     u: &User,
     vault: &Vault,
 ) -> Result<Value> {
-    if !(r.wallet || r.guest || r.cash || r.kitchen || r.bar || r.catalog) {
+    if !(r.admin || r.wallet || r.guest || r.cash || r.kitchen || r.bar || r.catalog) {
         return Ok(Value::Null);
     }
     let mut cfg: Config = read(c, o, y, "pos").await?;
@@ -874,11 +891,10 @@ pub(crate) async fn overview(
     .into_iter()
     .collect();
     let mut tills: Vec<Till> = vec![];
+    let mut linked = Value::Null;
     if r.cash || r.admin {
         tills=sqlx::query_as("SELECT * FROM till WHERE org=$1 AND yr=$2 AND ($3=1 OR operator=$4) ORDER BY opened DESC").bind(o).bind(y).bind(i64::from(r.admin)).bind(&u.uid).fetch_all(&mut *c).await?;
-        for t in tills.iter_mut().filter(|a| a.closed == 0) {
-            t.expected = cash_expected(c, &t.id).await?;
-        }
+        linked = cash::Desk::new(o, y, u, r).overview(c, &mut tills).await?;
     }
     let general = r.admin || r.cash || r.bar || r.kitchen;
     let mut tickets:Vec<Ticket>=sqlx::query_as("SELECT * FROM sale_ticket WHERE org=$1 AND yr=$2 AND ($3=1 OR (member=$4 AND member>0) OR guest IN (SELECT id FROM visitor WHERE org=$1 AND yr=$2 AND owner=$5)) ORDER BY number DESC").bind(o).bind(y).bind(i64::from(general)).bind(if r.wallet{r.member}else{0}).bind(if r.guest{&u.uid[..]}else{"-"}).fetch_all(&mut *c).await?;
@@ -902,7 +918,7 @@ pub(crate) async fn overview(
             }
         }
     }
-    let mut out = json!({"config":cfg,"photos":photos,"tickets":tickets,"jobs":jobs,"tills":tills});
+    let mut out = json!({"config":cfg,"photos":photos,"tickets":tickets,"jobs":jobs,"tills":tills,"linked":linked});
     if r.bar || r.cash || r.admin {
         out["open"] = json!(
             sqlx::query_scalar::<_, String>(

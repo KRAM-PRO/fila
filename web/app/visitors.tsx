@@ -1,5 +1,6 @@
 import { LanguagePicker, useText, translateLabels } from "./language";
 import { FormEvent, useState, useEffect } from "react";
+import { CashDestination, CashMethod } from "./cash-destination";
 import { ZoomCode } from "./zoom-code";
 import {
   ScanLine,
@@ -463,6 +464,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
       v.events[0],
     p = v.config.guests;
   const door = v.config.rules[selected?.id];
+  const revoking = mode === "revoke" && v.tickets.find((t) => t.id === key);
   const tabsVisible = [
     ...(v.guest_enabled && (r.cash || r.admin || r.guest) ? ["Invitados"] : []),
     ...(v.entry_enabled ? ["Entradas"] : []),
@@ -534,6 +536,7 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
           pass,
           cents: c("amount"),
           method: v("method"),
+          till: v("till") || undefined,
           contact: v("contact"),
           link: r.guest && !r.cash && !pass,
         };
@@ -547,10 +550,11 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
           meeting: selected.id,
           description: v("description"),
           method: v("method"),
+          till: v("till") || undefined,
         };
         break;
       case "revoke":
-        change = { action, id: key };
+        change = { action, id: key, till: v("till") || undefined };
         break;
     }
     const result = (await send(change)) as Response | null;
@@ -935,14 +939,16 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
           {mode === "purchase" && (
             <>
               {input(tr("Importe (€)"), "amount", 10, "number", false, 1)}
-              {pick(
-                data.local ? tr("Método de pago") : tr("Método simulado"),
-                "method",
-                {
+              <CashMethod
+                data={data}
+                label={
+                  data.local ? tr("Método de pago") : tr("Método simulado")
+                }
+                methods={{
                   ...(r.cash ? { Efectivo: "Efectivo" } : {}),
                   ...(r.tpv ? { TPV: "TPV" } : {}),
-                },
-              )}
+                }}
+              />
               {!pass &&
                 input(tr("Correo opcional"), "contact", "", "email", true)}
             </>
@@ -950,10 +956,12 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
           {mode === "issue" && door && (
             <>
               {input(tr("Nombre o referencia"), "description")}
-              {pick(
-                data.local ? tr("Método de pago") : tr("Método simulado"),
-                "method",
-                {
+              <CashMethod
+                data={data}
+                label={
+                  data.local ? tr("Método de pago") : tr("Método simulado")
+                }
+                methods={{
                   ...(door.price > 0
                     ? {
                         ...(r.cash ? { Efectivo: "Efectivo" } : {}),
@@ -961,16 +969,28 @@ export function VisitorsPanel(props: PanelProps & { gate?: boolean }) {
                       }
                     : { Gratis: "Gratis" }),
                   ...(r.admin ? { Invitación: "Invitación" } : {}),
-                },
-              )}
+                }}
+              />
             </>
           )}
           {mode === "revoke" && (
-            <p>
-              {tr(
-                "El QR dejará de permitir el acceso. Solo se pueden anular entradas sin uso.",
+            <>
+              {revoking && (
+                <strong>
+                  {revoking.label} · {tr(revoking.method)} ·{" "}
+                  {money(revoking.cents)}
+                </strong>
               )}
-            </p>
+              <CashDestination
+                data={data}
+                refund={{ kind: "entry", source: key }}
+              />
+              <p>
+                {tr(
+                  "El QR dejará de permitir el acceso. Solo se pueden anular entradas sin uso.",
+                )}
+              </p>
+            </>
           )}
         </>,
       )}

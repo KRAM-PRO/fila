@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.35/Fila-0.15.35-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
+  <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.36/Fila-0.15.36-Linux-x86_64.run"><img src="docs/imagenes/descargar.svg" alt="Descargar Filà para Linux x86-64" width="302"></a>
   <br>
-  <strong>Filà 0.15.35 · BETA</strong>
+  <strong>Filà 0.15.36 · BETA</strong>
   <br>
-  <sub>67,9 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.35/Fila-0.15.35-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.35">Notas de versión</a></sub>
+  <sub>67,9 MiB &nbsp;·&nbsp; <a href="docs/linux.md">Instalar en producción</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/download/v0.15.36/Fila-0.15.36-Linux-x86_64.run.sha256">SHA-256</a> &nbsp;·&nbsp; <a href="https://github.com/KRAM-PRO/fila/releases/tag/v0.15.36">Notas de versión</a></sub>
 </p>
 
 <p align="center">
@@ -61,7 +61,7 @@ El camarero prepara el pedido y lee el QR. Filà comprueba el saldo, la edad y l
   <a href="docs/imagenes/cocina.png"><img src="docs/imagenes/cocina.png" width="26.4%" alt="Comandas, notas y alérgenos en el móvil de cocina"></a>
 </p>
 
-- **Caja** admite puntos, efectivo y [pagos mixtos por TPV](docs/produccion.md#pedidos-por-tpv). Incluye apertura, arqueo, tickets, devoluciones y reposición de existencias.
+- **Caja** admite puntos, efectivo y [pagos mixtos por TPV](docs/produccion.md#pedidos-por-tpv). El [arqueo integrado](docs/produccion.md#arqueo-integrado) reúne el efectivo de barra, cuotas, recargas y entradas. Toca el importe previsto para ver e imprimir el desglose.
 - **[Canjes sin conexión](docs/produccion.md#canjes-sin-conexión)** permiten trabajar con saldo reservado o con un límite de riesgo. El camarero puede [guardar una carta cifrada](docs/produccion.md#reabrir-la-barra-durante-un-corte) para reabrirla durante un corte. Al reconectar puede sincronizar las ventas en bloque y recuperar los tickets. Administración revisa las incidencias.
 - **Invitados** pueden [comprar y recargar puntos](docs/produccion.md#recargas-por-tpv) en la web sin crear cuenta o acudir a caja. Un enlace privado recupera el QR. El móvil y el ticket térmico de 58 u 80 mm comparten el mismo saldo.
 - **[Impresión directa](docs/produccion.md#impresión-directa-con-el-agente-local)** envía tickets a impresoras de 58 u 80 mm, separa comandas por zona y muestra importes en el visor. El cajero puede imprimir el QR privado de una entrada o un monedero desde la ficha.

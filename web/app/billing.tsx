@@ -1,4 +1,5 @@
 import { navigate } from "./motion";
+import { CashDestination } from "./cash-destination";
 import { useText, translateLabels } from "./language";
 import { useState, FormEvent } from "react";
 import {
@@ -461,6 +462,12 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
       case "confirm":
         return change({ action, reference, reason, force: f.has("force") });
       case "return":
+        return change({
+          action,
+          reference,
+          reason,
+          till: field("till") || undefined,
+        });
       case "retry":
         return change({ action, reference, reason });
       case "link":
@@ -1357,6 +1364,12 @@ export function Billing({ data, submit, busy, archived, pay }: Props) {
                       {tr("Autorizar el cobro sin esperar los")}{" "}
                       {selected.delay_days} {tr("días")}
                     </label>
+                  )}
+                  {form === "return" && selected && (
+                    <CashDestination
+                      data={data}
+                      refund={{ kind: "fee", source: selected.reference }}
+                    />
                   )}
                   {form === "return" && (
                     <p className="hint">

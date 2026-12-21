@@ -51,7 +51,7 @@ Los números corresponden a [los requisitos acordados](requisitos.md). Las prueb
 | 15 | Transferencias por carnet o número con destinatario, confirmación, límites y conservación del vencimiento. |
 | 16 | Tarifas propias, ubicaciones, eventos, puntos, efectivo, tarjeta simulada y cobro mixto. |
 | 17 | Invitado sin cuota, recarga, QR digital, ticket imprimible, contacto y vinculación. La tienda web está disponible con TPV simulado en la demo. |
-| 18 | Roles acumulables, permisos específicos, fondo, arqueo, descuadres y devoluciones. El arqueo de barra excluye recargas y cuotas. |
+| 18 | Roles acumulables, permisos específicos, fondo, arqueo, descuadres y devoluciones. En la versión de este informe el arqueo de barra excluía recargas y cuotas. La Beta 0.15.36 añade el [arqueo integrado opcional](produccion.md#arqueo-integrado) después de este informe. |
 | 19 | Disponibilidad, vacantes, relevos, horarios, permisos por turno, avisos internos y exportación de horas. |
 | 20 | Servidor local para varios puestos, HTTPS opcional y cola de canjes. No se replican bases entre una nube y otra instalación. |
 | 21 | Catálogo, unidades, recetas, costes, lotes, existencias por punto de venta, traslados, recuentos, caducidad y mermas. |

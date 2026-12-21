@@ -14,6 +14,8 @@ pub(crate) enum Action {
         method: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         channel: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        till: Option<String>,
     },
     Sale {
         key: String,
@@ -223,6 +225,7 @@ pub(crate) async fn change(
             cents,
             method,
             channel,
+            till,
         } => {
             let mut ledger = auth::billing::Ledger {
                 c: &mut tx,
@@ -245,10 +248,19 @@ pub(crate) async fn change(
                     &season,
                 )
                 .await?;
+            let reference = result["reference"]
+                .as_str()
+                .ok_or_else(|| invalid("Falta el recibo."))?;
+            auth::pos::cash::Desk::new(&org, yr, &actor, &rights)
+                .collect(
+                    ledger.c,
+                    &method,
+                    till.as_deref(),
+                    auth::pos::cash::Source::Fee(reference),
+                    cents,
+                )
+                .await?;
             if let (Some(terminal), Some(channel)) = (terminal, channel) {
-                let reference = result["reference"]
-                    .as_str()
-                    .ok_or_else(|| invalid("Falta el recibo."))?;
                 result = ledger
                     .start_checkout(&terminal, &actor.uid, &key, reference, &channel)
                     .await?;

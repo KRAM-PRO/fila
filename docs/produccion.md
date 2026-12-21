@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.35 Beta
+# Servicios de producción · Filà 0.15.36 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -213,7 +213,7 @@ La venta de puntos por Internet se habilita expresamente. La actualización cons
 
 ### Socios
 
-Habilita el módulo de monedero, selecciona TPV en los métodos de la temporada y configura **Reglas de puntos**. Puedes elegir una equivalencia fija o paquetes con bonificación, fecha final y límite por evento. El socio abre su monedero, elige **Recargar** y revisa el pedido antes de autorizar el pago. Si lo cierra, puede consultar la recarga pendiente desde su ficha. Las recargas en efectivo se registran en caja.
+Habilita el módulo de monedero, selecciona TPV en los métodos de la temporada y configura **Reglas de puntos**. Puedes elegir una equivalencia fija o paquetes con bonificación, fecha final y límite por evento. El socio abre su monedero, elige **Recargar** y revisa el pedido antes de autorizar el pago. Si lo cierra, puede consultar la recarga pendiente desde su ficha. Activa el [arqueo integrado](#arqueo-integrado) para incluir las recargas en efectivo en el cierre de caja.
 
 Los puntos comprados y promocionales se guardan por separado y mantienen sus propios vencimientos. Una recarga no reduce la deuda familiar ni libera los puntos incluidos en una cuota pendiente. Las reglas de la cábila determinan si se admiten recargas con deuda, si se aplica la tarifa de invitado y qué saldo puede consumirse.
 
@@ -232,6 +232,23 @@ En **Recibos → Recargas por TPV** se muestran hasta 100 pedidos, con prioridad
 - Si el pago ya aparece en el banco, revisa el pedido antes de repetirlo. La confirmación válida se aplica una sola vez. Una autorización tardía o contradictoria, o un destinatario bloqueado, requieren revisión.
 - Para cerrar una incidencia, contrasta el estado del comercio y los movimientos del monedero. Resuelve primero con el proveedor cualquier cobro pendiente de devolución. **Revisar cierre** exige una justificación y conserva el saldo. El cierre administrativo no ejecuta una devolución ni desactiva el enlace externo.
 - Resuelve los pedidos abiertos o en revisión antes de cambiar de temporada. En el diario se contabilizan las recargas acreditadas, separadas de las cuotas.
+
+## Arqueo integrado
+
+Por defecto, cada apertura cuenta su fondo inicial y el efectivo de barra una vez descontados los tickets devueltos. Cuando la misma caja recibe dinero de cuotas, recargas de socios o invitados y entradas, administración puede incluir también esos cobros durante la temporada.
+
+1. En **Caja y tickets → Cajas → Configurar arqueo**, marca **Arqueo integrado** y guarda. Hazlo antes de empezar a cobrar. La opción afecta a los cobros nuevos de la temporada y conserva los cierres anteriores.
+2. En **Abrir caja**, elige la ubicación y escribe el fondo. Solo puede haber una apertura activa por ubicación. El cajero utiliza sus propias aperturas. Un administrador con permiso de caja también puede usar la de otro cajero dentro de su turno y ámbito autorizados.
+3. En cada cuota, recarga o entrada pagada en **Efectivo**, elige **Caja del cobro** y guarda al recibir el dinero. Si el recibo de una cuota requiere confirmación manual, el efectivo figura en la caja desde ese momento. La confirmación posterior aplica las reglas de la cuota sin volver a sumar el efectivo. Los puntos, TPV, domiciliaciones e invitaciones quedan fuera del recuento.
+4. Toca el **importe previsto** para ver el desglose por concepto e imprimirlo. En **Arquear**, introduce el efectivo que has contado, incluido el fondo. Si falta o sobra dinero, explica la diferencia antes de cerrar. Los pedidos de barra pendientes de pago deben resolverse primero.
+
+**Ejemplo de cierre**. Con 50 € de fondo, 85 € de barra tras devoluciones, 40 € de cuotas, 20 € de recargas de socios, 10 € de recargas de invitados y 15 € de entradas, el previsto es de **220 €**. Si devuelves 5 € de una entrada desde esa caja, pasa a **215 €**. Si cuentas 213 €, faltan 2 €.
+
+### Devoluciones en efectivo
+
+Para devolver un recibo o anular una entrada sin uso que se cobró con el arqueo integrado, administración selecciona **Caja de la devolución** y confirma la entrega del efectivo. Filà registra la salida completa en la caja abierta que entrega el dinero. Si la caja de origen ya cerró, su cierre permanece intacto. Los tickets de barra en euros se devuelven antes de cerrar su propia caja.
+
+Al desactivar el arqueo integrado se mantienen los movimientos anteriores y sigue siendo necesaria una caja para devolverlos. Los cobros registrados fuera de caja se devuelven por separado. El desglose de caja sirve para contar el efectivo y la tesorería utiliza los documentos originales para contabilizar los ingresos.
 
 ## Pedidos por TPV
 
@@ -894,7 +911,7 @@ Usa una impresora térmica de 58 u 80 mm compatible con ESC/POS. Para imprimir Q
 El terminal necesita certificados raíz actualizados, acceso HTTPS al dominio de Filà y acceso a la salida física. Solo necesita el binario `bin/fila-device` y, si usas systemd, la plantilla `fila-equipo@.service` del mismo instalador. Puedes extraer el paquete en una carpeta nueva con `--destino` sin arrancar el servidor en el terminal. En el siguiente ejemplo, ajusta `programa` a la carpeta extraída. Ejecuta los pasos de creación de cuenta una sola vez.
 
 ```sh
-programa=/opt/fila-0.15.35
+programa=/opt/fila-0.15.36
 sudo groupadd --system fila-equipo
 sudo useradd --system --gid fila-equipo --no-create-home --shell /usr/sbin/nologin fila-equipo
 sudo install -d -o root -g fila-equipo -m 0750 /etc/fila-equipos

@@ -142,3 +142,133 @@ async fn per_item_mixed_payment_restriction_overrides_default() {
     body["options"]["expected"] = json!(400);
     call(&a, &url("lluna"), "bar", body, 200).await;
 }
+
+async fn desk_action(a: &Router, module: &str, actor: &str, change: Value, status: u16) -> Value {
+    let revision = read(a, actor).await["revision"].clone();
+    call(
+        a,
+        &format!("/api/{module}/lluna/{}", seed::current()),
+        actor,
+        json!({"revision":revision,"change":change}),
+        status,
+    )
+    .await
+    .0
+}
+
+#[tokio::test]
+async fn integrated_till_counts_manual_fee_once_and_returns_on_new_opening() {
+    let pool = init("sqlite::memory:").await.unwrap();
+    for (actor, role) in [("admin", "admin"), ("cash", "cajero"), ("other", "cajero")] {
+        common::fixture(&pool, actor, role, None).await;
+    }
+    let a = app(pool);
+    let first = open(&a).await;
+    let enable = json!({"action":"integration","enabled":true});
+    change(&a, "cash", enable.clone(), 403).await;
+    change(&a, "admin", enable, 200).await;
+    let mut rules = read(&a, "admin").await["billing"]["rules"].clone();
+    rules["cash"] = json!("manual");
+    desk_action(
+        &a,
+        "billing",
+        "admin",
+        json!({"action":"rules","rules":rules}),
+        200,
+    )
+    .await;
+    let path = url("lluna");
+    let mut body = json!({"action":"payment","key":Uuid::new_v4().to_string(),"member":1,"method":"Efectivo","cents":750});
+    call(&a, &path, "cash", body.clone(), 422).await;
+    body["till"] = first.clone();
+    call(&a, &path, "other", body.clone(), 403).await;
+    let payment = call(&a, &path, "cash", body.clone(), 200).await.0;
+    assert_eq!(payment["pending"], true);
+    assert_eq!(call(&a, &path, "cash", body, 200).await.0["repeated"], true);
+    let data = read(&a, "cash").await;
+    assert_eq!(data["pos"]["tills"][0]["expected"], 2750);
+    assert!(data["pos"]["linked"].is_null());
+    let reference = &payment["reference"];
+    desk_action(
+        &a,
+        "billing",
+        "admin",
+        json!({"action":"confirm","reference":reference,"reason":"Comprobación de caja"}),
+        200,
+    )
+    .await;
+    assert_eq!(read(&a, "cash").await["pos"]["tills"][0]["expected"], 2750);
+    change(
+        &a,
+        "cash",
+        json!({"action":"close","id":first,"cents":2750,"note":""}),
+        200,
+    )
+    .await;
+    change(
+        &a,
+        "admin",
+        json!({"action":"integration","enabled":false}),
+        200,
+    )
+    .await;
+    let mut refund = json!({"action":"return","reference":reference,"reason":"Anulación de prueba","till":first});
+    desk_action(&a, "billing", "admin", refund.clone(), 422).await;
+    let second = open(&a).await;
+    refund["till"] = second.clone();
+    desk_action(&a, "billing", "admin", refund.clone(), 200).await;
+    desk_action(&a, "billing", "admin", refund, 422).await;
+    let state = read(&a, "admin").await;
+    let tills = state["pos"]["tills"].as_array().unwrap();
+    assert_eq!(
+        tills.iter().find(|t| t["id"] == first).unwrap()["expected"],
+        2750
+    );
+    assert_eq!(
+        tills.iter().find(|t| t["id"] == second).unwrap()["expected"],
+        1250
+    );
+}
+
+#[tokio::test]
+async fn integrated_till_separates_bar_members_and_guests() {
+    let a = setup().await;
+    let till = open(&a).await;
+    change(
+        &a,
+        "admin",
+        json!({"action":"integration","enabled":true}),
+        200,
+    )
+    .await;
+    call(&a, &url("lluna"), "bar", purchase(&a, false).await, 200).await;
+    let mut rules = read(&a, "admin").await["purse"]["rules"].clone();
+    rules["reload"] = json!("fixed");
+    desk_action(
+        &a,
+        "wallet",
+        "admin",
+        json!({"action":"rules","rules":rules}),
+        200,
+    )
+    .await;
+    let mut reload =
+        json!({"action":"reload","member":1,"cents":1000,"package":0,"method":"TPV","till":till});
+    desk_action(&a, "wallet", "cash", reload.clone(), 422).await;
+    reload["method"] = json!("Efectivo");
+    desk_action(&a, "wallet", "cash", reload, 200).await;
+    desk_action(&a,"visitors","cash",json!({"action":"purchase","pass":"","method":"Efectivo","contact":"","cents":1500,"link":false,"till":till}),200).await;
+    let state = read(&a, "admin").await;
+    let drawer = &state["pos"]["tills"][0];
+    assert_eq!(
+        drawer["breakdown"],
+        json!({"bar":280,"member":1000,"guest":1500})
+    );
+    assert_eq!(drawer["expected"], 4780);
+    assert!(
+        read(&a, "soc").await["pos"]["tills"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}

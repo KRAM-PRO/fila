@@ -187,6 +187,14 @@ Los eventos firmados y la consulta al proveedor comprueban comercio, referencia,
 
 `POST /api/pos/{org}/{yr}` administra la caja y los cambios de estado de la cocina. Las transiciones de una zona se registran con usuario y hora. La consulta pública `GET /api/board/{org}` solo devuelve número y estado agregado. El modo de cocina oculta los importes de los tickets. No se puede cerrar una temporada con una caja abierta o una comanda pendiente.
 
+### Efectivo de otros módulos
+
+La migración 0048 incorpora `till_cash`. La acción `integration` de `POST /api/pos/{org}/{yr}` guarda `integrated` en la configuración de temporada. Su valor inicial es falso. Al activarla, la cuota, la recarga de socio o invitado y la entrada de pago en efectivo requieren `till` con el identificador de una apertura. Se comprueban cábila, temporada, titular o administrador, turno de caja, ubicación y evento cuando corresponda.
+
+El cobro y su apunte se escriben en la misma transacción bajo el bloqueo de la cábila. La clave combina cábila, temporada, concepto, documento y sentido. Para cuota se usa la referencia del recibo, para recargas la operación de puntos o movimiento de invitado y para entradas el identificador de la entrada. La confirmación posterior de un recibo conserva el apunte inicial. La devolución de cuota o la anulación de entrada sin uso toma el importe del asiento positivo y crea una salida en una apertura vigente. Una operación anterior sin apunte queda fuera del arqueo.
+
+El resumen por apertura y el cierre usan la misma agrupación de importes firmados y tickets de barra en efectivo vigentes. Las cajas cerradas mantienen el total previsto guardado. La consulta limita las referencias de recibos y entradas con devolución pendiente de registrar a administración. El diario conserva sus fuentes originales para evitar duplicidades.
+
 ## Invitados y acceso por evento
 
 La migración 0012 incorpora monederos de invitado, movimientos, compras web, entradas y accesos. Las claves de presentación son aleatorias. Se localizan por huella y se cifran para su recuperación autorizada. El enlace de recarga lleva el secreto en el fragmento y se trata como un título al portador. El contacto opcional se cifra. El registro de edad guarda el resultado y la hora. El terminal móvil exige un monedero vinculado a la propia cuenta y no puede dar por hecha una comprobación presencial.

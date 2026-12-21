@@ -66,6 +66,8 @@ pub(crate) enum Change {
         rule: Door,
     },
     Purchase {
+        #[serde(default)]
+        till: Option<String>,
         pass: String,
         cents: i64,
         method: String,
@@ -86,11 +88,15 @@ pub(crate) enum Change {
         pass: String,
     },
     Issue {
+        #[serde(default)]
+        till: Option<String>,
         meeting: String,
         description: String,
         method: String,
     },
     Revoke {
+        #[serde(default)]
+        till: Option<String>,
         id: String,
     },
     Scan {
@@ -252,6 +258,7 @@ pub(crate) async fn credit_online(
 }
 
 struct Purchase<'a> {
+    key: String,
     pass: String,
     cents: i64,
     contact: String,
@@ -267,6 +274,7 @@ async fn purchase(
     request: Purchase<'_>,
 ) -> Result<Value> {
     let Purchase {
+        key,
         mut pass,
         cents,
         contact,
@@ -298,7 +306,7 @@ async fn purchase(
     sqlx::query("INSERT INTO visitor_move VALUES($1,$2,$3,$4,$5,$6,$7,$8)")
         .bind(o)
         .bind(y)
-        .bind(id())
+        .bind(key)
         .bind(&v.id)
         .bind(now())
         .bind(points)
@@ -357,6 +365,7 @@ pub async fn web(
             y,
             &vault,
             Purchase {
+                key: id(),
                 pass: a.pass,
                 cents: a.cents,
                 contact: a.contact,
@@ -495,6 +504,7 @@ pub(crate) async fn change(
             "Configuración de acceso".into()
         }
         Change::Purchase {
+            till,
             pass,
             cents,
             method,
@@ -507,12 +517,23 @@ pub(crate) async fn change(
                         || method == "TPV" && r.tpv && (r.cash || r.guest && cfg.guests.web)),
             )?;
             require(!link || r.guest)?;
+            let key = id();
+            pos::cash::Desk::new(&o, y, &u, &r)
+                .collect(
+                    &mut c,
+                    &method,
+                    till.as_deref(),
+                    pos::cash::Source::Guest(&key),
+                    cents,
+                )
+                .await?;
             data = purchase(
                 &mut c,
                 &o,
                 y,
                 &vault,
                 Purchase {
+                    key,
                     pass,
                     cents,
                     method,
@@ -569,6 +590,7 @@ pub(crate) async fn change(
             "Bloqueo de invitado".into()
         }
         Change::Issue {
+            till,
             meeting,
             description,
             method,
@@ -609,16 +631,41 @@ pub(crate) async fn change(
             }
             let pass = format!("E-{}", token());
             let cents = if invite { 0 } else { p.price };
+            let key = id();
+            pos::cash::Desk::new(&o, y, &u, &r)
+                .collect(
+                    &mut c,
+                    &method,
+                    till.as_deref(),
+                    pos::cash::Source::Entry(&key, &meeting),
+                    cents,
+                )
+                .await?;
             let owner = if r.cash { "" } else { &u.uid };
             let label = name(&description)?;
-            sqlx::query("INSERT INTO event_pass(org,yr,meeting,id,hash,wallet,issuer,owner,description,cents,method,issued) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)").bind(&o).bind(y).bind(meeting).bind(id()).bind(digest(&pass)).bind(vault.seal(pass.as_bytes())?).bind(&u.uid).bind(owner).bind(&label).bind(cents).bind(&method).bind(now()).execute(&mut *c).await?;
+            sqlx::query("INSERT INTO event_pass(org,yr,meeting,id,hash,wallet,issuer,owner,description,cents,method,issued) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)").bind(&o).bind(y).bind(meeting).bind(&key).bind(digest(&pass)).bind(vault.seal(pass.as_bytes())?).bind(&u.uid).bind(owner).bind(&label).bind(cents).bind(&method).bind(now()).execute(&mut *c).await?;
             data = json!({"pass":pass,"name":m.title,"label":label,"cents":cents});
             format!("Entrada · {method} · {cents} céntimos")
         }
-        Change::Revoke { id } => {
+        Change::Revoke { id, till } => {
             require(r.admin)?;
             let n=sqlx::query("UPDATE event_pass SET revoked=$4 WHERE org=$1 AND yr=$2 AND id=$3 AND revoked=0 AND NOT EXISTS(SELECT 1 FROM attendance WHERE org=$1 AND yr=$2 AND subject=$5)").bind(&o).bind(y).bind(&id).bind(now()).bind(format!("E{id}")).execute(&mut *c).await?.rows_affected();
             ensure(n == 1, "La entrada ya está usada o revocada.")?;
+            let meeting: String = sqlx::query_scalar(
+                "SELECT meeting FROM event_pass WHERE org=$1 AND yr=$2 AND id=$3",
+            )
+            .bind(&o)
+            .bind(y)
+            .bind(&id)
+            .fetch_one(&mut *c)
+            .await?;
+            pos::cash::Desk::new(&o, y, &u, &r)
+                .refund(
+                    &mut c,
+                    till.as_deref(),
+                    pos::cash::Source::Entry(&id, &meeting),
+                )
+                .await?;
             "Anulación de entrada".into()
         }
         Change::Scan {

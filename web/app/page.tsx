@@ -1344,6 +1344,7 @@ function Workspace() {
               {notice}
               {form === "payment" ? (
                 <Payment
+                  data={data}
                   billing={data.billing}
                   {...controls}
                   {...{

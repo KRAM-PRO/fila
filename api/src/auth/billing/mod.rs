@@ -258,6 +258,8 @@ enum Action {
         force: bool,
     },
     Return {
+        #[serde(default)]
+        till: Option<String>,
         reference: String,
         reason: String,
     },
@@ -462,9 +464,20 @@ pub async fn change(
                 }
             )
         }
-        Action::Return { reference, reason } => {
+        Action::Return {
+            reference,
+            reason,
+            till,
+        } => {
             let reason = note(&reason)?;
             let receipt = l.receipt(&reference).await?;
+            if receipt.method == "Efectivo" {
+                pos::cash::Desk::new(&org, yr, &u, &r)
+                    .refund(l.c, till.as_deref(), pos::cash::Source::Fee(&reference))
+                    .await?;
+            } else {
+                ensure(till.is_none(), "Solo el efectivo se asigna a una caja.")?;
+            }
             l.cancel_checkout(&receipt).await?;
             l.reject(&receipt, reason).await?;
             format!("Devolución o anulación · {reference} · {reason}")

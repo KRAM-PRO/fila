@@ -244,3 +244,79 @@ button.product-full:enabled:hover {
   object-fit: contain;
   border-radius: 16px;
 }
+
+.cash-destination {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.cash-destination select {
+  max-width: 100%;
+}
+.till-amount {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  background: var(--soft);
+  color: var(--link);
+  padding: 8px 11px;
+  border-radius: 9px;
+  font-variant-numeric: tabular-nums;
+  cursor: zoom-in;
+}
+.till-sheet {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.till-sheet dl,
+.till-total {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: baseline;
+  gap: 8px 12px;
+  margin: 8px 0;
+  font-variant-numeric: tabular-nums;
+}
+.till-row {
+  display: contents;
+}
+.till-sheet dd {
+  margin: 0;
+  text-align: end;
+}
+.till-total {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.till-total b {
+  display: inline-block;
+  font-size: clamp(18px, 5vw, 25px);
+  letter-spacing: -0.035em;
+}
+.till-diff {
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.till-diff:empty {
+  display: none;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .till-amount {
+    transition: transform 165ms ease;
+  }
+  .till-amount:hover {
+    transform: scale(1.045);
+  }
+}
+@media print {
+  .till-sheet small {
+    color: inherit;
+  }
+  .till-total b {
+    font-size: 14pt;
+  }
+}

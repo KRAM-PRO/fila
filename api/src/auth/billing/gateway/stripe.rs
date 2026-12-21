@@ -490,6 +490,7 @@ mod tests {
             key: Uuid::new_v4().to_string(),
             method: "TPV".into(),
             member: 1,
+            till: None,
             cents: 10000,
             channel: Some(CHANNEL.into()),
         };

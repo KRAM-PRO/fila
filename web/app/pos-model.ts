@@ -62,6 +62,21 @@ export type PaymentOrder = {
   own: number;
   reader?: string;
 };
+export type Till = {
+  id: string;
+  site: string;
+  operator: string;
+  opened: number;
+  float_cents: number;
+  closed: number;
+  counted: number;
+  expected: number;
+  note: string;
+  available: boolean;
+  breakdown: Partial<
+    Record<"bar" | "fee" | "member" | "guest" | "entry" | "refund", number>
+  >;
+};
 export type Pos = {
   gateway?: {
     adapter: "redsys-live" | "stripe-live";
@@ -73,7 +88,9 @@ export type Pos = {
     version: string;
   };
   orders?: PaymentOrder[];
+  linked?: Partial<Record<"fee" | "entry", string[]>> | null;
   config: {
+    integrated: boolean;
     rules: Record<string, Rule>;
     overrides: Record<string, Conversion>;
     guest: Record<string, [number, number]>;
@@ -82,17 +99,7 @@ export type Pos = {
   tickets: Ticket[];
   jobs: Job[];
   open?: string[];
-  tills: {
-    id: string;
-    site: string;
-    operator: string;
-    opened: number;
-    float_cents: number;
-    closed: number;
-    counted: number;
-    expected: number;
-    note: string;
-  }[];
+  tills: Till[];
 };
 export function activeRule(pos: Pos, site: string, event: string) {
   const rules = pos.config.rules;

@@ -1,5 +1,6 @@
 import { translateLabels, useText } from "./language";
 import { useState, useEffect, FormEvent } from "react";
+import { CashMethod } from "./cash-destination";
 import { ZoomCode } from "./zoom-code";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -542,6 +543,7 @@ export function PointTools({
             action,
             member: person,
             method: v("method"),
+            till: v("till") || undefined,
             package: which,
             cents: bundle ? pack.cents : c("amount"),
           });
@@ -1081,12 +1083,11 @@ export function PointTools({
                       1,
                     )
                   )}
-                  {options(
-                    tr("Método"),
-                    "method",
-                    methodNames[0],
-                    translateLabels(tr, methods),
-                  )}
+                  <CashMethod
+                    data={data}
+                    methods={methods}
+                    label={tr("Método")}
+                  />
                   <p className="hint">
                     {data.local
                       ? tr(

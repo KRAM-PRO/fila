@@ -40,6 +40,7 @@ import { identity, logoUrl } from "./branding";
 import { Scene } from "./scene";
 import { Emblem, History, Modal, Select } from "./common";
 import { navigate } from "./motion";
+import { CashDestination } from "./cash-destination";
 import { PlanChoice } from "./payment-plans";
 import { Schedule } from "./billing";
 import type { BillingData, Quote } from "./billing-model";
@@ -77,6 +78,7 @@ function choose(
   );
 }
 export function Payment({
+  data,
   sepaMember,
   billing,
   members,
@@ -87,6 +89,7 @@ export function Payment({
   busy,
   save,
 }: Props & {
+  data: Data;
   sepaMember: number;
   billing: BillingData;
   members: Member[];
@@ -151,6 +154,7 @@ export function Payment({
         save(
           {
             action: "payment",
+            till: new FormData(e.currentTarget).get("till") || undefined,
             member: member.id,
             cents: cents(value),
             method,
@@ -223,6 +227,7 @@ export function Payment({
           </Select>
         </label>
       </div>
+      {method === "Efectivo" && <CashDestination data={data} />}
       {sepa ? (
         <div className="note" role="status">
           <strong>{tr("Un solo cargo en tu cuenta")}</strong>

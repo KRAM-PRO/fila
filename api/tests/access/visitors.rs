@@ -128,3 +128,50 @@ async fn event_tickets_capacity_exits_and_reentry() {
             .contains(qr.as_str().unwrap())
     );
 }
+
+#[tokio::test]
+async fn unused_entry_refund_requires_open_drawer_even_after_policy_change() {
+    let a = setup().await;
+    let pos = format!("/api/pos/lluna/{}", seed::current());
+    let mut till = Value::Null;
+    for command in [
+        json!({"action":"integration","enabled":true}),
+        json!({"action":"open","site":"main","cents":1000}),
+    ] {
+        let rev = read(&a, "admin").await["revision"].clone();
+        till = call(
+            &a,
+            &pos,
+            "admin",
+            json!({"revision":rev,"change":command}),
+            200,
+        )
+        .await
+        .0["id"]
+            .clone();
+    }
+    change(&a,"admin",json!({"action":"door","meeting":"test","rule":{"price":500,"paid":false,"pass_only":false,"reentry":false,"advance":true}}),200).await;
+    change(&a,"admin",json!({"action":"issue","meeting":"test","description":"Asistente","method":"Efectivo","till":till}),200).await;
+    let data = read(&a, "admin").await;
+    let entry = &data["visitors"]["tickets"][0]["id"];
+    assert_eq!(data["pos"]["tills"][0]["expected"], 1500);
+    call(
+        &a,
+        &pos,
+        "admin",
+        json!({"revision":data["revision"],"change":{"action":"integration","enabled":false}}),
+        200,
+    )
+    .await;
+    change(&a, "admin", json!({"action":"revoke","id":entry}), 422).await;
+    change(
+        &a,
+        "admin",
+        json!({"action":"revoke","id":entry,"till":till}),
+        200,
+    )
+    .await;
+    let data = read(&a, "admin").await;
+    assert_eq!(data["pos"]["tills"][0]["expected"], 1000);
+    assert_eq!(data["pos"]["tills"][0]["breakdown"]["refund"], -500);
+}

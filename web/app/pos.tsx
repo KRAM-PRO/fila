@@ -1,5 +1,7 @@
 import { LanguagePicker, useText } from "./language";
 import { useState, useEffect, FormEvent } from "react";
+import { TillSummary, CountCash } from "./till-summary";
+import { navigate } from "./motion";
 import { ZoomCode } from "./zoom-code";
 import {
   QrCode,
@@ -48,6 +50,7 @@ const statuses: Record<string, string> = {
   cancelled: "Anulada",
 };
 const titles: Record<string, string> = {
+  integration: "Configurar arqueo",
   open: "Abrir caja",
   close: "Cerrar y arquear",
   refund: "Devolver venta",
@@ -697,6 +700,7 @@ export function Counter(props: PanelProps & { refresh: () => void }) {
   const [site, select] = useState("*"),
     [event, setEvent] = useState(""),
     [view, inspect] = useState(""),
+    [summary, display] = useState(""),
     [table, seat] = useState(""),
     [scope, choose] = useState("cat:Comida");
   const sites = inv?.sites || { main: "Almacén principal" };
@@ -710,6 +714,7 @@ export function Counter(props: PanelProps & { refresh: () => void }) {
   const rule = activeRule(pos, site, event),
     till = pos.tills.find((t) => t.id === key);
   const detailed = pos.tickets.find((t) => t.id === view);
+  const drawer = pos.tills.find((t) => t.id === summary);
   const selectedSite = site === "*" ? "main" : site;
   async function save(e: FormEvent<HTMLFormElement>) {
     const { v, n, c, f } = fields(e),
@@ -766,6 +771,9 @@ export function Counter(props: PanelProps & { refresh: () => void }) {
         }
         break;
       }
+      case "integration":
+        await send({ action, enabled: f.has("integrated") });
+        break;
       case "open":
         await send({ action, site: v("site"), cents: c("cents") });
         break;
@@ -812,14 +820,17 @@ export function Counter(props: PanelProps & { refresh: () => void }) {
             ...(r.admin ? ["Configuración", "QR de mesa"] : []),
           ],
           tab,
-          show,
+          (index) => navigate(() => show(index), null, "billing"),
         )}
         <div className="padding stack">
           {(r.cash || r.admin) && tab === 0 && (
             <>
               <div className="line bill-wrap">
-                <h2>{tr("Cajas de barra")}</h2>
-                {r.cash && button("open", "", "Abrir caja", "primary")}
+                <h2>{tr("Cajas")}</h2>
+                <div className="line bill-wrap">
+                  {r.admin && button("integration")}
+                  {r.cash && button("open", "", "Abrir caja", "primary")}
+                </div>
               </div>
               {r.admin && data.local && (
                 <SaleOrders
@@ -834,7 +845,12 @@ export function Counter(props: PanelProps & { refresh: () => void }) {
               )}
               <p className="hint">
                 {tr(
-                  "El arqueo incluye el fondo inicial y el efectivo de los tickets de barra, descontadas sus devoluciones.",
+                  pos.config.integrated
+                    ? "Arqueo integrado activo. Asigna el efectivo de cuotas, recargas y entradas a una caja abierta."
+                    : "Los nuevos cobros de cuotas, recargas y entradas se gestionan fuera de caja.",
+                )}{" "}
+                {tr(
+                  "Pulsa el importe previsto para ver el desglose de cada apertura.",
                 )}
               </p>
               {!pos.tills.length && (
@@ -846,7 +862,7 @@ export function Counter(props: PanelProps & { refresh: () => void }) {
                 <div key={t.id} className="bill-record">
                   <div>
                     <strong>
-                      {sites[t.site]} ·{" "}
+                      {sites[t.site] || t.site} ·{" "}
                       {t.closed ? tr("Cerrada") : tr("Abierta")}
                     </strong>
                     <small>
@@ -856,22 +872,37 @@ export function Counter(props: PanelProps & { refresh: () => void }) {
                     </small>
                   </div>
                   <div>
-                    <b>
-                      {money(t.expected)} {tr("previstos")}
-                    </b>
+                    <button
+                      className="till-amount"
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={(event) =>
+                        navigate(
+                          () => display(t.id),
+                          event.currentTarget.querySelector("b"),
+                          "receipt",
+                        )
+                      }
+                    >
+                      <b>{money(t.expected)}</b> {tr("previstos")}{" "}
+                      <Receipt size={16} aria-hidden />
+                    </button>
                     <small>
                       {t.closed
-                        ? money(t.counted) +
-                          " contados · " +
-                          money(t.counted - t.expected) +
-                          " de diferencia"
+                        ? tr("Efectivo contado") +
+                          " " +
+                          money(t.counted) +
+                          " · " +
+                          tr("Diferencia") +
+                          " " +
+                          money(t.counted - t.expected)
                         : tr("En curso")}
                     </small>
                   </div>
                   {t.closed ? (
                     <small>{t.note}</small>
                   ) : (
-                    button("close", t.id, "Arquear", "link")
+                    t.available && button("close", t.id, "Arquear", "link")
                   )}
                 </div>
               ))}
@@ -1070,6 +1101,24 @@ export function Counter(props: PanelProps & { refresh: () => void }) {
           )}
         </div>
       </section>
+      {drawer && (
+        <Modal title={tr("Desglose de caja")} close={() => display("")}>
+          <TillSummary
+            print
+            till={drawer}
+            name={org.label}
+            site={sites[drawer.site] || drawer.site}
+          />
+          <button
+            type="button"
+            className="secondary full"
+            onClick={() => window.print()}
+          >
+            <Printer size={16} />
+            {tr("Imprimir")}
+          </button>
+        </Modal>
+      )}
       {detailed && (
         <Modal title={tr("Ticket de venta")} close={() => inspect("")}>
           {receipt(detailed, org.label, org.kit.ticket, data.local)}
@@ -1091,6 +1140,25 @@ export function Counter(props: PanelProps & { refresh: () => void }) {
       {modal(
         save,
         <>
+          {mode === "integration" && (
+            <>
+              {check(
+                tr("Arqueo integrado"),
+                "integrated",
+                pos.config.integrated,
+              )}
+              <p>
+                {tr(
+                  "Exige una caja abierta al cobrar cuotas, recargas y entradas en efectivo durante esta temporada.",
+                )}
+              </p>
+              <p className="hint">
+                {tr(
+                  "El cambio solo afecta a cobros nuevos. Las devoluciones de importes ya anotados seguirán necesitando una caja.",
+                )}
+              </p>
+            </>
+          )}
           {mode === "open" && (
             <>
               {pick(tr("Ubicación"), "site", sites, selectedSite)}
@@ -1099,17 +1167,12 @@ export function Counter(props: PanelProps & { refresh: () => void }) {
           )}
           {mode === "close" && till && (
             <>
-              <strong>
-                {sites[till.site]} · {money(till.expected)} {tr("previstos")}
-              </strong>
-              {input(tr("Efectivo contado (€)"), "cents", "", "money")}
-              {input(
-                tr("Justificación del descuadre"),
-                "note",
-                "",
-                "text",
-                true,
-              )}
+              <TillSummary
+                till={till}
+                name={org.label}
+                site={sites[till.site] || till.site}
+              />
+              <CountCash expected={till.expected} />
             </>
           )}
           {mode === "order_access" && pos.gateway && (
