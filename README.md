@@ -77,6 +77,12 @@ Los socios pueden consultar la carta y los alérgenos, pedir desde el móvil o a
 - Presupuestos y desviaciones, patrocinios, donaciones, subvenciones y solicitudes de reembolso con revisión por otra persona.
 - Diario con rectificaciones, cierres y reapertura justificada. Exportaciones CSV e informe imprimible para la asamblea.
 
+### Comunicaciones
+
+- Buzón interno, avisos del navegador con la web abierta, plantillas y programación por cábila, grupo o función.
+- Avisos automáticos de cuota pendiente, próxima caducidad de puntos y comienzo de turno. Preferencias personales, retirada de consentimiento y estadísticas por canal.
+- Cola para correo, SMS, WhatsApp Business y actualizaciones de pases mediante un relé externo configurable. Estos canales necesitan proveedor y credenciales.
+
 ### Administración de la plataforma
 
 - Alta, suspensión y reactivación de cábilas, con módulos configurables por entidad.

@@ -1,0 +1,410 @@
+import { FormEvent, useState, useEffect } from "react";
+import { Mail, Check, Bell } from "lucide-react";
+import { api, Data, when } from "./model";
+import type { Letter } from "./messages-model";
+import {
+  PanelProps,
+  fields,
+  input,
+  pick,
+  check,
+  tabs,
+  usePanel,
+} from "./operations";
+const channels: Record<string, string> = {
+  inbox: "Buzón interno",
+  web: "Aviso del navegador",
+  email: "Correo electrónico",
+  sms: "SMS",
+  whatsapp: "WhatsApp Business",
+  wallet: "Actualización de pase",
+};
+const groups: Record<string, string> = {
+  all: "Todas las cuentas",
+  admin: "Administración",
+  camarero: "Barra",
+  cajero: "Caja",
+  cocina: "Cocina",
+  acceso: "Control de acceso",
+  socio: "Socios",
+  invitado: "Invitados con cuenta",
+  unpaid: "Cuota pendiente",
+  expiry: "Puntos que caducan en siete días",
+  shift: "Turno en las próximas 24 horas",
+};
+const statuses: Record<string, string> = {
+  ready: "En la aplicación",
+  queued: "En cola",
+  withdrawn: "Retirados",
+  sending: "En proceso",
+  accepted: "Aceptados por el relé",
+};
+const titles = {
+  publish: "Nuevo comunicado",
+  template: "Nueva plantilla",
+  preferences: "Mis preferencias",
+  cancel: "Retirar comunicado",
+  remove: "Eliminar plantilla",
+};
+
+export function InboxWatcher({
+  current,
+  data,
+  org,
+  open,
+  update,
+}: {
+  current: boolean;
+  data: Data;
+  org: string;
+  open: () => void;
+  update: (s: Letter[]) => void;
+}) {
+  const initial = data.messages?.inbox;
+  useEffect(() => {
+    if (!initial) return;
+    let active = true;
+    function notify(values: Letter[]) {
+      if (!("Notification" in window) || Notification.permission !== "granted")
+        return;
+      for (const [id, title, body, , , channel] of values
+        .filter((v) => !v[4] && v[5] === "web")
+        .slice(0, 3)) {
+        try {
+          if (sessionStorage.getItem("seen-" + id) || channel !== "web")
+            continue;
+          const n = new Notification(title, {
+            body,
+            tag: id,
+            icon: "/fila.svg",
+          });
+          n.onclick = () => {
+            window.focus();
+            open();
+            n.close();
+          };
+          sessionStorage.setItem("seen-" + id, "1");
+        } catch {}
+      }
+    }
+    notify(initial);
+    const timer = setInterval(async () => {
+      try {
+        const values = await api<Letter[]>(
+          "/api/messages/" + org + "/" + data.season.yr,
+        );
+        if (active && JSON.stringify(values) !== JSON.stringify(initial)) {
+          update(values);
+          notify(values);
+        }
+      } catch {}
+    }, 30000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [org, data.season.yr, initial]);
+  const unread = initial?.filter((v) => v[5] === "inbox" && !v[4]).length;
+  return !current && unread ? (
+    <button className="note row" onClick={open}>
+      <Mail size={17} />
+      {unread === 1
+        ? "Tienes un comunicado sin leer"
+        : unread + " comunicados sin leer"}
+    </button>
+  ) : null;
+}
+export function MessagesPanel(props: PanelProps) {
+  const {
+    data: {
+      messages: s,
+      rights: { admin },
+    },
+    busy,
+    archived,
+  } = props;
+  const { tab, show, mode, key, button, modal, notice, send } = usePanel(
+    props,
+    "messages",
+    titles,
+  );
+  const [info, tell] = useState("");
+  const pref = s.pref.split(",");
+  async function save(e: FormEvent<HTMLFormElement>) {
+    const { f, v, all } = fields(e),
+      action = mode,
+      title = v("title"),
+      body = v("body"),
+      channels = all("channels");
+    if (action === "template") await send({ action, title, body });
+    if (action === "publish")
+      await send(
+        {
+          action,
+          title,
+          body,
+          channels,
+          automatic: f.has("automatic"),
+          segment: v("segment"),
+          due: v("due") ? Math.floor(Date.parse(v("due")) / 1000) : 0,
+        },
+        "Comunicado guardado",
+      );
+    if (action === "preferences")
+      await send({ action, channels, phone: v("phone") });
+    if (action === "remove" || action === "cancel")
+      await send({ action, id: key });
+  }
+  const box = s.inbox.filter((v) => v[5] === "inbox"),
+    web = s.inbox.filter((v) => v[5] === "web");
+  const tpl = s.templates?.[key];
+  function pane(items: Letter[]) {
+    return items.map(([id, title, body, time, seen]) => (
+      <article key={id} className="bill-record stack">
+        <div className="line bill-wrap">
+          <strong>{title}</strong>
+          <small>{when(time)}</small>
+        </div>
+        <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+          {body}
+        </span>
+        {seen ? (
+          <small className="row">
+            <Check size={16} />
+            Leído · {when(seen)}
+          </small>
+        ) : (
+          !archived && (
+            <button
+              className="link"
+              disabled={busy}
+              onClick={() => send({ action: "seen", id }, "Marcado como leído")}
+            >
+              Marcar como leído
+            </button>
+          )
+        )}
+      </article>
+    ));
+  }
+  return (
+    <div className="billing ops stack">
+      {notice}
+      <section className="card">
+        {tabs(
+          [
+            "Buzón",
+            "Preferencias",
+            ...(admin ? ["Comunicados", "Plantillas"] : []),
+          ],
+          tab,
+          show,
+        )}
+        <div className="padding stack">
+          {tab === 0 && (
+            <>
+              <div className="line bill-wrap">
+                <h2>Buzón de la cábila</h2>
+                {admin && button("publish", "", "Redactar", "primary")}
+              </div>
+              {!box.length && (
+                <p className="empty">Todavía no tienes comunicados.</p>
+              )}
+              {pane(box)}
+              {!!web.length && (
+                <details>
+                  <summary>Avisos del navegador</summary>
+                  {pane(web)}
+                </details>
+              )}
+            </>
+          )}
+          {tab === 1 && (
+            <>
+              <div className="line bill-wrap">
+                <h2>Mis canales</h2>
+                {button("preferences", "", "Editar")}
+              </div>
+              {Object.entries(channels).map(([k, label]) => (
+                <div key={k} className="bill-record">
+                  <strong>{label}</strong>
+                  <small>{pref.includes(k) ? "Activado" : "Desactivado"}</small>
+                </div>
+              ))}
+              {!!s.changed && (
+                <small>Preferencias actualizadas el {when(s.changed)}</small>
+              )}
+              {pref.includes("web") && (
+                <button
+                  className="secondary"
+                  onClick={async () => {
+                    try {
+                      tell(
+                        (await Notification.requestPermission()) === "granted"
+                          ? "Avisos autorizados en este navegador."
+                          : "No se han autorizado los avisos.",
+                      );
+                    } catch {
+                      tell("Este navegador no permite notificaciones aquí.");
+                    }
+                  }}
+                >
+                  <Bell size={16} />
+                  Autorizar en este navegador
+                </button>
+              )}
+              {info && <p className="note">{info}</p>}
+              <p className="hint">
+                Los avisos web requieren permiso y la aplicación abierta. Los
+                canales externos necesitan un proveedor configurado.
+              </p>
+            </>
+          )}
+          {tab === 2 && admin && (
+            <>
+              <div className="line bill-wrap">
+                <h2>Envíos y programación</h2>
+                {button("publish", "", "Redactar", "primary")}
+              </div>
+              {s.campaigns.map((c) => (
+                <article className="bill-record stack" key={c.id}>
+                  <div className="line bill-wrap">
+                    <strong>{c.title}</strong>
+                    <b>
+                      {c.cancelled
+                        ? "Retirado"
+                        : c.automatic === "done"
+                          ? "Procesado"
+                          : c.automatic === "watch"
+                            ? "Automático"
+                            : "Programado"}
+                    </b>
+                  </div>
+                  <span>
+                    {groups[c.segment]} · {when(c.due)}
+                  </span>
+                  <small>
+                    {c.channels
+                      .split(",")
+                      .map((k) => channels[k])
+                      .join(" · ")}
+                  </small>
+                  <p
+                    style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+                  >
+                    {c.body}
+                  </p>
+                  {s.stats
+                    .filter((a) => a[0] === c.id)
+                    .map(([, ch, state, n, seen]) => (
+                      <small key={ch + state}>
+                        {channels[ch]} · {statuses[state]} {n}{" "}
+                        {state === "ready" && "· Leídos " + seen}
+                      </small>
+                    ))}
+                  {!c.cancelled && button("cancel", c.id, "Retirar", "link")}
+                </article>
+              ))}
+              <p className="hint">
+                La cola conserva entregas pendientes de proveedor. La aceptación
+                del relé no confirma la lectura.
+              </p>
+            </>
+          )}
+          {tab === 3 && admin && (
+            <>
+              <div className="line bill-wrap">
+                <h2>Plantillas</h2>
+                {button("template", "", "Crear plantilla", "primary")}
+              </div>
+              {Object.entries(s.templates).map(([id, t]) => (
+                <article className="bill-record stack" key={id}>
+                  <strong>{t.title}</strong>
+                  <span>{t.body}</span>
+                  <div className="club-actions">
+                    {button("publish", id, "Usar")}
+                    {button("remove", id, "Eliminar", "link")}
+                  </div>
+                </article>
+              ))}
+            </>
+          )}
+        </div>
+      </section>
+      {modal(
+        save,
+        <>
+          {["publish", "template"].includes(mode) && (
+            <>
+              {input("Título", "title", tpl?.title || "")}
+              <label>
+                Mensaje
+                <textarea
+                  name="body"
+                  maxLength={1600}
+                  rows={4}
+                  defaultValue={tpl?.body}
+                  required
+                />
+              </label>
+            </>
+          )}
+          {mode === "publish" && (
+            <>
+              {pick("Destinatarios", "segment", groups)}
+              {input(
+                "Programar para · vacío para ahora",
+                "due",
+                "",
+                "datetime-local",
+                true,
+              )}
+              {check("Automatizar al cumplir la condición", "automatic")}
+              <p className="hint">
+                Automatización para cuota pendiente, caducidad de puntos o turno
+                próximo. Se avisa una sola vez por persona y canal en esta
+                campaña.
+              </p>
+            </>
+          )}
+          {["publish", "preferences"].includes(mode) && (
+            <>
+              {Object.entries(channels).map(([k, label]) =>
+                check(
+                  label,
+                  "channels",
+                  mode === "publish" ? k === "inbox" : pref.includes(k),
+                  k,
+                ),
+              )}
+              {mode === "preferences" && (
+                <>
+                  {input(
+                    "Teléfono de prueba para SMS o WhatsApp",
+                    "phone",
+                    s.phone,
+                    "tel",
+                    true,
+                  )}
+                  <p className="hint">
+                    Autorizo los canales seleccionados para esta cábila. Puedo
+                    retirar el permiso desmarcándolos. Usa solo datos ficticios.
+                  </p>
+                </>
+              )}
+            </>
+          )}
+          {mode === "cancel" && (
+            <p>
+              Se retirará del buzón y se cancelarán los envíos pendientes. Las
+              entregas en curso o procesadas no se pueden recuperar.
+            </p>
+          )}
+          {mode === "remove" && (
+            <p>Se eliminará esta plantilla. Se conservarán sus comunicados.</p>
+          )}
+        </>,
+      )}
+    </div>
+  );
+}

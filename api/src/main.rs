@@ -37,6 +37,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let vault = fila_api::auth::Vault::local(&data.join("fila.key"))?;
     let pool = fila_api::init(&url).await?;
+    let messages = pool.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = fila_api::auth::messages::tick(&messages).await {
+                eprintln!("Aviso pendiente de procesamiento: {e:?}");
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+        }
+    });
     let clock = pool.clone();
     tokio::spawn(async move {
         loop {

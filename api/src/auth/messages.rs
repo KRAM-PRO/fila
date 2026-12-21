@@ -1,0 +1,371 @@
+use super::{ops::*, *};
+use crate::write::ensure;
+use std::collections::BTreeMap as Map;
+#[derive(Deserialize, Serialize)]
+struct Template {
+    title: String,
+    body: String,
+}
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum Change {
+    Preferences {
+        channels: Vec<String>,
+        phone: String,
+    },
+    Template {
+        title: String,
+        body: String,
+    },
+    Remove {
+        id: String,
+    },
+    Publish {
+        title: String,
+        body: String,
+        channels: Vec<String>,
+        due: i64,
+        segment: String,
+        automatic: bool,
+    },
+    Cancel {
+        id: String,
+    },
+    Seen {
+        id: String,
+    },
+}
+#[derive(FromRow, Serialize)]
+struct Campaign {
+    id: String,
+    org: String,
+    yr: i64,
+    title: String,
+    body: String,
+    channels: String,
+    segment: String,
+    automatic: String,
+    due: i64,
+    cancelled: i64,
+}
+fn channels(mut list: Vec<String>) -> Result<String> {
+    list.sort();
+    list.dedup();
+    ensure(
+        list.iter().all(|v| {
+            matches!(
+                v.as_str(),
+                "inbox" | "web" | "email" | "sms" | "whatsapp" | "wallet"
+            )
+        }),
+        "Canal desconocido.",
+    )?;
+    Ok(list.join(","))
+}
+fn content(title: &str, body: &str) -> Result<()> {
+    ensure(
+        (2..=90).contains(&title.trim().chars().count())
+            && (2..=1600).contains(&body.trim().chars().count())
+            && !title.chars().any(char::is_control),
+        "Revisa el título y el contenido.",
+    )
+}
+fn accepts(csv: &str, channel: &str) -> bool {
+    csv.split(',').any(|v| v == channel)
+}
+#[derive(FromRow)]
+struct Person {
+    uid: String,
+    roles: String,
+    channels: String,
+    unpaid: i64,
+    shift: i64,
+    expiry: i64,
+    minor: i64,
+    member: i64,
+}
+async fn deliver(c: &mut AnyConnection, v: &Campaign) -> Result<()> {
+    let targets:Vec<Person>=sqlx::query_as("SELECT m.uid,m.roles,COALESCE(m.member_id,0) AS member,COALESCE(p.channels,'inbox') AS channels,COALESCE(r.minor,0) AS minor,
+ (SELECT COUNT(*) FROM demo_fee f WHERE f.org=m.org AND f.yr=$2 AND f.household=r.household AND f.paid<f.due) AS unpaid,
+ (SELECT COUNT(*) FROM duty d WHERE d.org=m.org AND d.yr=$2 AND d.assignee=m.uid AND d.cancelled=0 AND d.begins>=$3 AND d.begins<$4) AS shift,
+ (SELECT COUNT(*) FROM point_lot l WHERE l.org=m.org AND l.yr=$2 AND l.member=m.member_id AND l.remaining>0 AND l.expires>$3 AND l.expires<=$5) AS expiry
+ FROM membership m LEFT JOIN contact_opt p ON p.org=m.org AND p.uid=m.uid
+ LEFT JOIN roster r ON r.org=m.org AND r.yr=$2 AND r.id=m.member_id
+ WHERE m.org=$1 AND (m.member_id IS NULL OR r.enabled=1)").bind(&v.org).bind(v.yr).bind(now()).bind(now()+86400).bind(now()+604800).fetch_all(&mut *c).await?;
+    for t in targets {
+        if !match v.segment.as_str() {
+            "all" => true,
+            "unpaid" => t.unpaid > 0,
+            "shift" => t.shift > 0,
+            "expiry" => t.expiry > 0,
+            role => accepts(&t.roles, role),
+        } {
+            continue;
+        }
+        for channel in v.channels.split(',') {
+            if channel == "wallet" && t.member == 0
+                || !accepts(&t.channels, channel)
+                || t.minor == 1 && channel != "inbox"
+            {
+                continue;
+            }
+            let status = if matches!(channel, "inbox" | "web") {
+                "ready"
+            } else {
+                "queued"
+            };
+            sqlx::query("INSERT INTO delivery(org,uid,campaign,id,channel,status,instant) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING").bind(&v.org).bind(&t.uid).bind(&v.id).bind(id()).bind(channel).bind(status).bind(now()).execute(&mut *c).await?;
+        }
+    }
+    if v.automatic.is_empty() {
+        sqlx::query("UPDATE campaign SET automatic='done' WHERE id=$1")
+            .bind(&v.id)
+            .execute(c)
+            .await?;
+    }
+    Ok(())
+}
+pub async fn tick(pool: &AnyPool) -> Result<()> {
+    let ready:Vec<Campaign>=sqlx::query_as("SELECT v.* FROM campaign v JOIN org_policy p ON p.org=v.org JOIN club b ON b.org=v.org AND b.active=v.yr WHERE p.paused=0 AND v.cancelled=0 AND v.automatic<>'done' AND v.due<=$1 ORDER BY v.due").bind(now()).fetch_all(pool).await?;
+    for v in ready {
+        let mut c = pool.begin().await?;
+        let n = sqlx::query(
+            "UPDATE campaign SET due=due WHERE id=$1 AND cancelled=0 AND automatic<>'done'",
+        )
+        .bind(&v.id)
+        .execute(&mut *c)
+        .await?
+        .rows_affected();
+        if n == 1 {
+            deliver(&mut c, &v).await?
+        }
+        c.commit().await?;
+    }
+    Ok(())
+}
+async fn inbox(c: &mut AnyConnection, o: &str, y: i64, uid: &str) -> Result<Value> {
+    let rows:Vec<(String,String,String,i64,i64,String)>=sqlx::query_as("SELECT d.id,v.title,v.body,d.instant,d.seen,d.channel FROM delivery d JOIN campaign v ON v.id=d.campaign WHERE d.org=$1 AND v.yr=$2 AND d.uid=$3 AND v.cancelled=0 AND d.status='ready' ORDER BY d.instant DESC LIMIT 300").bind(o).bind(y).bind(uid).fetch_all(c).await?;
+    Ok(json!(rows))
+}
+pub(crate) async fn poll(
+    State(pool): State<AnyPool>,
+    h: HeaderMap,
+    Path((o, y)): Path<(String, i64)>,
+) -> Output {
+    // Polling must never extend the inactivity timeout or unlock a terminal.
+    let u = session(&pool, &h, true).await?;
+    require(u.locked == 0 && u.terminal.is_empty())?;
+    let mut c = pool.acquire().await?;
+    team::scope(&mut c, &u, &o).await?;
+    Ok(Json(inbox(&mut c, &o, y, &u.uid).await?))
+}
+pub(crate) async fn change(
+    State(pool): State<AnyPool>,
+    Extension(vault): Extension<Vault>,
+    h: HeaderMap,
+    Path((o, y)): Path<(String, i64)>,
+    Json(input): Json<Command<Change>>,
+) -> Output {
+    let u = user(&pool, &h).await?;
+    require(u.terminal.is_empty())?;
+    let mut c = pool.begin().await?;
+    let r = ops::lock(&mut c, &o, y, &u, input.revision).await?;
+    let mut templates: Map<String, Template> = read(&mut c, &o, y, "messages").await?;
+    let msg = match input.change {
+        Change::Preferences {
+            channels: list,
+            phone,
+        } => {
+            let pref = channels(list)?;
+            let mobile = accepts(&pref, "sms") || accepts(&pref, "whatsapp");
+            let number = if mobile {
+                ensure(
+                    phone.starts_with('+')
+                        && (9..=16).contains(&phone.len())
+                        && phone[1..].bytes().all(|n| n.is_ascii_digit()),
+                    "Indica teléfono internacional con prefijo.",
+                )?;
+                vault.seal(phone.as_bytes())?
+            } else {
+                String::new()
+            };
+            sqlx::query("INSERT INTO contact_opt VALUES($1,$2,$3,$4,$5) ON CONFLICT(org,uid) DO UPDATE SET channels=excluded.channels,phone=excluded.phone,changed=excluded.changed").bind(&o).bind(&u.uid).bind(&pref).bind(number).bind(now()).execute(&mut *c).await?;
+            sqlx::query("UPDATE delivery SET status='withdrawn' WHERE org=$1 AND uid=$2 AND status IN ('queued','ready') AND (','||$3||',') NOT LIKE ('%,'||channel||',%') AND (channel<>'inbox' OR seen=0)").bind(&o).bind(&u.uid).bind(&pref).execute(&mut *c).await?;
+            format!("Preferencias de comunicación · {pref}")
+        }
+        Change::Seen { id } => {
+            let n=sqlx::query("UPDATE delivery SET seen=$4 WHERE org=$1 AND uid=$2 AND id=$3 AND status='ready' AND seen=0").bind(&o).bind(&u.uid).bind(id).bind(now()).execute(&mut *c).await?.rows_affected();
+            require(n == 1)?;
+            "Lectura de aviso".into()
+        }
+        Change::Template { title, body } => {
+            require(r.admin)?;
+            content(&title, &body)?;
+            ensure(templates.len() < 100, "Límite de plantillas alcanzado.")?;
+            templates.insert(id(), Template { title, body });
+            save(&mut c, &o, y, "messages", &templates).await?;
+            "Plantilla creada".into()
+        }
+        Change::Remove { id } => {
+            require(r.admin && templates.remove(&id).is_some())?;
+            save(&mut c, &o, y, "messages", &templates).await?;
+            "Plantilla eliminada".into()
+        }
+        Change::Publish {
+            title,
+            body,
+            channels: list,
+            due,
+            segment,
+            automatic,
+        } => {
+            require(r.admin)?;
+            content(&title, &body)?;
+            let group = matches!(segment.as_str(), "unpaid" | "expiry" | "shift");
+            ensure(
+                (!automatic || group)
+                    && (segment == "all" || group || team::ROLES.contains(&segment.as_str())),
+                "Revisa el segmento y la automatización.",
+            )?;
+            ensure(
+                !list.is_empty() && (0..=now() + 366 * 86400).contains(&due),
+                "Elige canales y una fecha válida.",
+            )?;
+            let v = Campaign {
+                title,
+                body,
+                org: o.clone(),
+                yr: y,
+                id: id(),
+                due: due.max(now()),
+                channels: channels(list)?,
+                segment,
+                cancelled: 0,
+                automatic: if automatic { "watch".into() } else { "".into() },
+            };
+            sqlx::query("INSERT INTO campaign(org,yr,id,title,body,segment,channels,due,created,automatic) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)").bind(&o).bind(y).bind(&v.id).bind(&v.title).bind(&v.body).bind(&v.segment).bind(&v.channels).bind(v.due).bind(now()).bind(&v.automatic).execute(&mut *c).await?;
+            if v.due <= now() {
+                deliver(&mut c, &v).await?
+            }
+            format!("Comunicado · {} · {}", v.id, v.segment)
+        }
+        Change::Cancel { id } => {
+            require(r.admin)?;
+            let n = sqlx::query(
+                "UPDATE campaign SET cancelled=$4 WHERE org=$1 AND yr=$2 AND id=$3 AND cancelled=0",
+            )
+            .bind(&o)
+            .bind(y)
+            .bind(&id)
+            .bind(now())
+            .execute(&mut *c)
+            .await?
+            .rows_affected();
+            ensure(n == 1, "Comunicado ya retirado.")?;
+            sqlx::query(
+                "UPDATE delivery SET status='withdrawn' WHERE campaign=$1 AND status='queued'",
+            )
+            .bind(&id)
+            .execute(&mut *c)
+            .await?;
+            format!("Aviso retirado · {id}")
+        }
+    };
+    audit(&mut c, &u.uid, &o, &msg).await?;
+    c.commit().await?;
+    Ok(Json(json!({"ok":true})))
+}
+pub(crate) async fn overview(
+    c: &mut AnyConnection,
+    o: &str,
+    y: i64,
+    r: &team::Rights,
+    u: &User,
+    vault: &Vault,
+) -> Result<Value> {
+    if !u.terminal.is_empty() {
+        return Ok(Value::Null);
+    }
+    let (pref, phone, changed): (String, String, i64) =
+        sqlx::query_as("SELECT channels,phone,changed FROM contact_opt WHERE org=$1 AND uid=$2")
+            .bind(o)
+            .bind(&u.uid)
+            .fetch_optional(&mut *c)
+            .await?
+            .unwrap_or_else(|| ("inbox".into(), String::new(), 0));
+    let number = if phone.is_empty() {
+        String::new()
+    } else {
+        String::from_utf8(vault.open(&phone)?).map_err(fail)?
+    };
+    let mut data =
+        json!({"inbox":inbox(c,o,y,&u.uid).await?,"pref":pref,"phone":number,"changed":changed});
+    if r.admin {
+        let templates: Map<String, Template> = read(c, o, y, "messages").await?;
+        let campaigns: Vec<Campaign> = sqlx::query_as(
+            "SELECT * FROM campaign WHERE org=$1 AND yr=$2 ORDER BY created DESC,id",
+        )
+        .bind(o)
+        .bind(y)
+        .fetch_all(&mut *c)
+        .await?;
+        let stats:Vec<(String,String,String,i64,i64)>=sqlx::query_as("SELECT d.campaign,d.channel,d.status,COUNT(*),COUNT(NULLIF(d.seen,0)) FROM delivery d JOIN campaign v ON v.id=d.campaign WHERE d.org=$1 AND v.yr=$2 GROUP BY d.campaign,d.channel,d.status").bind(o).bind(y).fetch_all(&mut *c).await?;
+        data["templates"] = json!(templates);
+        data["campaigns"] = json!(campaigns);
+        data["stats"] = json!(stats)
+    }
+    Ok(data)
+}
+#[derive(Deserialize)]
+pub(crate) struct Relay {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    accepted: bool,
+}
+pub(crate) async fn relay(
+    State(pool): State<AnyPool>,
+    Extension(vault): Extension<Vault>,
+    h: HeaderMap,
+    Json(input): Json<Relay>,
+) -> Output {
+    let key = std::env::var("FILA_RELAY_KEY").unwrap_or_default();
+    require(
+        key.len() >= 32
+            && !h.contains_key("origin")
+            && h.get("authorization").is_some_and(|v| {
+                v.to_str()
+                    .is_ok_and(|s| digest(s) == digest(&format!("Bearer {key}")))
+            }),
+    )?;
+    let mut c = pool.begin().await?;
+    let stamp = now();
+    if !input.id.is_empty() {
+        let n =
+            sqlx::query("UPDATE delivery SET status=$2,retry=$3 WHERE id=$1 AND status='sending'")
+                .bind(&input.id)
+                .bind(if input.accepted { "accepted" } else { "queued" })
+                .bind(stamp + 300)
+                .execute(&mut *c)
+                .await?
+                .rows_affected();
+        ensure(n == 1, "Entrega desconocida.")?;
+        c.commit().await?;
+        return Ok(Json(json!({"ok":true})));
+    }
+    let row:Option<(String,String,String,String)>=sqlx::query_as("UPDATE delivery SET status='sending',tries=tries+1,retry=$2 WHERE id=(SELECT d.id FROM delivery d JOIN campaign v ON v.id=d.campaign JOIN org_policy p ON p.org=d.org JOIN club b ON b.org=d.org JOIN contact_opt t ON t.org=d.org AND t.uid=d.uid WHERE d.status IN ('sending','queued') AND d.retry<=$1 AND p.paused=0 AND v.cancelled=0 AND v.yr=b.active AND (','||t.channels||',') LIKE ('%,'||d.channel||',%') ORDER BY d.instant,d.id LIMIT 1) AND retry<=$1 RETURNING id,org,uid,channel").bind(stamp).bind(stamp+120).fetch_optional(&mut *c).await?;
+    let Some((id, org, _uid, channel)) = row else {
+        return Ok(Json(Value::Null));
+    };
+    let (title,body,email,phone,member):(String,String,String,String,i64)=sqlx::query_as("SELECT v.title,v.body,a.email,p.phone,COALESCE(m.member_id,0) FROM delivery d JOIN campaign v ON v.id=d.campaign JOIN account a ON a.uid=d.uid JOIN contact_opt p ON p.org=d.org AND p.uid=d.uid JOIN membership m ON m.org=d.org AND m.uid=d.uid WHERE d.id=$1").bind(&id).fetch_one(&mut *c).await?;
+    let to = match channel.as_str() {
+        "email" => email,
+        "wallet" => format!("{org}:{member}"),
+        "whatsapp" | "sms" => String::from_utf8(vault.open(&phone)?).map_err(fail)?,
+        _ => return Err(denied()),
+    };
+    c.commit().await?;
+    Ok(Json(
+        json!({"id":id,"org":org,"channel":channel,"to":to,"title":title,"body":body}),
+    ))
+}

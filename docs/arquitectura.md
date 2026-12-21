@@ -1,6 +1,6 @@
 # Arquitectura de Filà
 
-## Versión local de la fase 12
+## Versión local de la fase 13
 
 El navegador utiliza un único origen local. Next.js sirve la interfaz y reenvía las peticiones de `/api` al proceso Axum. El backend controla precios en puntos, estado de la cuota, permisos de venta por edad y disponibilidad. SQLx ejecuta migraciones versionadas. La demo utiliza SQLite con claves foráneas activas y una conexión para serializar escrituras. La ruta de PostgreSQL emplea el mismo esquema, marcadores de parámetros numerados y tipos comunes.
 
@@ -169,3 +169,9 @@ La migración 0014 añade asientos y cierres. Cada asiento tiene una cuenta de d
 La integración calcula diferencias agrupadas por pareja de cuentas frente a la operativa neta. Los recibos pendientes, las ventas anuladas y las entradas revocadas quedan fuera. Los importes de consumo en puntos no se suman de nuevo a las recargas. Una devolución posterior produce una diferencia de signo contrario. Los albaranes recibidos generan deuda por la compra neta de devoluciones y abonos. Se supone que sus pagos se hacen por banco. Se agrupan TPV y domiciliaciones en banco y el efectivo en caja. Los saldos de extractos y arqueos se muestran como referencias independientes. No se contabilizan automáticamente como otro ingreso.
 
 La clasificación de cuentas es orientativa para la demo. No incluye liquidaciones tributarias ni presentación de libros oficiales.
+
+## Comunicaciones y consentimiento
+
+La migración 0015 crea preferencias por pertenencia, campañas por temporada y entregas únicas. La tarea del servidor revisa cada 30 segundos las campañas activas y calcula la audiencia al ejecutarlas. Una regla automática vuelve a evaluar altas y cambios. Cada entrega se deduplica por campaña, usuario y canal. Las preferencias se vuelven a comprobar al retirar trabajos de la cola. Las acciones quedan en auditoría y el número de teléfono se cifra. El sondeo de mensajes no prolonga una sesión inactiva y se excluye de terminales compartidos.
+
+El agente opcional `scripts/channels.mjs` procesa hasta cien trabajos por ejecución. Usa `FILA_RELAY_KEY` de al menos 32 caracteres compartida localmente con la API y dos variables privadas del agente, `FILA_RELAY_URL` y `FILA_RELAY_TOKEN`. La URL será la de un relé HTTPS del operador. El agente envía JSON con los campos `id, org, channel, to, title, body` y cabecera `Idempotency-Key`. Para pases, el destino es la referencia de cábila y socio. El operador debe vincularla al pase real y adaptar cada canal a su proveedor. Una reserva caduca en dos minutos, un error explícito permite un reintento tras cinco minutos y una respuesta HTTP de éxito representa aceptación por el relé. El proveedor debe deduplicar por identificador. No se conectó un relé real ni se verificó la entrega a dispositivos. No se debe configurar con destinatarios reales en la demo.

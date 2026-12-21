@@ -1,12 +1,14 @@
 "use client";
 import { ShiftsPanel } from "./shifts";
 import { FinancePanel } from "./finance";
+import { MessagesPanel, InboxWatcher } from "./messages";
 import { VisitorsPanel } from "./visitors";
 import { useState, useEffect, useRef } from "react";
 import {
   Ticket,
   CalendarClock,
   ChartNoAxesCombined,
+  Mail,
   LayoutDashboard,
   Users,
   ArrowLeftRight,
@@ -112,6 +114,7 @@ const screens = [
   ["Invitados y entradas", Ticket],
   ["Turnos y fichajes", CalendarClock],
   ["Tesorería", ChartNoAxesCombined],
+  ["Comunicaciones", Mail],
 ] as const;
 type Form = "payment" | "enrol" | "product" | null;
 const blankItem: Item = {
@@ -314,6 +317,7 @@ function Workspace() {
           (r.wallet || r.guest || r.cash || r.admin))),
     !!data.shifts,
     !!data.finance,
+    !!data.messages,
   ];
   const defaultScreen =
     pages[16] && new URLSearchParams(location.search).has("mesa")
@@ -591,7 +595,7 @@ function Workspace() {
           {(pages[0] || pages[1] || pages[3] || pages[7]) && (
             <small>Gestión</small>
           )}
-          {[0, 1, 12, 11, 2, 3, 13, 18, 19, 7, 9].map(group)}
+          {[0, 1, 12, 11, 2, 3, 13, 18, 19, 20, 7, 9].map(group)}
           {(pages[5] || pages[6] || pages[10] || pages[14] || pages[15]) && (
             <small>Operaciones</small>
           )}
@@ -751,6 +755,21 @@ function Workspace() {
                 Revisar
               </button>
             </div>
+          )}
+          {!!data.messages && !archived && (
+            <InboxWatcher
+              org={org}
+              data={data}
+              current={screen === 20}
+              open={() => go(20)}
+              update={(inbox) =>
+                setData((d) =>
+                  d && d.messages
+                    ? { ...d, messages: { ...d.messages, inbox } }
+                    : d,
+                )
+              }
+            />
           )}
           {data.notices.map((n) => (
             <div key={n.id} className="broadcast">
@@ -1109,6 +1128,15 @@ function Workspace() {
           )}
           {screen === 19 && (
             <FinancePanel
+              data={data}
+              busy={busy}
+              submit={operate}
+              archived={archived}
+              org={current}
+            />
+          )}
+          {screen === 20 && (
+            <MessagesPanel
               data={data}
               busy={busy}
               submit={operate}

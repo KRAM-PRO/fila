@@ -187,3 +187,11 @@ En modo simplificado, registra ingresos y gastos externos por caja o banco. En *
 Una persona socia adulta puede solicitar un reembolso. Para registrarlo hace falta otra cuenta administradora. **Registrar pago** añade el asiento de salida bancaria de la demo. No transfiere dinero. Para las rectificaciones, abre **Diario** e indica el motivo. El original se conserva. El CSV del diario usa céntimos enteros y fechas UTC.
 
 Cierra las cajas, resuelve los reembolsos y cierra el diario. Este cierre conserva el informe y bloquea cambios del diario hasta una reapertura justificada. La operativa puede continuar. Integra los cambios posteriores antes de pasar de temporada. En **Asamblea**, imprime o guarda en PDF el informe y compáralo con el diario anterior, que aparecerá a cero si no se registraron asientos entonces.
+
+## Comunicaciones
+
+En **Comunicaciones → Preferencias** elige tus canales por cábila. El buzón interno está habilitado al principio. Para probar avisos de navegador activa ese canal y autorízalo en el dispositivo. Funcionan con la página abierta y un navegador compatible. Desactivar un canal retira las entregas pendientes. En los perfiles de menores solo se utilizan mensajes internos.
+
+La administración puede redactar un aviso o partir de una plantilla, elegir canales, segmento y fecha. Los avisos automáticos comprueban si la cuota sigue pendiente, si caducan puntos durante los siete días siguientes o si empieza un turno en las próximas 24 horas. Cada automatización genera una sola entrega por persona y canal mientras esté activa. Para otro ciclo crea una nueva campaña. Retirar un aviso lo quita del buzón y cancela las entregas que sigan en cola.
+
+Las estadísticas distinguen los avisos disponibles en la aplicación, la lectura marcada por el usuario y el estado del relé. Los canales externos de la demo quedan en cola sin contactar con terceros. Usa datos ficticios.

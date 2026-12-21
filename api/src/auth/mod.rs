@@ -27,6 +27,7 @@ pub mod club;
 pub mod finance;
 pub mod inventory;
 mod keys;
+pub mod messages;
 pub mod ops;
 pub mod platform;
 pub mod pos;

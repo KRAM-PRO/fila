@@ -383,3 +383,6 @@ mod shifts;
 
 #[path = "access/finance.rs"]
 mod finance;
+
+#[path = "access/messages.rs"]
+mod messages;
