@@ -16,13 +16,13 @@ import {
   Trash2,
   UserPlus,
   PenLine,
-  Copy,
   Shield,
   ScanLine,
   ShieldAlert,
 } from "lucide-react";
 import { api, Org, Member, Who, memberLabel, when } from "./model";
 import { Modal } from "./common";
+import { Apply, Share } from "./families";
 import { Scene } from "./scene";
 import { ThemeButton } from "./branding";
 
@@ -226,11 +226,16 @@ export function Gate({ children }: { children: ReactNode }) {
   const [s, set] = useState<Status>(),
     [error, err] = useState(""),
     [invite, setInvite] = useState(""),
+    [application, apply] = useState(""),
     [pending, wait] = useState(false);
   const checked = useRef(false);
   useEffect(() => {
     if (!checked.current) {
       const inv = new URLSearchParams(location.hash.slice(1)).get("invite");
+      const token = new URLSearchParams(location.hash.slice(1)).get(
+        "solicitud",
+      );
+      if (token) apply(token);
       if (inv) {
         setInvite(inv);
         history.replaceState(
@@ -310,7 +315,7 @@ export function Gate({ children }: { children: ReactNode }) {
         )}
       </main>
     );
-  if (s.active && !invite) return children;
+  if (s.active && !invite && !application) return children;
   const join = async () => {
     wait(true);
     try {
@@ -347,7 +352,9 @@ export function Gate({ children }: { children: ReactNode }) {
           </span>
           <ThemeButton />
         </div>
-        {s.active ? (
+        {application ? (
+          <Apply token={application} />
+        ) : s.active ? (
           <div className="login-card stack">
             <h1>Invitación a una cábila</h1>
             <p className="hint">
@@ -885,7 +892,7 @@ export function Team({
     [error, err] = useState(""),
     [busy, wait] = useState(false),
     [link, share] = useState(""),
-    [copied, mark] = useState(false);
+    [recipient, setRecipient] = useState("");
   const [target, select] = useState<Person>(),
     [roles, assign] = useState<string[]>([]),
     [grants, grant] = useState<string[]>([]),
@@ -909,7 +916,7 @@ export function Team({
     open(mode);
     err("");
     share("");
-    mark(false);
+    setRecipient("");
   };
   async function assistance(action: string) {
     wait(true);
@@ -932,6 +939,7 @@ export function Team({
     try {
       const r = await api<{ invitation?: string }>(path, body);
       if (r.invitation) {
+        setRecipient((body as { email: string }).email);
         share(location.origin + "/#invite=" + r.invitation);
         open("link");
       } else open("");
@@ -1089,26 +1097,7 @@ export function Team({
                 Este enlace es personal. Caduca en 48 horas y solo se puede usar
                 una vez en este servidor local. Copia el enlace antes de cerrar.
               </p>
-              <input
-                readOnly
-                value={link}
-                aria-label="Enlace de invitación"
-                onClick={(e) => e.currentTarget.select()}
-              />
-              <button
-                className="primary"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(link);
-                    mark(true);
-                  } catch {
-                    err("Selecciona y copia el enlace manualmente.");
-                  }
-                }}
-              >
-                {copied ? <Check size={16} /> : <Copy size={16} />}
-                {copied ? "Copiado" : "Copiar enlace"}
-              </button>
+              <Share link={link} address={recipient} />
             </div>
           ) : form === "remove" ? (
             <div className="stack">

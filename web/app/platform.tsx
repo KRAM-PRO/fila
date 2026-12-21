@@ -29,7 +29,7 @@ import {
   Database,
   TriangleAlert,
 } from "lucide-react";
-import { api, Who, Rights, normalize, number, when, labelYear } from "./model";
+import { api, Who, Rights, normalize, number, when } from "./model";
 import { Modal, SearchBox } from "./common";
 import { ThemeButton, identity } from "./branding";
 import { Profile, logout, SupportRequest } from "./access";
@@ -47,6 +47,7 @@ const keys = [
   "profile",
   "platform",
   "access",
+  "calendar",
 ];
 const nav: Record<string, string[]> = {
   es: [
@@ -61,6 +62,7 @@ const nav: Record<string, string[]> = {
     "Mi cuenta",
     "Plataforma",
     "Control de acceso",
+    "Temporadas y eventos",
   ],
   va: [
     "Resum",
@@ -74,6 +76,7 @@ const nav: Record<string, string[]> = {
     "El meu compte",
     "Plataforma",
     "Control d'accés",
+    "Temporades i actes",
   ],
   en: [
     "Overview",
@@ -87,6 +90,7 @@ const nav: Record<string, string[]> = {
     "My account",
     "Platform",
     "Entry control",
+    "Seasons and events",
   ],
 };
 export function screenTitle(r: Rights, i: number, fallback: string) {
@@ -672,9 +676,7 @@ export function Platform({ who }: { who: Who }) {
                     Socios
                   </div>
                   <strong>{number(data.members)}</strong>
-                  <small>
-                    {number(data.fees)} cuotas · {labelYear(data.year)}
-                  </small>
+                  <small>{number(data.fees)} cuotas · temporadas activas</small>
                 </div>
                 <div className="card p-metric">
                   <div className="row">

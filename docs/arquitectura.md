@@ -1,6 +1,6 @@
 # Arquitectura de Filà
 
-## Versión local de la fase 4
+## Versión local de la fase 5
 
 El navegador utiliza un único origen local. Next.js sirve la interfaz y reenvía las peticiones de `/api` al proceso Axum. El backend controla precios en puntos, estado de la cuota, permisos de venta por edad y disponibilidad. SQLx ejecuta migraciones versionadas. La demo utiliza SQLite con claves foráneas activas y una conexión para serializar escrituras. La ruta de PostgreSQL emplea el mismo esquema, marcadores de parámetros numerados y tipos comunes.
 
@@ -11,6 +11,7 @@ El navegador utiliza un único origen local. Next.js sirve la interfaz y reenví
 | `api/src/lib.rs` | Inicio del almacén, rutas de lectura y tratamiento de errores |
 | `api/src/brand.rs` | Validar archivos, normalizar iconos a PNG y crear el manifiesto de cada cábila |
 | `api/src/auth` | Identidad, sesiones, llaves, organizaciones, invitaciones, roles y permisos |
+| `api/src/auth/club` | Inscripciones por temporada, familias, vías de alta, renovaciones, eventos y reservas |
 | `api/src/auth/platform` | Políticas por cábila, soporte temporal, avisos, estado, auditoría y recuperación SQLite |
 | `api/src/write.rs` | Operaciones de cobro, venta, alta, catálogo y configuración |
 | `web/app` | Interfaz, validación de formularios, selección de contexto, generación de QR y lectura local de cámara |
@@ -26,6 +27,9 @@ El navegador utiliza un único origen local. Next.js sirve la interfaz y reenví
 | `POST /api/organizations` | Crear una cábila y su primera temporada como superadministrador |
 | `GET/POST /api/team/{org}` | Consultar el equipo, invitar y administrar permisos |
 | `POST /api/invitations` | Aceptar una invitación con una cuenta existente |
+| `POST /api/apply/preview` | Identificar la cábila y la temporada de un enlace de solicitud válido |
+| `POST /api/apply` | Enviar una solicitud con el código del enlace sin crear una cuenta ni asignar permisos |
+| `POST /api/club/{org}/{yr}` | Gestionar la temporada, las altas, las fichas y las reservas con `revision` y `change` |
 | `POST /api/check/{org}` | Comprobar un carnet de la temporada actual sin devolver saldo |
 | `GET/POST /api/platform` | Panel global, módulos, idiomas, estado de las cábilas y comunicados |
 | `POST /api/platform/support/{org}` | Solicitar, aprobar, consultar o cerrar el diagnóstico de una cábila delegada |
@@ -44,6 +48,16 @@ La acción `settings` admite el atributo `logo`. Omitirlo conserva la imagen, un
 Los identificadores numéricos de socio se pueden repetir en cábilas distintas. La clave de la cuota combina organización, ejercicio y grupo familiar. El QR contiene una referencia aleatoria del integrante. El servidor resuelve la familia dentro de la organización solicitada. Los importes se expresan en céntimos y los puntos son enteros.
 
 Cada cobro o venta incluye un identificador de operación. Al recibir una repetición con el mismo contenido se devuelve éxito sin repetir sus efectos. Reutilizar la misma clave para otro contenido produce un error. Tanto la confirmación final de la cuota como la asignación del saldo ocurren en una transacción. En la venta se validan los artículos y se actualizan inventario, saldo y movimiento de forma conjunta. Cualquier error revierte la operación completa.
+
+## Registro de socios y calendario
+
+La migración 0007 añade `club` con la temporada activa de cada cábila. El primer arranque reconstruye en una transacción los datos de las temporadas que ya existían. El calendario inicial va de septiembre a agosto. Los periodos de pago existentes se mantienen. Cada organización tiene como máximo un borrador posterior al año activo. Solo la administración puede verlo. La apertura se confirma manualmente, incluso si termina el calendario previsto.
+
+`demo_member` mantiene el identificador de socio y el QR. `roster` conserva la composición de cada cuota, el nombre, la condición de menor y el estado de cada integrante para ese ejercicio. Solo la administración recibe los correos de contacto de las familias. La baja inhabilita el carnet, bloquea nuevas operaciones con esa ficha y libera las reservas pendientes. No revoca otros roles que la cuenta pudiera tener. Al renovar, se vuelve a crear la cuota con el importe y los puntos previstos, sin saldo ni pagos. La estadística de cobros utiliza todas las cuotas del ejercicio, incluso si un integrante se da de baja.
+
+La web lee el CSV o la primera hoja XLSX localmente. El servidor recibe los datos agrupados y valida de nuevo la familia, el importe y los puntos. La clave de importación combina referencia de familia, cábila y temporada. Al reutilizar esa clave falla el lote entero. Una referencia distinta representa otra cuota, por lo que conviene renovar las fichas anteriores antes de importar altas. La lista de solicitudes admite un envío pendiente por correo y temporada. La aprobación crea la ficha y la cuota, y el acceso requiere después una invitación personal.
+
+La escritura bloquea la fila de la cábila antes de consultar el ejercicio activo. Las modificaciones administrativas de fichas y calendario comprueban la revisión leída. Una reserva se valida con el aforo y las inscripciones actuales en la misma transacción, incluso si dos clientes compiten por una plaza. Solo la administración recibe la lista de asistentes. Cada socio ve el contador, su inscripción y las de sus menores a cargo. El límite de plazas corresponde a reservas. Las entradas y el control físico del aforo corresponden a la fase 10.
 
 ## Identidad y aislamiento
 

@@ -6,11 +6,13 @@ if ! command -v cargo >/dev/null || ! command -v npm >/dev/null; then
     echo "Filà requiere Rust con Cargo y Node.js con npm." >&2
     exit 1
 fi
-if [ ! -d web/node_modules ]; then npm --prefix web ci --no-fund --no-audit; fi
+if [ "${1:-all}" != api ] && { [ ! -d web/node_modules/read-excel-file ] || [ ! -d web/node_modules/papaparse ] || [ ! -x web/node_modules/.bin/next ]; }; then
+    npm --prefix web ci --no-fund --no-audit
+fi
 case "${1:-all}" in
   api) export FILA_DEMO=1; exec cargo run --locked ;;
   web) npm --prefix web run build && exec npm --prefix web run start ;;
-  check) ./scripts/verificar-procedencia.sh && cargo test --locked && npm --prefix web run check && npm --prefix web run build ;;
+  check) ./scripts/verificar-procedencia.sh && cargo test --locked && npm --prefix web run check && npm --prefix web run test:imports && npm --prefix web run build ;;
   all)
     if curl -sf --max-time 1 http://127.0.0.1:4275/api/health >/dev/null; then
       echo "La API ya está activa. Abre http://127.0.0.1:3275 o ejecuta ./scripts/demo.sh web si falta la web."

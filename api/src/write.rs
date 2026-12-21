@@ -36,6 +36,8 @@ pub(crate) enum Action {
         original: i64,
     },
     Enrol {
+        #[serde(default)]
+        contact: String,
         people: Vec<(String, bool)>,
         due: i64,
         award: i64,
@@ -45,10 +47,10 @@ pub(crate) enum Action {
 fn invalid(msg: &'static str) -> Problem {
     Problem(StatusCode::UNPROCESSABLE_ENTITY, msg)
 }
-fn ensure(value: bool, msg: &'static str) -> Result<(), Problem> {
+pub(crate) fn ensure(value: bool, msg: &'static str) -> Result<(), Problem> {
     if value { Ok(()) } else { Err(invalid(msg)) }
 }
-fn date(s: &str) -> Result<Date, Problem> {
+pub(crate) fn date(s: &str) -> Result<Date, Problem> {
     Date::parse(s, format_description!("[year]-[month]-[day]"))
         .map_err(|_| invalid("Fecha no válida."))
 }
@@ -63,7 +65,7 @@ pub(crate) async fn change(
     Json(mut action): Json<Action>,
 ) -> Output {
     let actor = auth::user(&pool, &h).await?;
-    ensure(yr == seed::current(), "La temporada está cerrada.")?;
+
     if matches!(action, Action::Settings { .. }) {
         auth::require(
             auth::team::scope(&mut *pool.acquire().await?, &actor, &org)
@@ -79,15 +81,15 @@ pub(crate) async fn change(
         *value = crate::brand::prepare(std::mem::take(value)).await?;
     }
     let mut tx = pool.begin().await?;
-    // Serialize changes to one season, even when running several Postgres workers.
-    let n = sqlx::query("UPDATE demo_season SET yr=yr WHERE org=$1 AND yr=$2")
+    sqlx::query("UPDATE org_policy SET data_rev=data_rev+1 WHERE org=$1")
         .bind(&org)
-        .bind(yr)
         .execute(&mut *tx)
-        .await?
-        .rows_affected();
-    ensure(n == 1, "Temporada desconocida.")?;
+        .await?;
     let rights = auth::team::scope(&mut tx, &actor, &org).await?;
+    ensure(
+        yr == auth::club::active(&mut tx, &org).await?,
+        "La temporada está cerrada.",
+    )?;
     let event = match &action {
         Action::Payment { member, method, .. } => {
             auth::require(rights.allows_payment(method))?;
@@ -164,7 +166,7 @@ pub(crate) async fn change(
                 date(&season.starts)? <= now.date() && now.date() <= date(&season.ends)?,
                 "La fecha está fuera del periodo de pago.",
             )?;
-            let f=sqlx::query_as::<_,Fee>("SELECT f.* FROM demo_fee f JOIN demo_member m ON f.org=m.org AND f.household=m.household WHERE m.org=$1 AND m.id=$2 AND f.yr=$3").bind(&org).bind(member).bind(yr).fetch_one(&mut *tx).await?;
+            let f=sqlx::query_as::<_,Fee>("SELECT f.* FROM demo_fee f JOIN roster m ON f.org=m.org AND f.yr=m.yr AND f.household=m.household WHERE m.org=$1 AND m.id=$2 AND f.yr=$3 AND m.enabled=1").bind(&org).bind(member).bind(yr).fetch_one(&mut *tx).await?;
             ensure(
                 cents > 0 && cents <= f.due - f.paid,
                 "El importe supera la deuda o no es positivo.",
@@ -191,9 +193,9 @@ pub(crate) async fn change(
                 "La cesta debe contener entre 1 y 80 referencias.",
             )?;
             let m =
-                sqlx::query_as::<_, Member>("SELECT * FROM demo_member WHERE org=$1 AND pass=$2")
+                sqlx::query_as::<_, Member>("SELECT r.*,d.pass FROM demo_member d JOIN roster r ON r.org=d.org AND r.id=d.id WHERE d.org=$1 AND d.pass=$2 AND r.yr=$3 AND r.enabled=1")
                     .bind(&org)
-                    .bind(&pass)
+                    .bind(&pass).bind(yr)
                     .fetch_optional(&mut *tx)
                     .await?
                     .ok_or(invalid("QR no válido para esta cábila."))?;
@@ -335,41 +337,30 @@ pub(crate) async fn change(
             }
             None
         }
-        Action::Enrol { people, due, award } => {
-            ensure(
-                (1..=12).contains(&people.len())
-                    && (1..=100000000).contains(&due)
-                    && (0..=1000000).contains(&award),
-                "Revisa la cuota y sus integrantes.",
-            )?;
-            let last: i64 =
-                sqlx::query_scalar("SELECT COALESCE(MAX(id),0) FROM demo_member WHERE org=$1")
-                    .bind(&org)
-                    .fetch_one(&mut *tx)
-                    .await?;
-            for (index, (name, minor)) in people.iter().enumerate() {
-                ensure(
-                    !name.trim().is_empty() && name.len() <= 140,
-                    "Falta el nombre de un integrante.",
-                )?;
-                sqlx::query("INSERT INTO demo_member VALUES ($1,$2,$3,$4,$5,$6)")
-                    .bind(&org)
-                    .bind(last + 1 + index as i64)
-                    .bind(last + 1)
-                    .bind(name.trim())
-                    .bind(i64::from(*minor))
-                    .bind(Uuid::new_v4().simple().to_string())
-                    .execute(&mut *tx)
-                    .await?;
-            }
-            sqlx::query("INSERT INTO demo_fee VALUES ($1,$2,$3,$4,0,$5,0)")
+        Action::Enrol {
+            people,
+            due,
+            award,
+            contact,
+        } => {
+            let on: i64 = sqlx::query_scalar("SELECT manual FROM club WHERE org=$1")
                 .bind(&org)
-                .bind(yr)
-                .bind(last + 1)
-                .bind(due)
-                .bind(award)
-                .execute(&mut *tx)
+                .fetch_one(&mut *tx)
                 .await?;
+            auth::require(on == 1)?;
+            auth::club::enrol(
+                &mut tx,
+                &org,
+                yr,
+                auth::club::Family {
+                    people,
+                    due,
+                    award,
+                    contact,
+                    reference: String::new(),
+                },
+            )
+            .await?;
             None
         }
     };
@@ -388,10 +379,6 @@ pub(crate) async fn change(
             .execute(&mut *tx)
             .await?;
     }
-    sqlx::query("UPDATE org_policy SET data_rev=data_rev+1 WHERE org=$1")
-        .bind(&org)
-        .execute(&mut *tx)
-        .await?;
     auth::audit(&mut tx, &actor.uid, &org, event).await?;
     tx.commit().await?;
     Ok(Json(json!({"ok":true})))

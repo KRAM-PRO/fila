@@ -186,6 +186,7 @@ export function Enrol({ save, busy }: Props) {
         save(
           {
             action: "enrol",
+            contact: f.get("contact"),
             people,
             due: cents(String(f.get("due"))),
             award: Number(f.get("award")),
@@ -195,8 +196,8 @@ export function Enrol({ save, busy }: Props) {
       }}
     >
       <p className="hint">
-        Utiliza nombres ficticios. Si añades varios integrantes, compartirán la
-        cuota y el saldo.
+        Empieza por el adulto responsable. Todos los integrantes compartirán la
+        cuota y el saldo. Utiliza datos ficticios.
       </p>
       {people.map(([name, minor], i) => (
         <div className="line" key={i}>
@@ -210,20 +211,22 @@ export function Enrol({ save, busy }: Props) {
               set(people.map((p, j) => (i === j ? [e.target.value, minor] : p)))
             }
           />
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={minor}
-              onChange={(e) =>
-                set(
-                  people.map((p, j) =>
-                    i === j ? [name, e.target.checked] : p,
-                  ),
-                )
-              }
-            />
-            Menor
-          </label>
+          {i > 0 && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={minor}
+                onChange={(e) =>
+                  set(
+                    people.map((p, j) =>
+                      i === j ? [name, e.target.checked] : p,
+                    ),
+                  )
+                }
+              />
+              Menor
+            </label>
+          )}
           {i > 0 && (
             <button
               type="button"
@@ -268,6 +271,15 @@ export function Enrol({ save, busy }: Props) {
           />
         </label>
       </div>
+      <label>
+        Correo del responsable
+        <input
+          name="contact"
+          type="email"
+          placeholder="Opcional"
+          maxLength={240}
+        />
+      </label>
       <FormButton label="Crear cuota" busy={busy} />
     </form>
   );

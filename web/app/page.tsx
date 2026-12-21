@@ -72,6 +72,8 @@ import {
   roleName,
   syncTabs,
 } from "./access";
+import { Families } from "./families";
+import { Calendar } from "./calendar";
 import { Platform, screenTitle } from "./platform";
 const screens = [
   ["Resumen", LayoutDashboard],
@@ -85,6 +87,7 @@ const screens = [
   ["Mi cuenta", UserRoundCog],
   ["Plataforma", Building2],
   ["Control de acceso", Contact],
+  ["Temporadas y eventos", CalendarDays],
 ] as const;
 type Form = "payment" | "enrol" | "product" | null;
 const blankItem: Item = {
@@ -118,6 +121,8 @@ function Workspace() {
     [search, setSearch] = useState(""),
     [max, setMax] = useState(25);
   const [refresh, setRefresh] = useState(0);
+  const [familyId, selectFamily] = useState(0),
+    [mode, filterPeople] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const url = (o: string, y: number) => "/api/demo/" + o + "/" + y;
   useEffect(() => {
@@ -148,7 +153,7 @@ function Workspace() {
           }
           return;
         }
-        const yr = chosen.years.includes(year) ? year : chosen.years[0];
+        const yr = chosen.years.includes(year) ? year : chosen.active;
         const d = await api<Data>(url(org, yr));
         if (!stale) {
           setIdx(index);
@@ -168,7 +173,12 @@ function Workspace() {
     };
   }, [year, org, refresh]);
   useEffect(() => {
-    if (data && idx && data.season.yr === idx.current && org) {
+    if (
+      data &&
+      idx &&
+      data.season.yr === idx.orgs.find((x) => x.org === org)?.active &&
+      org
+    ) {
       api("/api/sync/" + org, { revision: data.revision }).catch(() => {});
     }
   }, [data, idx, org]);
@@ -178,6 +188,8 @@ function Workspace() {
     timer.current = setTimeout(() => setToast(""), 4000);
   }
   function go(n: number, f = "") {
+    selectFamily(0);
+    filterPeople("");
     setScreen(n);
     setForm(null);
     setMenu(false);
@@ -187,8 +199,8 @@ function Workspace() {
     setAlert("");
     window.scrollTo(0, 0);
   }
-  function changeContext(o: string, y: number) {
-    go(-1);
+  function changeContext(o: string, y: number, screen = -1) {
+    go(screen);
     setData(undefined);
     setPerson(idx?.orgs.find((x) => x.org === o)?.rights.member || 1);
     setOrg(o);
@@ -231,7 +243,8 @@ function Workspace() {
   const current = idx.orgs.find((x) => x.org === org)!;
   const { members, fees, entries, season, items } = data,
     yr = season.yr;
-  const archived = yr !== idx.current;
+  const archived = yr !== current.active;
+  const draft = yr > current.active;
   const who = idx.user,
     r = data.rights;
   const pages = [
@@ -246,6 +259,7 @@ function Workspace() {
     !who.terminal,
     who.root,
     r.gate,
+    !!data.club.events,
   ];
   const defaultScreen = r.admin
     ? 0
@@ -259,7 +273,9 @@ function Workspace() {
             ? 10
             : pages[3]
               ? 3
-              : 8;
+              : pages[11]
+                ? 11
+                : 8;
   const screen = pages[selected] ? selected : defaultScreen;
   const member =
     members.find((m) => m.id === person && (screen !== 5 || m.pass)) ||
@@ -278,7 +294,11 @@ function Workspace() {
   const title = who.root
     ? "Superadministrador"
     : r.roles.map(roleName).join(" · ");
-  const hasPending = fees.some((f) => state(f) !== 0);
+  const pending = fees.find(
+    (f) =>
+      state(f) !== 0 && members.some((m) => m.id === f.household && m.enabled),
+  );
+  const hasPending = !!pending;
   async function lock() {
     try {
       await api("/api/auth/account", { action: "lock", org });
@@ -292,7 +312,7 @@ function Workspace() {
   const family = (m: Member) =>
     members.filter((x) => x.household === m.household);
   const pay = (m?: Member) => {
-    setPerson(m?.id || fees.find((x) => state(x) !== 0)?.household || 1);
+    setPerson(m?.id || pending?.household || 1);
     setAlert("");
     setForm("payment");
   };
@@ -332,6 +352,37 @@ function Workspace() {
       setBusy(false);
     }
   };
+  const clubProps = {
+    data,
+    org: current,
+    busy,
+    submit: async (change: object, msg: string, target?: number) => {
+      if (busy) throw Error("Espera a que termine el cambio anterior.");
+      setBusy(true);
+      try {
+        await api("/api/club/" + org + "/" + yr, {
+          revision: data!.revision,
+          change,
+        });
+        const y = target || yr;
+        try {
+          const [d, i] = await Promise.all([
+            api<Data>(url(org, y)),
+            api<Index>("/api/demo"),
+          ]);
+          if (y !== yr) setYear(y);
+          setData(d);
+          setIdx(i);
+          message(msg);
+        } catch {
+          setData(undefined);
+          setAlert("Guardado. Actualiza para ver los cambios.");
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+  };
   const sumPaid = sum(fees, "paid"),
     due = sum(fees, "due"),
     pc = due ? Math.round((100 * sumPaid) / due) : 0;
@@ -343,6 +394,10 @@ function Workspace() {
   const list = members.filter(
     (m) =>
       matches(m, search) &&
+      (!mode ||
+        (mode === "family" && family(m).length > 1) ||
+        (mode === "child" && !!m.minor) ||
+        (mode === "off" && !m.enabled)) &&
       (!filter ||
         state(fees.find((f) => f.household === m.household)!) ===
           Number(filter)),
@@ -360,7 +415,11 @@ function Workspace() {
   const group = (n: number) => {
     if (!pages[n]) return null;
     const [original, Icon] = screens[n];
-    const label = screenTitle(r, n, original);
+    const label = screenTitle(
+      r,
+      n,
+      n === 11 && !r.admin ? "Eventos" : original,
+    );
     return (
       <button
         key={n}
@@ -415,7 +474,7 @@ function Workspace() {
             aria-label="Cambiar cábila"
             disabled={busy}
             value={org}
-            onChange={(e) => changeContext(e.target.value, yr)}
+            onChange={(e) => changeContext(e.target.value, 0)}
           >
             {idx.orgs.map((o) => (
               <option key={o.org} value={o.org}>
@@ -428,7 +487,7 @@ function Workspace() {
           {(pages[0] || pages[1] || pages[3] || pages[7]) && (
             <small>Gestión</small>
           )}
-          {[0, 1, 2, 3, 7, 9].map(group)}
+          {[0, 1, 11, 2, 3, 7, 9].map(group)}
           {(pages[5] || pages[6] || pages[10]) && <small>Operaciones</small>}
           {[5, 6, 10].map(group)}
         </nav>
@@ -498,12 +557,18 @@ function Workspace() {
               label="Temporada"
               value={yr}
               onChange={(y) => {
-                if (!busy) changeContext(org, +y);
+                if (!busy)
+                  changeContext(
+                    org,
+                    +y,
+                    screen === 11 || +y > current.active ? 11 : -1,
+                  );
               }}
             >
               {current.years.map((y) => (
                 <option key={y} value={y}>
                   {labelYear(y)}
+                  {y > current.active ? " · Borrador" : ""}
                 </option>
               ))}
             </Select>
@@ -524,7 +589,11 @@ function Workspace() {
               {screenTitle(
                 r,
                 screen,
-                screen === 0 ? "Resumen general" : screens[screen][0],
+                screen === 0
+                  ? "Resumen general"
+                  : screen === 11 && !r.admin
+                    ? "Eventos"
+                    : screens[screen][0],
               )}
             </h1>
             {!archived && screen === 0 && r.cash && hasPending && (
@@ -533,7 +602,7 @@ function Workspace() {
                 Registrar cobro
               </button>
             )}
-            {!archived && r.enrol && screen === 1 && (
+            {!archived && r.enrol && data.club.manual && screen === 1 && (
               <button className="primary" onClick={() => setForm("enrol")}>
                 <UserRoundPlus size={18} />
                 Alta de socio
@@ -548,7 +617,9 @@ function Workspace() {
           </div>
           {archived && ![7, 8, 9].includes(screen) && (
             <p className="archived">
-              Temporada cerrada · Consulta del histórico
+              {draft
+                ? "Temporada en preparación · Solo se puede editar el calendario"
+                : "Temporada cerrada · Consulta del histórico"}
             </p>
           )}
           {!form && notice}
@@ -621,7 +692,8 @@ function Workspace() {
                   </div>
                   <button className="footlink" onClick={() => go(1)}>
                     <ContactRound size={17} />
-                    {members.length} socios <ArrowRight size={16} />
+                    {members.filter((m) => m.enabled).length} socios activos{" "}
+                    <ArrowRight size={16} />
                   </button>
                 </section>
               </div>
@@ -641,8 +713,25 @@ function Workspace() {
               </section>
             </>
           )}
+          {screen === 11 && (
+            <Calendar
+              {...clubProps}
+              goYear={(y) => changeContext(org, y, 11)}
+            />
+          )}
           {screen === 1 && (
             <section className="card">
+              <Families
+                {...clubProps}
+                selected={members.find((m) => m.id === familyId)}
+                clear={() => selectFamily(0)}
+                card={card}
+                mode={mode}
+                filter={(s) => {
+                  filterPeople(s);
+                  setMax(25);
+                }}
+              />
               <div className="filters">
                 <SearchBox value={search} set={setSearch} />
                 <Select
@@ -683,14 +772,17 @@ function Workspace() {
                           <td>
                             <button
                               className="person"
-                              disabled={!m.pass}
-                              onClick={() => card(m)}
+                              disabled={!m.pass && !r.admin}
+                              onClick={() =>
+                                r.admin ? selectFamily(m.id) : card(m)
+                              }
                             >
                               <Avatar m={m} />
                               <span>
                                 {m.fullname}
                                 <small>
                                   #{code(m.id)} {m.minor ? " · Menor" : ""}
+                                  {!m.enabled ? " · Baja" : ""}
                                   <span className="mobile">
                                     {" "}
                                     · {money(f.paid)} de {money(f.due)}
@@ -711,7 +803,7 @@ function Workspace() {
                           </td>
                           <td>{f.balance}</td>
                           <td className="right">
-                            {state(f) && !archived && r.cash ? (
+                            {state(f) && m.enabled && !archived && r.cash ? (
                               <button className="link" onClick={() => pay(m)}>
                                 Cobrar
                               </button>
@@ -804,11 +896,17 @@ function Workspace() {
             <Bar
               {...controls}
               items={items}
-              members={r.admin ? members : []}
+              members={r.admin ? members.filter((m) => m.pass) : []}
               fees={r.admin ? fees : []}
             />
           )}
-          {screen === 7 && <Team org={current} who={who} members={members} />}
+          {screen === 7 && (
+            <Team
+              org={current}
+              who={who}
+              members={members.filter((m) => m.enabled)}
+            />
+          )}
           {screen === 8 && <Profile who={who} org={current} />}
           {screen === 10 && <Entrance org={current} />}
         </div>
@@ -839,7 +937,7 @@ function Workspace() {
               <Payment
                 {...controls}
                 {...{
-                  members: r.cash ? members : [member],
+                  members: r.cash ? members.filter((m) => m.enabled) : [member],
                   member,
                   fees,
                   setPerson,

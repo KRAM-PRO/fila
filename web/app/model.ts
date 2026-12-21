@@ -26,6 +26,7 @@ export type Rights = {
 export type Org = {
   rights: Rights;
   years: number[];
+  active: number;
   org: string;
   label: string;
   accent: string;
@@ -38,6 +39,7 @@ export type Member = {
   household: number;
   fullname: string;
   minor: number;
+  enabled: number;
   pass: string;
 };
 export type Fee = {
@@ -70,6 +72,7 @@ export type Season = {
   methods: string;
 };
 export type Data = {
+  club: Club;
   revision: number;
   supportPending: boolean;
   notices: { id: string; title: string; body: string; expires: number }[];
@@ -135,3 +138,47 @@ export async function api<T>(url: string, body?: object): Promise<T> {
   }
   return res.json();
 }
+export type Term = {
+  yr: number;
+  begins: string;
+  finishes: string;
+  members: number;
+  families: number;
+  paid: number;
+  due: number;
+  consumed: number;
+  events: number;
+};
+export type Meeting = {
+  id: string;
+  title: string;
+  place: string;
+  begins: string;
+  finishes: string;
+  capacity: number;
+  cancelled: number;
+  taken: number;
+  booked: number[];
+  ended: boolean;
+};
+export type Application = {
+  id: string;
+  email: string;
+  people: [string, boolean][];
+  created: number;
+};
+export type Club = {
+  manual: boolean;
+  policy?: { manual: number; imports: number; invites: number; code: string };
+  calendar?: Term[];
+  contacts?: [number, string][];
+  renewable?: [number, string, number, number][];
+  requests?: Application[];
+  events?: Meeting[];
+};
+export type ClubProps = {
+  data: Data;
+  org: Org;
+  busy: boolean;
+  submit: (body: object, msg: string, year?: number) => Promise<void>;
+};

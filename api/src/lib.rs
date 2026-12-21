@@ -68,6 +68,9 @@ pub async fn init(url: &str) -> Result<AnyPool, Box<dyn std::error::Error>> {
         .execute(&pool)
         .await?;
     auth::platform::handover_existing(&pool).await?;
+    auth::club::init(&pool)
+        .await
+        .map_err(|e| format!("Inicialización de las temporadas: {}", e.1))?;
     Ok(pool)
 }
 
@@ -82,6 +85,10 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
         .route(
             "/api/health",
             get(|| async { Json(json!({"status":"ok","mode":"demo"})) }),
+        )
+        .route(
+            "/api/club/{org}/{yr}",
+            axum::routing::post(auth::club::change),
         )
         .route("/api/demo", get(auth::team::index))
         .route(
@@ -114,6 +121,7 @@ struct Member {
     fullname: String,
     minor: i64,
     pass: String,
+    enabled: i64,
 }
 #[derive(Serialize, FromRow)]
 struct Fee {
@@ -180,19 +188,24 @@ async fn summary(
     let mut fees = vec![];
     let mut entries = vec![];
     let mut items = vec![];
-    if general || r.wallet {
+    if general || r.member > 0 {
         let own = if general { 0 } else { r.member };
-        members=sqlx::query_as::<_,Member>("SELECT m.* FROM demo_member m JOIN demo_fee f ON f.org=m.org AND f.household=m.household WHERE m.org=$1 AND f.yr=$2 AND ($3=0 OR m.household=(SELECT household FROM demo_member WHERE org=$1 AND id=$3)) ORDER BY m.id").bind(&org).bind(yr).bind(own).fetch_all(&mut *tx).await?;
-        if !r.admin || !r.wallet {
-            for m in &mut members {
-                if !r.wallet || m.id != r.member && !(r.member == m.household && m.minor != 0) {
-                    m.pass.clear();
-                }
+        members=sqlx::query_as::<_,Member>("SELECT m.*,d.pass FROM roster m JOIN demo_member d ON m.org=d.org AND m.id=d.id WHERE m.org=$1 AND m.yr=$2 AND ($3=0 OR m.household=(SELECT household FROM roster WHERE org=$1 AND yr=$2 AND id=$3 AND enabled=1)) ORDER BY m.id").bind(&org).bind(yr).bind(own).fetch_all(&mut *tx).await?;
+        let holder = members
+            .iter()
+            .any(|m| m.id == r.member && m.household == m.id && m.enabled == 1 && m.minor == 0);
+        for m in &mut members {
+            let mine = m.id == r.member || (holder && r.member == m.household && m.minor != 0);
+            if m.enabled == 0 || !r.wallet || !(r.admin || mine) {
+                m.pass.clear();
             }
         }
-        fees=sqlx::query_as::<_,Fee>("SELECT * FROM demo_fee WHERE org=$1 AND yr=$2 AND ($3=0 OR household=(SELECT household FROM demo_member WHERE org=$1 AND id=$3)) ORDER BY household").bind(&org).bind(yr).bind(own).fetch_all(&mut *tx).await?;
-        entries=sqlx::query_as::<_,Entry>("SELECT e.* FROM demo_entry e JOIN demo_member m ON m.org=e.org AND m.id=e.member_id WHERE e.org=$1 AND e.yr=$2 AND ($3=0 OR m.household=(SELECT household FROM demo_member WHERE org=$1 AND id=$3)) AND ($4=1 OR e.cents>0 OR m.household=(SELECT household FROM demo_member WHERE org=$1 AND id=$5)) ORDER BY instant DESC,request_id").bind(&org).bind(yr).bind(own).bind(i64::from(r.admin||!r.cash)).bind(r.member).fetch_all(&mut *tx).await?;
+        if general || r.wallet {
+            fees=sqlx::query_as::<_,Fee>("SELECT * FROM demo_fee WHERE org=$1 AND yr=$2 AND ($3=0 OR household=(SELECT household FROM roster WHERE org=$1 AND yr=$2 AND id=$3 AND enabled=1)) ORDER BY household").bind(&org).bind(yr).bind(own).fetch_all(&mut *tx).await?;
+            entries=sqlx::query_as::<_,Entry>("SELECT e.* FROM demo_entry e JOIN roster m ON m.org=e.org AND m.yr=e.yr AND m.id=e.member_id WHERE e.org=$1 AND e.yr=$2 AND ($3=0 OR m.household=(SELECT household FROM roster WHERE org=$1 AND yr=$2 AND id=$3 AND enabled=1)) AND ($4=1 OR e.cents>0 OR m.household=(SELECT household FROM roster WHERE org=$1 AND yr=$2 AND id=$5 AND enabled=1)) ORDER BY instant DESC,request_id").bind(&org).bind(yr).bind(own).bind(i64::from(r.admin||!r.cash)).bind(r.member).fetch_all(&mut *tx).await?;
+        }
     }
+    let club = auth::club::read(&mut tx, &org, yr, &r, &members).await?;
     if r.catalog || r.bar || r.kitchen || r.guest {
         items = sqlx::query_as::<_, Item>(
             "SELECT * FROM demo_item WHERE org=$1 AND yr=$2 ORDER BY label",
@@ -218,6 +231,6 @@ async fn summary(
     let notices = auth::platform::notices(&mut tx, &org).await?;
     tx.commit().await?;
     Ok(Json(
-        json!({"revision":revision,"supportPending":support_pending,"notices":notices,"season":season,"members":members,"fees":fees,"items":items,"entries":entries,"rights":r}),
+        json!({"club":club,"revision":revision,"supportPending":support_pending,"notices":notices,"season":season,"members":members,"fees":fees,"items":items,"entries":entries,"rights":r}),
     ))
 }

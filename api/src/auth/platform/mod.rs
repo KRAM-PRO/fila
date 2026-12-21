@@ -165,10 +165,12 @@ pub(super) async fn dashboard(
     }
     let yr = crate::seed::current();
     let (members,fees,settled,items,sales):(i64,i64,i64,i64,i64)=sqlx::query_as(
-        "SELECT (SELECT count(*) FROM demo_member),(SELECT count(*) FROM demo_fee WHERE yr=$1),
-        (SELECT count(*) FROM demo_fee WHERE yr=$1 AND paid=due),
-        (SELECT count(*) FROM demo_item WHERE yr=$1),(SELECT count(*) FROM demo_entry WHERE yr=$1 AND points<0)")
-        .bind(yr).fetch_one(&mut *conn).await?;
+        "SELECT (SELECT count(*) FROM roster r JOIN club c ON c.org=r.org AND c.active=r.yr WHERE enabled=1),
+        (SELECT count(*) FROM demo_fee f JOIN club c ON c.org=f.org AND c.active=f.yr),
+        (SELECT count(*) FROM demo_fee f JOIN club c ON c.org=f.org AND c.active=f.yr WHERE paid=due),
+        (SELECT count(*) FROM demo_item i JOIN club c ON c.org=i.org AND c.active=i.yr),
+        (SELECT count(*) FROM demo_entry e JOIN club c ON c.org=e.org AND c.active=e.yr WHERE points<0)")
+        .fetch_one(&mut *conn).await?;
     let events = sqlx::query_as::<_, (String, String, i64)>(
         "SELECT org,detail,instant FROM platform_log ORDER BY instant DESC,id LIMIT 60",
     )
@@ -272,6 +274,7 @@ pub(super) async fn change(
                     "DELETE FROM access_session WHERE terminal=$1",
                     "DELETE FROM support_request WHERE org=$1",
                     "DELETE FROM invitation WHERE org=$1",
+                    "UPDATE club SET join_code=NULL WHERE org=$1",
                 ] {
                     sqlx::query(sql).bind(&org).execute(&mut *tx).await?;
                 }
@@ -314,7 +317,7 @@ pub(super) async fn change(
             // Always retain a usable collection method for open seasons.
             if disabled.iter().any(|v| v == "debit" || v == "tpv") {
                 let methods: String = sqlx::query_scalar(
-                    "SELECT methods FROM demo_season WHERE org=$1 ORDER BY yr DESC LIMIT 1",
+                    "SELECT methods FROM demo_season WHERE org=$1 AND yr=(SELECT active FROM club WHERE org=$1)",
                 )
                 .bind(&org)
                 .fetch_one(&mut *tx)
@@ -483,7 +486,7 @@ pub(super) async fn support(
             require(ok == 1)?;
             // Read only operational settings and totals. No identity, QR or itemised data.
             let (yr,starts,ends,methods):(i64,String,String,String)=sqlx::query_as(
-                "SELECT yr,starts,ends,methods FROM demo_season WHERE org=$1 ORDER BY yr DESC LIMIT 1")
+                "SELECT yr,starts,ends,methods FROM demo_season WHERE org=$1 AND yr=(SELECT active FROM club WHERE org=$1)")
                 .bind(&org).fetch_one(&mut *tx).await?;
             let (empty, pending, accounts): (i64, i64, i64) = sqlx::query_as(
                 "SELECT (SELECT COUNT(*) FROM demo_item WHERE org=$1 AND yr=$2 AND stock=0),

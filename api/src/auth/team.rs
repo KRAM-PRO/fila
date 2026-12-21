@@ -82,13 +82,14 @@ pub async fn index(State(db): State<AnyPool>, h: HeaderMap) -> Output {
     for o in rows {
         let rights = scope(&mut conn, &u, &o.org).await?;
         let years: Vec<i64> =
-            sqlx::query_scalar("SELECT yr FROM demo_season WHERE org=$1 ORDER BY yr DESC")
-                .bind(&o.org)
+            sqlx::query_scalar("SELECT yr FROM demo_season WHERE org=$1 AND (yr<=(SELECT active FROM club WHERE org=$1) OR $2=1) ORDER BY yr DESC")
+                .bind(&o.org).bind(i64::from(rights.admin))
                 .fetch_all(&mut *conn)
                 .await?;
         let mut row = json!(o);
         row["rights"] = json!(rights);
         row["years"] = json!(years);
+        row["active"] = json!(club::active(&mut conn, &o.org).await?);
         orgs.push(row);
     }
     let paused:i64=sqlx::query_scalar("SELECT COUNT(*) FROM membership m JOIN org_policy p ON p.org=m.org WHERE m.uid=$1 AND p.paused=1").bind(&u.uid).fetch_one(&mut *conn).await?;
@@ -200,6 +201,31 @@ pub async fn change(
             let n:i64=sqlx::query_scalar("SELECT count(*) FROM membership m JOIN account a ON a.uid=m.uid WHERE m.org=$1 AND a.email=$2").bind(&org).bind(&mail).fetch_one(&mut *tx).await?;
             if n > 0 {
                 return Err(invalid("Esta cuenta ya pertenece a la cábila."));
+            }
+            if let Some(id) = member {
+                let taken: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM membership WHERE org=$1 AND member_id=$2",
+                )
+                .bind(&org)
+                .bind(id)
+                .fetch_one(&mut *tx)
+                .await?;
+                if taken != 0 {
+                    return Err(invalid("Esta ficha ya está vinculada a una cuenta."));
+                }
+                let allowed:i64=sqlx::query_scalar("SELECT COUNT(*) FROM club c JOIN roster r ON r.org=c.org AND r.yr=c.active WHERE c.org=$1 AND c.invites=1 AND r.id=$2 AND r.enabled=1").bind(&org).bind(id).fetch_one(&mut *tx).await?;
+                if allowed != 1 {
+                    return Err(invalid(
+                        "Las invitaciones de socio están desactivadas o la ficha no está activa.",
+                    ));
+                }
+            }
+            if let Some(id) = member {
+                sqlx::query("DELETE FROM invitation WHERE org=$1 AND member_id=$2")
+                    .bind(&org)
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await?;
             }
             let key = token();
             sqlx::query("INSERT INTO invitation(digest,id,issuer,org,email,roles,member_id,expires,grants) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(org,email) DO UPDATE SET digest=excluded.digest,id=excluded.id,issuer=excluded.issuer,roles=excluded.roles,member_id=excluded.member_id,expires=excluded.expires,grants=excluded.grants")
@@ -359,6 +385,7 @@ pub async fn create(
             .execute(&mut *tx)
             .await?;
     }
+    club::bootstrap(&mut tx, &org, input.sample).await?;
     sqlx::query("INSERT INTO membership(org,uid,roles) VALUES ($1,$2,'admin')")
         .bind(&org)
         .bind(&u.uid)
@@ -392,6 +419,6 @@ pub async fn check(
     let mut conn = db.acquire().await?;
     let rights = scope(&mut conn, &u, &org).await?;
     require(rights.gate)?;
-    let (name,minor,paid):(String,i64,i64)=sqlx::query_as("SELECT m.fullname,m.minor,CAST(CASE WHEN f.paid=f.due THEN 1 ELSE 0 END AS BIGINT) FROM demo_member m JOIN demo_fee f ON f.org=m.org AND f.household=m.household WHERE m.org=$1 AND m.pass=$2 AND f.yr=$3").bind(org).bind(input.pass).bind(crate::seed::current()).fetch_optional(&mut *conn).await?.ok_or(invalid("Carnet no válido."))?;
+    let (name,minor,paid):(String,i64,i64)=sqlx::query_as("SELECT m.fullname,m.minor,CAST(CASE WHEN f.paid=f.due THEN 1 ELSE 0 END AS BIGINT) FROM roster m JOIN demo_fee f ON f.org=m.org AND f.household=m.household AND m.yr=f.yr JOIN demo_member d ON d.id=m.id AND d.org=m.org JOIN club c ON c.org=m.org AND c.active=m.yr WHERE m.org=$1 AND d.pass=$2 AND m.enabled=1").bind(org).bind(input.pass).fetch_optional(&mut *conn).await?.ok_or(invalid("Carnet no válido."))?;
     Ok(Json(json!({"name":name,"minor":minor!=0,"paid":paid!=0})))
 }

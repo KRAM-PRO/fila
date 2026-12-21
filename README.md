@@ -6,9 +6,17 @@ Filà ayuda a cábilas, comparsas y asociaciones a gestionar socios, cuotas fami
 
 ### Socios, familias y cuotas
 
+La administración puede dar de alta a una familia, añadir integrantes y gestionar bajas sin perder el historial. Cada cábila elige si admite altas manuales, importaciones de Excel o CSV, invitaciones personales y solicitudes con aprobación. Los enlaces y códigos QR se pueden compartir desde la aplicación o mediante el cliente de correo del equipo.
+
 Una cuota puede cubrir a una persona o a toda una familia. La cábila fija el importe, los puntos que concede, las fechas de cobro y los métodos de pago admitidos. Los socios pueden consultar lo que han pagado y cuánto les queda pendiente.
 
 Los puntos se desbloquean al completar la cuota. Por ejemplo, una familia con una cuota de 300 € y 150 puntos puede pagar en tres plazos de 100 €. Al completar el tercer pago, sus integrantes disponen de los 150 puntos compartidos y cada uno se identifica con su propio carnet.
+
+### Temporadas y eventos
+
+Cada cábila define su calendario y prepara la siguiente temporada mientras la actual sigue abierta. Puede renovar a todos los socios activos o elegir las familias que continúan. Los números de socio y los carnets se conservan. Los pagos y el saldo de puntos empiezan a cero.
+
+La agenda muestra la fecha, la hora, el lugar y las plazas disponibles de cada evento. Los socios adultos pueden reservar su plaza y los responsables pueden gestionar las de los menores a su cargo. La administración puede consultar las inscripciones y comparar socios activos, cuotas, importes cobrados y puntos consumidos entre temporadas.
 
 ### Carnet digital, barra y stock
 
@@ -34,7 +42,7 @@ Cada entidad puede elegir colores, cargar su escudo como imagen o SVG y personal
 - Seguimiento de sesiones pendientes de actualización, actividad y errores.
 - Copias locales cifradas y restauración en un archivo independiente.
 
-**Versión actual de demostración.** Incluye tres cábilas, tres temporadas y 500 socios ficticios. Permite registrar pagos simulados en efectivo, por TPV y por domiciliación. Los cobros bancarios reales, los pases para Apple Wallet y Google Wallet y la sincronización entre servidores están pendientes.
+**Versión actual de demostración.** Incluye tres cábilas, tres temporadas por entidad, eventos con reservas de ejemplo y 500 socios ficticios. Permite registrar pagos simulados en efectivo, por TPV y por domiciliación. Los cobros bancarios reales, los pases para Apple Wallet y Google Wallet y la sincronización entre servidores están pendientes.
 
 ## Licencia
 

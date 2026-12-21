@@ -1,0 +1,369 @@
+.club-toolbar,
+.club-switch,
+.club-actions,
+.agenda-actions,
+.agenda-copy .muted,
+.agenda-copy .muted span,
+.agenda-slots span,
+.season-cols small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.club-toolbar,
+.club-actions,
+.agenda-title,
+.agenda-copy .muted {
+  flex-wrap: wrap;
+}
+.club-actions {
+  gap: 16px;
+}
+.club-toolbar {
+  justify-content: space-between;
+  padding: 18px 24px 0;
+  gap: 15px;
+}
+.club-switch {
+  background: var(--faint);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 4px;
+  gap: 3px;
+}
+.club-switch button {
+  font-size: 12px;
+  padding: 8px 13px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.club-switch button[aria-pressed="true"] {
+  color: var(--link);
+  background: var(--surface, #fff);
+  box-shadow: 0 1px 5px #142c2422;
+}
+.club-scroll {
+  max-height: 42vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.club-scroll .line {
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.club-scroll .line > :last-child {
+  flex-shrink: 0;
+}
+.club-scroll small {
+  margin-top: 4px;
+}
+.family-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.family-edit .row {
+  gap: 20px;
+}
+.share-club > svg {
+  margin: 0 auto;
+  border-radius: 12px;
+}
+.share-club .club-actions {
+  justify-content: center;
+}
+.share-club a {
+  text-decoration: none;
+}
+dialog .note,
+dialog button span,
+.people .person {
+  overflow-wrap: anywhere;
+}
+dialog input[type="file"] {
+  padding: 9px;
+}
+dialog input::file-selector-button {
+  border: 0;
+  background: var(--soft);
+  color: var(--link);
+  padding: 6px;
+  border-radius: 6px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.season-head {
+  display: grid;
+  grid-template-columns: minmax(325px, 0.93fr) minmax(0, 1.22fr);
+  gap: 20px;
+}
+.season-cover {
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 19px;
+  color: white;
+  background: linear-gradient(115deg, var(--deep) 10%, var(--legible));
+}
+.season-cover .scene {
+  width: 85%;
+  height: 100%;
+  mask-image: linear-gradient(90deg, transparent 10%, #0007 60%, #000);
+}
+.season-info {
+  position: relative;
+  display: grid;
+  gap: 9px;
+  padding: 24px;
+  width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+}
+.season-info .row {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fffd;
+}
+.season-info strong {
+  font-size: clamp(29px, 3vw, 42px);
+  letter-spacing: -1.6px;
+  line-height: 1.12;
+}
+.season-info .club-actions {
+  margin-top: 10px;
+  gap: 8px;
+}
+.season-info button {
+  border: 1px solid #fff4;
+  color: white;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--deep) 62%, transparent);
+  padding: 9px 11px;
+  border-radius: 10px;
+}
+.season-compare {
+  display: grid;
+  gap: 19px;
+}
+.agenda select {
+  font-size: 12px;
+  width: auto;
+  min-height: 36px;
+  font-weight: 680;
+  cursor: pointer;
+  padding: 7px 10px;
+}
+.season-cols {
+  display: grid;
+  grid-template-columns: 1fr 0.8fr 1.28fr 1fr;
+  gap: 10px;
+}
+.season-cols strong {
+  display: block;
+  font-size: clamp(19px, 1.7vw, 26px);
+  font-weight: 770;
+  letter-spacing: -0.7px;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.season-cols small {
+  gap: 2px;
+  font-size: 11.5px;
+}
+.season-cols .gain {
+  color: var(--link);
+}
+.season-cols .season-loss {
+  color: #ae5b25;
+}
+[data-mode="dark"] .season-cols .season-loss {
+  color: #ffb786;
+}
+.season-compare .hint {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  font-size: 12px;
+}
+.agenda-title h2 span {
+  font-size: 14px;
+  letter-spacing: 0;
+}
+.agenda-row {
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: 58px 1fr minmax(110px, 16%) auto;
+  gap: 22px;
+  align-items: center;
+  padding: 21px 24px;
+}
+.agenda-row time {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 3px;
+  font-size: 23px;
+  line-height: 1.05;
+  font-weight: 780;
+  letter-spacing: -1px;
+  width: 57px;
+  height: 62px;
+  background: var(--soft);
+  color: var(--link);
+  border-radius: 13px;
+}
+.agenda-row time span {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1.3px;
+  font-weight: 760;
+}
+.agenda-copy strong {
+  font-size: 16px;
+  letter-spacing: -0.38px;
+  overflow-wrap: anywhere;
+}
+.agenda-copy .muted {
+  gap: 6px 15px;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.agenda-copy .muted span,
+.agenda-slots span {
+  gap: 5px;
+  font-weight: 600;
+}
+.agenda-slots {
+  font-size: 12px;
+  font-weight: 670;
+}
+.agenda-slots progress {
+  width: 100%;
+  height: 6px;
+  display: block;
+  accent-color: var(--accent);
+  margin-top: 10px;
+}
+.agenda-actions {
+  justify-content: flex-end;
+  min-width: 144px;
+}
+.agenda-actions .secondary {
+  min-height: 38px;
+  font-size: 12px;
+  padding: 0 14px;
+}
+.agenda .empty p {
+  margin: 10px 0;
+}
+@media (max-width: 1040px) {
+  .season-head {
+    grid-template-columns: 1fr;
+  }
+  .season-cover .scene {
+    width: auto;
+    height: 140%;
+  }
+  .agenda-row {
+    gap: 14px;
+  }
+}
+@media (max-width: 800px) {
+  .agenda-row {
+    grid-template-columns: 50px 1fr auto;
+    padding: 16px;
+  }
+  .agenda-row time {
+    width: 50px;
+    height: 55px;
+  }
+  .agenda-copy {
+    grid-column: 2/-1;
+  }
+  .agenda-actions {
+    min-width: 0;
+    gap: 3px;
+  }
+  .agenda-slots {
+    grid-column: 1/3;
+    max-width: 145px;
+  }
+  .club-toolbar {
+    padding: 16px 16px 0;
+  }
+}
+@media (max-width: 560px) {
+  .club-switch {
+    width: 100%;
+  }
+  .club-switch button {
+    padding: 8px 4px;
+    flex: 1;
+  }
+  .season-head {
+    gap: 14px;
+  }
+  .season-cover .scene {
+    height: 94%;
+  }
+  .season-info {
+    padding: 19px;
+  }
+  .season-info button {
+    font-size: 11px;
+    padding: 9px 7px;
+    gap: 5px;
+  }
+  .season-cols {
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  .season-cols strong {
+    font-size: 22px;
+    margin: 3px 0;
+  }
+  .agenda-title {
+    gap: 15px;
+  }
+  .agenda-title .club-actions {
+    gap: 6px;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .agenda-title .primary,
+  .agenda-title select {
+    font-size: 12px;
+    min-height: 40px;
+    padding: 8px;
+  }
+  .agenda-actions .secondary {
+    padding: 7px;
+  }
+  .agenda-actions .muted {
+    display: none;
+  }
+  .agenda .agenda-actions .icon {
+    width: 30px;
+  }
+  .agenda-copy strong {
+    font-size: 14px;
+  }
+  .agenda-copy .muted {
+    font-size: 11.5px;
+  }
+  .agenda-copy .muted span {
+    overflow-wrap: anywhere;
+  }
+  .agenda-slots {
+    max-width: 103px;
+  }
+  .agenda-row {
+    column-gap: 9px;
+  }
+  .agenda .season-compare select {
+    max-width: 44%;
+  }
+}

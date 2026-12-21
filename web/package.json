@@ -7,19 +7,23 @@
     "dev": "next dev --hostname 127.0.0.1 --port 3275",
     "build": "next build --webpack",
     "start": "next start --hostname 127.0.0.1 --port 3275",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "test:imports": "tsc app/model.ts app/import.ts --target es2020 --lib esnext,dom --module commonjs --moduleResolution node --strict --esModuleInterop --skipLibCheck --outDir .next/checks && node --test tests/imports.test.cjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.2.0",
     "jsqr": "^1.4.0",
     "lucide-react": "^0.544.0",
     "next": "^16.0.0",
+    "papaparse": "^5.7.2",
     "qrcode.react": "^4.2.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "read-excel-file": "^9.3.31"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "@types/papaparse": "^5.5.3",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "prettier": "^3.10.3",

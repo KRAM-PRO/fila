@@ -22,6 +22,7 @@ use totp_rs::{Algorithm, Secret, TOTP};
 use uuid::Uuid;
 
 mod accounts;
+pub mod club;
 mod keys;
 pub mod platform;
 pub mod team;
@@ -106,6 +107,8 @@ pub fn routes() -> Router<AnyPool> {
         .route("/api/team/{org}", get(team::list).post(team::change))
         .route("/api/organizations", post(team::create))
         .route("/api/invitations", post(team::accept))
+        .route("/api/apply/preview", post(club::preview))
+        .route("/api/apply", post(club::apply))
         .route("/api/check/{org}", post(team::check))
         .layer(axum::extract::DefaultBodyLimit::max(32 * 1024))
 }

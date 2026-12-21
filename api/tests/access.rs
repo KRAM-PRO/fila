@@ -363,3 +363,6 @@ async fn revoked_and_expired_invitations_cannot_create_accounts() {
 
 #[path = "access/platform.rs"]
 mod platform;
+
+#[path = "access/club.rs"]
+mod club;

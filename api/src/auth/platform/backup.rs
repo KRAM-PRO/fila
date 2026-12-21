@@ -132,6 +132,17 @@ async fn validate(p: &FilePath, instance: &str, restore: bool) -> Result<()> {
                 .await
                 .map_err(storage_error)?;
         }
+        // Older snapshots are migrated only on their first startup.
+        let has_club: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='club'",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if has_club == 1 {
+            sqlx::query("UPDATE club SET join_code=NULL")
+                .execute(&mut *tx)
+                .await?;
+        }
         sqlx::query("UPDATE installation SET instance=$1")
             .bind(Uuid::new_v4().to_string())
             .execute(&mut *tx)

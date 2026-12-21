@@ -7,7 +7,7 @@ La licencia de Filà se aplica a los materiales propios. Las dependencias se des
 | Axum, Tokio, totp-rs y Tower | MIT |
 | Argon2, base64, chacha20poly1305, image, rand, resvg, roxmltree, Serde, serde_json, sha2, SQLx, time y uuid | MIT o Apache-2.0 |
 | webauthn-rs y sus módulos de autenticación | MPL-2.0 |
-| Next.js, React y React DOM | MIT |
+| Next.js, React, React DOM, Papa Parse y read-excel-file | MIT |
 | jsQR | Apache-2.0 |
 | qrcode.react | ISC |
 | Lucide React | ISC, con partes de Feather bajo MIT |
