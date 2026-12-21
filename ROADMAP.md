@@ -24,10 +24,10 @@ Las prioridades son completar los idiomas, mantener los dominios de las cábilas
 
 ### 3. Conectar directamente con los bancos que lo permitan
 
-**Decisiones 10, 11 y 12.** Filà prepara remesas SEPA, importa extractos y puede [recibir Norma 43 por cuenta](docs/bancos.md#recepción-automática-de-norma-43). En [Caja Rural](docs/bancos.md#caja-rural-y-ruralvía), el responsable presenta y firma la remesa en Ruralvía Empresas.
+**Decisiones 10, 11, 12 y 43.** Filà prepara remesas SEPA, importa extractos y puede [recibir Norma 43 por cuenta](docs/bancos.md#recepción-automática-de-norma-43). En [Caja Rural](docs/bancos.md#caja-rural-y-ruralvía), el responsable presenta y firma la remesa en Ruralvía Empresas.
 
 - [ ] Incorporar el envío de remesas y la recepción de respuestas mediante los canales que cada banco ofrezca a la cábila. Se necesita el servicio correspondiente de la entidad.
-- [ ] Vincular la referencia de presentación y el estado de cada recibo. Mantener las firmas que exija el banco y la revisión de los apuntes ambiguos por tesorería.
+- [ ] Recibir el justificante directamente del proveedor y distinguir entre un fichero pendiente de firma y una remesa ya presentada. Mantener las firmas que exija el banco y la revisión de los apuntes ambiguos por tesorería.
 
 ## Otras mejoras propuestas
 
@@ -46,6 +46,7 @@ Estas mejoras están en desarrollo local para una entrega posterior al instalado
 - **Administración y plataforma** · El editor permite comparar y deshacer traducciones antes de guardarlas. Informa de los textos protegidos que omite al importar un archivo. Los tres idiomas cubren más mensajes del panel de servicios, la configuración de marca, los avisos de acceso y el historial de administración. Los títulos y motivos escritos por el equipo se conservan.
 - **Historial de operaciones** · Administración puede buscar por referencia, cuenta, origen y fechas en todas las temporadas de la cábila. El historial incluye avisos automáticos, pagos de entradas e invitados sin cuenta. Distingue la autorización del TPV del abono de puntos y permite consultar el texto original junto con las traducciones al castellano, valenciano e inglés.
 - **Wallet y avisos** · Los pases personales con actualizaciones de Apple Wallet y Google Wallet siguen el idioma de la cuenta. Las notificaciones del navegador ocultan el contenido salvo autorización de vista previa en el dispositivo. Antes de activar un recordatorio se pueden consultar ejemplos en los tres idiomas y el número de cuentas y avisos de cada uno.
+- **Seguimiento de remesas** · Tesorería puede buscar por justificante, familia o recibo, consultar los abonos y las incidencias y exportar el desglose filtrado. Los avisos de grupo `pain.002` se registran aparte. La aceptación del fichero deja intactos los recibos y los puntos. La presentación y la firma siguen a cargo de la cábila.
 
 ## Qué incluye el paquete 1.1.0
 
