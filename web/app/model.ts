@@ -78,6 +78,7 @@ export type Data = {
   shifts: import("./shifts-model").State;
   finance: import("./finance-model").State;
   messages: import("./messages-model").State;
+  offline: import("./offline-model").State;
   visitors: import("./visitor-model").Visitors;
   pos: import("./pos-model").Pos;
   club: Club;

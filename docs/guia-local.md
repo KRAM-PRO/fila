@@ -195,3 +195,17 @@ En **Comunicaciones → Preferencias** elige tus canales por cábila. El buzón 
 La administración puede redactar un aviso o partir de una plantilla, elegir canales, segmento y fecha. Los avisos automáticos comprueban si la cuota sigue pendiente, si caducan puntos durante los siete días siguientes o si empieza un turno en las próximas 24 horas. Cada automatización genera una sola entrega por persona y canal mientras esté activa. Para otro ciclo crea una nueva campaña. Retirar un aviso lo quita del buzón y cancela las entregas que sigan en cola.
 
 Las estadísticas distinguen los avisos disponibles en la aplicación, la lectura marcada por el usuario y el estado del relé. Los canales externos de la demo quedan en cola sin contactar con terceros. Usa datos ficticios.
+
+## Terminales y red local
+
+En **Terminales y red** selecciona el evento, la barra y **Configurar**. El modo inicial bloquea canjes. **Riesgo limitado** admite un máximo por operador y evento en 24 horas. Puede haber conflictos si dos equipos están desconectados. **Reserva exclusiva** separa saldo para una venta en el dispositivo y operador que la prepararon. Debes escanear el carnet mientras aún hay conexión para constituir la reserva.
+
+Mantén abierta la pantalla del terminal al desconectar. Usa un solo navegador por terminal, sin navegación privada. Solo se admiten artículos sin alcohol y socios adultos con QR fijo sin PIN. Al guardar, la venta queda pendiente en el navegador. Los pagos bancarios no se procesan aislados. No borres los datos locales antes de reconectar. Si se cierra la página tendrás que entrar de nuevo con la misma cuenta en el mismo navegador y temporada.
+
+En **Pendientes** pulsa **Sincronizar** por cada venta. Si se rechaza, revisa el saldo, los permisos, el horario, la ubicación, la tarifa y el stock antes de reintentar. No descartes una incidencia sin comprobar si ya existe un ticket. Al confirmar una venta reservada se devuelve el sobrante. Una reserva sin usar se libera manualmente en **Reservas**.
+
+### Equipos
+
+Los lectores que emulan teclado USB o Bluetooth pueden escribir en el campo QR. **Equipos** descarga trabajos para el agente. Desde el código, genera una vista previa binaria con `cargo run --bin fila-device --locked < fila-ticket.json > ticket.bin`. La interfaz admite papel de 58 y 80 mm. La impresión desde el navegador sigue disponible. El agente de ejemplo usa texto ASCII en tickets y UTF-8 en el visor. No hemos comprobado la compatibilidad con dispositivos físicos.
+
+Para utilizar el agente con un equipo autorizado, configura localmente `FILA_DEVICE_OUTPUT` con una ruta de dispositivo de caracteres o `tcp:IP:puerto` de la red privada. El argumento `--send` activa la salida. El pulso de cajón requiere además `--allow-drawer`. Los trabajos no pueden modificar la dirección de salida. El datáfono requiere una integración con su proveedor.

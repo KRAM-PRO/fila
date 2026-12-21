@@ -28,6 +28,7 @@ pub mod finance;
 pub mod inventory;
 mod keys;
 pub mod messages;
+pub mod offline;
 pub mod ops;
 pub mod platform;
 pub mod pos;
@@ -127,10 +128,12 @@ pub async fn guard(req: Request, next: Next) -> Response {
     if req.method() != "GET" && req.method() != "HEAD" {
         let source = h.get("origin").and_then(|v| v.to_str().ok());
         if !h.get("x-fila-client").is_some_and(|v| v == "web")
-            || !matches!(
+            || !(source.is_some_and(|s| {
+                s.starts_with("https://") && std::env::var("FILA_LAN_ORIGIN").is_ok_and(|v| s == v)
+            }) || matches!(
                 source,
                 None | Some("http://127.0.0.1:3275" | "http://localhost:3275")
-            )
+            ))
             || h.get("sec-fetch-site").is_some_and(|v| v == "cross-site")
         {
             return denied().into_response();

@@ -83,6 +83,12 @@ Los socios pueden consultar la carta y los alérgenos, pedir desde el móvil o a
 - Avisos automáticos de cuota pendiente, próxima caducidad de puntos y comienzo de turno. Preferencias personales, retirada de consentimiento y estadísticas por canal.
 - Cola para correo, SMS, WhatsApp Business y actualizaciones de pases mediante un relé externo configurable. Estos canales necesitan proveedor y credenciales.
 
+### Red local y terminales aislados
+
+- Acceso local opcional por HTTPS. Canjes de puntos en una pantalla previamente abierta, con bloqueo inicial, riesgo limitado o saldo reservado por dispositivo.
+- Cola local con confirmación en el servidor, detección de conflictos y protección frente a reenvíos.
+- Entrada por lectores de teclado y agente local para tickets ESC/POS, comandas, visores de texto y cajones. La conexión física depende del equipo.
+
 ### Administración de la plataforma
 
 - Alta, suspensión y reactivación de cábilas, con módulos configurables por entidad.

@@ -57,6 +57,7 @@ const keys = [
   "shifts",
   "finance",
   "messages",
+  "offline",
 ];
 const nav: Record<string, string[]> = {
   es: [
@@ -81,6 +82,7 @@ const nav: Record<string, string[]> = {
     "Turnos y fichajes",
     "Tesorería",
     "Comunicaciones",
+    "Terminales y red",
   ],
   va: [
     "Resum",
@@ -104,6 +106,7 @@ const nav: Record<string, string[]> = {
     "Torns i fitxatges",
     "Tresoreria",
     "Comunicacions",
+    "Terminals i xarxa",
   ],
   en: [
     "Overview",
@@ -127,6 +130,7 @@ const nav: Record<string, string[]> = {
     "Shifts and hours",
     "Treasury",
     "Messages",
+    "Terminals and network",
   ],
 };
 export function screenTitle(r: Rights, i: number, fallback: string) {

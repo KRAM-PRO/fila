@@ -133,6 +133,10 @@ pub fn app_with_storage(pool: AnyPool, vault: auth::Vault, data: std::path::Path
             axum::routing::post(auth::messages::change).get(auth::messages::poll),
         )
         .route(
+            "/api/offline/{org}/{yr}",
+            axum::routing::post(auth::offline::change),
+        )
+        .route(
             "/api/visitors/{org}/{yr}",
             axum::routing::post(auth::visitors::change),
         )
@@ -260,6 +264,7 @@ async fn summary(
     let shifts = auth::shifts::overview(&mut tx, &org, yr, &r, &u).await?;
     let finance = auth::finance::overview(&mut tx, &org, yr, &r, &u).await?;
     let messages = auth::messages::overview(&mut tx, &org, yr, &r, &u, &vault).await?;
+    let offline = auth::offline::overview(&mut tx, &org, yr, &r, &u).await?;
     let visitors = auth::visitors::overview(&mut tx, &org, yr, &r, &u, &vault).await?;
     let pos = auth::pos::overview(&mut tx, &org, yr, &r, &u).await?;
     let mut inventory = Value::Null;
@@ -297,6 +302,6 @@ async fn summary(
     let notices = auth::platform::notices(&mut tx, &org).await?;
     tx.commit().await?;
     Ok(Json(
-        json!({"shifts":shifts,"finance":finance,"messages":messages,"visitors":visitors,"pos":pos,"inventory":inventory,"purse":purse,"billing":billing,"club":club,"revision":revision,"supportPending":support_pending,"notices":notices,"season":season,"members":members,"fees":fees,"items":items,"entries":entries,"rights":r}),
+        json!({"shifts":shifts,"finance":finance,"messages":messages,"offline":offline,"visitors":visitors,"pos":pos,"inventory":inventory,"purse":purse,"billing":billing,"club":club,"revision":revision,"supportPending":support_pending,"notices":notices,"season":season,"members":members,"fees":fees,"items":items,"entries":entries,"rights":r}),
     ))
 }

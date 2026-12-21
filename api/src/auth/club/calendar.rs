@@ -143,6 +143,17 @@ pub(super) async fn activate(
         running == 0,
         "Cierra los fichajes antes de cambiar de temporada.",
     )?;
+    let reservations: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM offline_hold WHERE org=$1 AND yr=$2 AND settled=0",
+    )
+    .bind(org)
+    .bind(old)
+    .fetch_one(&mut *c)
+    .await?;
+    ensure(
+        reservations == 0,
+        "Libera o liquida las reservas de terminales antes de cerrar.",
+    )?;
     let unfinished:i64=sqlx::query_scalar("SELECT COUNT(*) FROM receipt WHERE org=$1 AND yr=$2 AND status IN ('pending','prepared','sent','waiting')").bind(org).bind(old).fetch_one(&mut *c).await?;
     ensure(
         unfinished == 0,

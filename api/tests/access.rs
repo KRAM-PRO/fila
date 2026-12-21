@@ -386,3 +386,6 @@ mod finance;
 
 #[path = "access/messages.rs"]
 mod messages;
+
+#[path = "access/offline.rs"]
+mod offline;

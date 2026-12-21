@@ -2,6 +2,7 @@
 import { ShiftsPanel } from "./shifts";
 import { FinancePanel } from "./finance";
 import { MessagesPanel, InboxWatcher } from "./messages";
+import { OfflinePanel } from "./offline";
 import { VisitorsPanel } from "./visitors";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -9,6 +10,7 @@ import {
   CalendarClock,
   ChartNoAxesCombined,
   Mail,
+  WifiOff,
   LayoutDashboard,
   Users,
   ArrowLeftRight,
@@ -115,6 +117,7 @@ const screens = [
   ["Turnos y fichajes", CalendarClock],
   ["Tesorería", ChartNoAxesCombined],
   ["Comunicaciones", Mail],
+  ["Terminales y red", WifiOff],
 ] as const;
 type Form = "payment" | "enrol" | "product" | null;
 const blankItem: Item = {
@@ -318,6 +321,7 @@ function Workspace() {
     !!data.shifts,
     !!data.finance,
     !!data.messages,
+    !!data.offline,
   ];
   const defaultScreen =
     pages[16] && new URLSearchParams(location.search).has("mesa")
@@ -595,7 +599,7 @@ function Workspace() {
           {(pages[0] || pages[1] || pages[3] || pages[7]) && (
             <small>Gestión</small>
           )}
-          {[0, 1, 12, 11, 2, 3, 13, 18, 19, 20, 7, 9].map(group)}
+          {[0, 1, 12, 11, 2, 3, 13, 18, 19, 20, 21, 7, 9].map(group)}
           {(pages[5] || pages[6] || pages[10] || pages[14] || pages[15]) && (
             <small>Operaciones</small>
           )}
@@ -1137,6 +1141,15 @@ function Workspace() {
           )}
           {screen === 20 && (
             <MessagesPanel
+              data={data}
+              busy={busy}
+              submit={operate}
+              archived={archived}
+              org={current}
+            />
+          )}
+          {screen === 21 && (
+            <OfflinePanel
               data={data}
               busy={busy}
               submit={operate}
