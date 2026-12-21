@@ -1,5 +1,5 @@
 [Unit]
-Description=Filà · Envío de mensajes al relé HTTPS
+Description=Filà · Comunicaciones por correo y relé HTTPS
 After=fila.service network-online.target
 Requisite=fila.service
 

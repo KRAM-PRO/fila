@@ -1,3 +1,4 @@
+mod direct;
 use super::{ops::*, *};
 use crate::write::ensure;
 use std::collections::BTreeMap as Map;
@@ -27,9 +28,15 @@ pub(crate) enum Change {
         due: i64,
         segment: String,
         automatic: bool,
+        #[serde(default)]
+        sender: String,
     },
     Cancel {
         id: String,
+    },
+    ResolveMail {
+        id: String,
+        note: String,
     },
     Seen {
         id: String,
@@ -45,6 +52,7 @@ struct Campaign {
     channels: String,
     segment: String,
     automatic: String,
+    sender: String,
     due: i64,
     cancelled: i64,
 }
@@ -193,6 +201,21 @@ pub(crate) async fn change(
             sqlx::query("UPDATE delivery SET status='withdrawn' WHERE org=$1 AND uid=$2 AND status IN ('queued','ready') AND (','||$3||',') NOT LIKE ('%,'||channel||',%') AND (channel<>'inbox' OR seen=0)").bind(&o).bind(&u.uid).bind(&pref).execute(&mut *c).await?;
             format!("Preferencias de comunicación · {pref}")
         }
+        Change::ResolveMail { id, note } => {
+            require(r.admin)?;
+            let note = note.trim();
+            ensure(
+                (5..=120).contains(&note.chars().count()) && !note.chars().any(char::is_control),
+                "Escribe una justificación de 5 a 120 caracteres.",
+            )?;
+            let n=sqlx::query("UPDATE delivery SET status='reviewed' WHERE org=$1 AND id=$2 AND channel='email' AND status='review' AND campaign IN (SELECT id FROM campaign WHERE org=$1 AND yr=$3 AND sender<>'')")
+                .bind(&o).bind(&id).bind(y).execute(&mut *c).await?.rows_affected();
+            ensure(
+                n == 1,
+                "El correo ya está revisado o pertenece a otra temporada.",
+            )?;
+            format!("Correo revisado · {id} · {note}")
+        }
         Change::Seen { id } => {
             let n=sqlx::query("UPDATE delivery SET seen=$4 WHERE org=$1 AND uid=$2 AND id=$3 AND status='ready' AND seen=0").bind(&o).bind(&u.uid).bind(id).bind(now()).execute(&mut *c).await?.rows_affected();
             require(n == 1)?;
@@ -218,6 +241,7 @@ pub(crate) async fn change(
             due,
             segment,
             automatic,
+            sender,
         } => {
             require(r.admin)?;
             content(&title, &body)?;
@@ -231,7 +255,15 @@ pub(crate) async fn change(
                 !list.is_empty() && (0..=now() + 366 * 86400).contains(&due),
                 "Elige canales y una fecha válida.",
             )?;
+            if !sender.is_empty() {
+                ensure(
+                    list.iter().any(|ch| ch == "email")
+                        && direct::sender(&mut c, &o).await?.as_deref() == Some(sender.as_str()),
+                    "Revisa el remitente y el canal de correo antes de publicar.",
+                )?;
+            }
             let v = Campaign {
+                sender,
                 title,
                 body,
                 org: o.clone(),
@@ -243,11 +275,20 @@ pub(crate) async fn change(
                 cancelled: 0,
                 automatic: if automatic { "watch".into() } else { "".into() },
             };
-            sqlx::query("INSERT INTO campaign(org,yr,id,title,body,segment,channels,due,created,automatic) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)").bind(&o).bind(y).bind(&v.id).bind(&v.title).bind(&v.body).bind(&v.segment).bind(&v.channels).bind(v.due).bind(now()).bind(&v.automatic).execute(&mut *c).await?;
+            sqlx::query("INSERT INTO campaign(org,yr,id,title,body,segment,channels,due,created,automatic,sender) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)").bind(&o).bind(y).bind(&v.id).bind(&v.title).bind(&v.body).bind(&v.segment).bind(&v.channels).bind(v.due).bind(now()).bind(&v.automatic).bind(&v.sender).execute(&mut *c).await?;
             if v.due <= now() {
                 deliver(&mut c, &v).await?
             }
-            format!("Comunicado · {} · {}", v.id, v.segment)
+            format!(
+                "Comunicado · {} · {}{}",
+                v.id,
+                v.segment,
+                if v.sender.is_empty() {
+                    ""
+                } else {
+                    " · Resend"
+                }
+            )
         }
         Change::Cancel { id } => {
             require(r.admin)?;
@@ -312,16 +353,29 @@ pub(crate) async fn overview(
         let stats:Vec<(String,String,String,i64,i64)>=sqlx::query_as("SELECT d.campaign,d.channel,d.status,COUNT(*),COUNT(NULLIF(d.seen,0)) FROM delivery d JOIN campaign v ON v.id=d.campaign WHERE d.org=$1 AND v.yr=$2 GROUP BY d.campaign,d.channel,d.status").bind(o).bind(y).fetch_all(&mut *c).await?;
         data["templates"] = json!(templates);
         data["campaigns"] = json!(campaigns);
-        data["stats"] = json!(stats)
+        data["stats"] = json!(stats);
+        direct::overview(c, o, y, &mut data).await?;
     }
     Ok(data)
 }
-#[derive(Deserialize)]
+async fn signed_body(c: &mut AnyConnection, org: &str, body: String) -> Result<String> {
+    let kit = crate::brand::kit::read(c, org).await?;
+    if kit.signature.trim().is_empty() {
+        Ok(body)
+    } else {
+        Ok(format!("{body}\n\n{}", kit.signature.trim()))
+    }
+}
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub(crate) struct Relay {
-    #[serde(default)]
     id: String,
-    #[serde(default)]
     accepted: bool,
+    driver: String,
+    attempt: i64,
+    reference: String,
+    issue: String,
+    pause: i64,
 }
 pub(crate) async fn relay(
     State(pool): State<AnyPool>,
@@ -338,11 +392,15 @@ pub(crate) async fn relay(
                     .is_ok_and(|s| digest(s) == digest(&format!("Bearer {key}")))
             }),
     )?;
+    if input.driver == "resend" {
+        return direct::step(&pool, &input).await;
+    }
+    ensure(input.driver.is_empty(), "Canal de envío desconocido.")?;
     let mut c = pool.begin().await?;
     let stamp = now();
     if !input.id.is_empty() {
         let n =
-            sqlx::query("UPDATE delivery SET status=$2,retry=$3 WHERE id=$1 AND status='sending'")
+            sqlx::query("UPDATE delivery SET status=$2,retry=$3 WHERE id=$1 AND status='sending' AND (channel<>'email' OR campaign IN (SELECT id FROM campaign WHERE sender=''))")
                 .bind(&input.id)
                 .bind(if input.accepted { "accepted" } else { "queued" })
                 .bind(stamp + 300)
@@ -353,18 +411,13 @@ pub(crate) async fn relay(
         c.commit().await?;
         return Ok(Json(json!({"ok":true})));
     }
-    let row:Option<(String,String,String,String)>=sqlx::query_as("UPDATE delivery SET status='sending',tries=tries+1,retry=$2 WHERE id=(SELECT d.id FROM delivery d JOIN campaign v ON v.id=d.campaign JOIN org_policy p ON p.org=d.org JOIN club b ON b.org=d.org JOIN contact_opt t ON t.org=d.org AND t.uid=d.uid WHERE d.status IN ('sending','queued') AND d.retry<=$1 AND p.paused=0 AND v.cancelled=0 AND v.yr=b.active AND (','||t.channels||',') LIKE ('%,'||d.channel||',%') ORDER BY d.instant,d.id LIMIT 1) AND retry<=$1 RETURNING id,org,uid,channel").bind(stamp).bind(stamp+120).fetch_optional(&mut *c).await?;
+    let row:Option<(String,String,String,String)>=sqlx::query_as("UPDATE delivery SET status='sending',tries=tries+1,retry=$2 WHERE id=(SELECT d.id FROM delivery d JOIN campaign v ON v.id=d.campaign JOIN org_policy p ON p.org=d.org JOIN club b ON b.org=d.org JOIN contact_opt t ON t.org=d.org AND t.uid=d.uid WHERE d.status IN ('sending','queued') AND d.retry<=$1 AND (d.channel<>'email' OR v.sender='') AND p.paused=0 AND v.cancelled=0 AND v.yr=b.active AND (','||t.channels||',') LIKE ('%,'||d.channel||',%') ORDER BY d.instant,d.id LIMIT 1) AND retry<=$1 RETURNING id,org,uid,channel").bind(stamp).bind(stamp+120).fetch_optional(&mut *c).await?;
     let Some((id, org, _uid, channel)) = row else {
         return Ok(Json(Value::Null));
     };
     let (title,body,email,phone,member):(String,String,String,String,i64)=sqlx::query_as("SELECT v.title,v.body,a.email,p.phone,COALESCE(m.member_id,0) FROM delivery d JOIN campaign v ON v.id=d.campaign JOIN account a ON a.uid=d.uid JOIN contact_opt p ON p.org=d.org AND p.uid=d.uid JOIN membership m ON m.org=d.org AND m.uid=d.uid WHERE d.id=$1").bind(&id).fetch_one(&mut *c).await?;
     let body = if channel == "email" {
-        let kit = crate::brand::kit::read(&mut c, &org).await?;
-        if kit.signature.trim().is_empty() {
-            body
-        } else {
-            format!("{body}\n\n{}", kit.signature.trim())
-        }
+        signed_body(&mut c, &org, body).await?
     } else {
         body
     };

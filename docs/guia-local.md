@@ -232,7 +232,7 @@ En **Comunicaciones → Preferencias** elige tus canales por cábila. El buzón 
 
 La administración puede redactar un aviso o partir de una plantilla, elegir canales, segmento y fecha. Los avisos automáticos comprueban si la cuota sigue pendiente, si caducan puntos durante los siete días siguientes o si empieza un turno en las próximas 24 horas. Cada automatización genera una sola entrega por persona y canal mientras esté activa. Para otro ciclo crea una nueva campaña. Retirar un aviso lo quita del buzón y cancela las entregas que sigan en cola.
 
-Las estadísticas distinguen los avisos disponibles en la aplicación, la lectura marcada por el usuario y el estado del relé. Los canales externos de la demo quedan en cola sin contactar con terceros. Usa datos ficticios.
+Las estadísticas distinguen los avisos disponibles en la aplicación, la lectura marcada por el usuario y la aceptación del proveedor. El [correo directo con Resend](produccion.md#correo-directo-con-resend) se habilita por cábila en una instalación de producción. Los canales externos de la demo quedan en cola sin contactar con terceros. Usa datos ficticios.
 
 ## Terminales y red local
 

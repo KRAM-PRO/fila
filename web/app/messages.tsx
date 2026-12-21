@@ -37,13 +37,30 @@ const statuses: Record<string, string> = {
   queued: "En cola",
   withdrawn: "Retirados",
   sending: "En proceso",
-  accepted: "Aceptados por el relé",
+  accepted: "Aceptados por el proveedor",
+  review: "Para revisar",
+  reviewed: "Revisados",
+};
+const issues: Record<string, string> = {
+  network: "Fallo de conexión",
+  limited: "Límite del proveedor",
+  service: "Servicio interrumpido",
+  busy: "El proveedor sigue procesando el envío",
+  configuration: "Revisar el dominio y la clave del servidor",
+  invalid: "Mensaje rechazado",
+  conflict: "El proveedor detectó datos distintos para la misma referencia",
+  response: "Respuesta sin referencia de envío",
+  expired: "Agotado el plazo de reintento",
+  changed: "Ha cambiado el mensaje o el destinatario",
+  sender: "El remitente ya no está habilitado",
+  recipient: "Dirección de correo no admitida",
 };
 const titles = {
   publish: "Nuevo comunicado",
   template: "Nueva plantilla",
   preferences: "Mis preferencias",
   cancel: "Retirar comunicado",
+  resolve_mail: "Cerrar incidencia de correo",
   remove: "Eliminar plantilla",
 };
 
@@ -137,19 +154,25 @@ export function MessagesPanel(props: PanelProps) {
       body = v("body"),
       channels = all("channels");
     if (action === "template") await send({ action, title, body });
-    if (action === "publish")
+    if (action === "resolve_mail")
+      await send({ action, id: key, note: v("note") }, "Revisión guardada");
+    if (action === "publish") {
+      const delivery = v("mail");
+      if (delivery === "direct" || delivery === "relay") channels.push("email");
       await send(
         {
           action,
           title,
           body,
           channels,
+          sender: delivery === "direct" ? s.sender : "",
           automatic: f.has("automatic"),
           segment: v("segment"),
           due: v("due") ? Math.floor(Date.parse(v("due")) / 1000) : 0,
         },
         "Comunicado guardado",
       );
+    }
     if (action === "preferences")
       await send({ action, channels, phone: v("phone") });
     if (action === "remove" || action === "cancel")
@@ -266,6 +289,21 @@ export function MessagesPanel(props: PanelProps) {
                 <h2>Envíos y programación</h2>
                 {button("publish", "", "Redactar", "primary")}
               </div>
+              {s.sender && (
+                <div className="bill-record stack">
+                  <strong>Correo directo · Resend</strong>
+                  <span>{s.sender}</span>
+                  <small>
+                    Selecciona el envío directo al redactar. Cada persona debe
+                    activar el correo en Preferencias.
+                  </small>
+                  {!!s.mail_pause && (
+                    <p className="note">
+                      Envío directo en pausa hasta {when(s.mail_pause)}.
+                    </p>
+                  )}
+                </div>
+              )}
               {s.campaigns.map((c) => (
                 <article className="bill-record stack" key={c.id}>
                   <div className="line bill-wrap">
@@ -289,6 +327,13 @@ export function MessagesPanel(props: PanelProps) {
                       .map((k) => channels[k])
                       .join(" · ")}
                   </small>
+                  {c.channels.split(",").includes("email") && (
+                    <small>
+                      {c.sender
+                        ? "Resend · " + c.sender
+                        : "Correo por relé HTTPS"}
+                    </small>
+                  )}
                   <p
                     style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
                   >
@@ -302,12 +347,68 @@ export function MessagesPanel(props: PanelProps) {
                         {state === "ready" && "· Leídos " + seen}
                       </small>
                     ))}
+                  {!!c.sender && s.mail?.some((a) => a[0] === c.id) && (
+                    <details>
+                      <summary>Seguimiento del correo</summary>
+                      {s.mail
+                        .filter((a) => a[0] === c.id)
+                        .map(
+                          ([
+                            ,
+                            id,
+                            state,
+                            issue,
+                            tries,
+                            retry,
+                            reference,
+                            name,
+                          ]) => (
+                            <div
+                              key={id}
+                              className="bill-record stack"
+                              style={{ overflowWrap: "anywhere" }}
+                            >
+                              <strong>
+                                {name} · {statuses[state]}
+                              </strong>
+                              <small>
+                                Intentos {tries} · Envío {id}
+                              </small>
+                              {!!reference && (
+                                <small>
+                                  Referencia de Resend · {reference}
+                                </small>
+                              )}
+                              {!!issue && (
+                                <span>
+                                  {issues[issue] || "Revisar con el proveedor"}
+                                </span>
+                              )}
+                              {state === "queued" && !!retry && (
+                                <small>
+                                  Próximo intento a partir de {when(retry)}
+                                </small>
+                              )}
+                              {state === "review" &&
+                                button(
+                                  "resolve_mail",
+                                  id,
+                                  "Cerrar incidencia",
+                                  "link",
+                                )}
+                            </div>
+                          ),
+                        )}
+                    </details>
+                  )}
                   {!c.cancelled && button("cancel", c.id, "Retirar", "link")}
                 </article>
               ))}
               <p className="hint">
-                La cola conserva entregas pendientes de proveedor. La aceptación
-                del relé no confirma la lectura.
+                Los totales incluyen todos los envíos. El detalle de correo
+                directo muestra hasta 150 registros de la temporada y prioriza
+                las incidencias. La aceptación del proveedor no confirma la
+                entrega en el buzón ni la lectura.
               </p>
             </>
           )}
@@ -352,6 +453,22 @@ export function MessagesPanel(props: PanelProps) {
           {mode === "publish" && (
             <>
               {pick("Destinatarios", "segment", groups)}
+              {pick(
+                "Correo electrónico",
+                "mail",
+                {
+                  none: "Sin correo electrónico",
+                  ...(s.sender ? { direct: "Resend · " + s.sender } : {}),
+                  relay: "Relé HTTPS del servidor",
+                },
+                "none",
+              )}
+              {s.sender && (
+                <small>
+                  Resend enviará un correo individual a cada destinatario que lo
+                  haya autorizado. Se aplican las condiciones de tu proveedor.
+                </small>
+              )}
               {input(
                 "Programar para · vacío para ahora",
                 "due",
@@ -369,14 +486,16 @@ export function MessagesPanel(props: PanelProps) {
           )}
           {["publish", "preferences"].includes(mode) && (
             <>
-              {Object.entries(channels).map(([k, label]) =>
-                check(
-                  label,
-                  "channels",
-                  mode === "publish" ? k === "inbox" : pref.includes(k),
-                  k,
-                ),
-              )}
+              {Object.entries(channels)
+                .filter(([k]) => mode !== "publish" || k !== "email")
+                .map(([k, label]) =>
+                  check(
+                    label,
+                    "channels",
+                    mode === "publish" ? k === "inbox" : pref.includes(k),
+                    k,
+                  ),
+                )}
               {mode === "preferences" && (
                 <>
                   {input(
@@ -392,6 +511,26 @@ export function MessagesPanel(props: PanelProps) {
                   </p>
                 </>
               )}
+            </>
+          )}
+          {mode === "resolve_mail" && (
+            <>
+              <p>
+                Contrasta el identificador de envío con Resend antes de cerrar
+                la incidencia. El cierre queda registrado y no reenvía el
+                correo.
+              </p>
+              <small style={{ overflowWrap: "anywhere" }}>{key}</small>
+              <label>
+                Resolución
+                <input
+                  name="note"
+                  minLength={5}
+                  maxLength={120}
+                  required
+                  placeholder="Resultado de la revisión"
+                />
+              </label>
             </>
           )}
           {mode === "cancel" && (

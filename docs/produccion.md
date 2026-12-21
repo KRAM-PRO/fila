@@ -1,4 +1,4 @@
-# Servicios de producción · Filà 0.15.7 Beta
+# Servicios de producción · Filà 0.15.8 Beta
 
 [Despliegue en Linux](linux.md) · [Domiciliaciones, Caja Rural y conciliación](bancos.md)
 
@@ -12,7 +12,7 @@ Abre **Configuración** en la temporada activa con una cuenta que pueda modifica
 2. En **Diseño y textos** elige la tipografía, el fondo y un mensaje breve. La bienvenida aparece en la vista inicial al entrar en la cábila y en la tienda de invitados. Es un texto público. Evita datos privados.
 3. En **Carnet de socio** elige el motivo del carnet web, el título y un color. **Vincular al principal** permite que el carnet adopte los futuros cambios de color de la cábila. El título y el color se incluyen en los nuevos pases de Apple y Google Wallet. Los pases que ya se guardaron en el teléfono pueden necesitar una nueva emisión.
 4. En **Documentos y comunicaciones**, selecciona **Ticket**, **Correo** o **Informe** en la vista previa. El pie del ticket se imprime en ventas, monederos de invitados y entradas, tanto en el navegador como al exportar a ESC/POS. El texto se añade a la impresión actual, también al reimprimir un ticket antiguo. El encabezado del informe se muestra en **Asamblea**.
-5. La firma de correo se incorpora al cuerpo del mensaje cuando el relé recoge una campaña de correo. Para evitar firmas duplicadas, retira primero la firma de las plantillas existentes. Los demás canales conservan el mensaje original.
+5. La firma de correo se incorpora al cuerpo del mensaje cuando el proceso de envíos recoge una campaña de correo. Para evitar firmas duplicadas, retira primero la firma de las plantillas existentes. Los demás canales conservan el mensaje original.
 6. Pulsa **Guardar cambios** para aplicar los ajustes de todas las pestañas. **Deshacer** recupera los últimos valores guardados. Si otra persona ha modificado la configuración mientras editabas, recarga la página y vuelve a aplicar tus cambios.
 
 ### Dominio de entrada opcional
@@ -158,11 +158,43 @@ Reinicia Filà. El titular puede solicitar el pase desde su carnet. El servidor 
 
 ## Correo, SMS, WhatsApp y avisos de Wallet
 
-El buzón de Filà es interno. Para los canales externos configura un relé HTTPS de tu organización que conozca los proveedores y pueda entregar el mensaje. La aceptación del relé queda registrada por separado de la entrega al destinatario.
+El buzón de Filà es interno. Para las campañas por correo puedes habilitar Resend, un relé HTTPS propio o ambos. SMS, WhatsApp Business y las actualizaciones de Wallet utilizan el relé. Cada destinatario elige sus canales en **Comunicaciones → Preferencias**. El canal externo empieza desactivado para el usuario.
 
-1. Prepara dos archivos propiedad de `root` con permisos `0600`. En `/etc/fila/cola.env` guarda `FILA_RELAY_KEY`, una clave aleatoria de al menos 32 caracteres compartida por la API y el trabajador local. En `/etc/fila/canales.env` guarda `FILA_RELAY_URL` con la URL HTTPS del relé y `FILA_RELAY_TOKEN` con su token privado. Utiliza una asignación por línea.
-2. El relé recibe POST JSON con `id`, `org`, `channel`, `to`, `title` y `body`. Admite los canales `email`, `sms`, `whatsapp` y `wallet`. En Wallet el destino es `cabila:numeroSocio`. El relé debe resolver el pase correspondiente. Autentica la cabecera `Authorization: Bearer` y evita reenvíos con `Idempotency-Key`. Responde con 2xx tras aceptar el mensaje de forma duradera.
-3. Instala el trabajador y activa el temporizador **cuando estés listo para enviar los mensajes pendientes**.
+### Preparar el servidor de comunicaciones
+
+Configura el dominio HTTPS y crea dos archivos privados propiedad de `root` con modo `0600`. Si ya existen, conserva su contenido y edítalos con `sudoedit`. Usa una variable por línea. Mantén todas las claves fuera del repositorio y de la aplicación web.
+
+| Archivo | Qué contiene |
+|---|---|
+| `/etc/fila/cola.env` | `FILA_RELAY_KEY` con una clave aleatoria de al menos 32 caracteres compartida por el servidor y el proceso de envíos. Puede incluir la lista de remitentes autorizados. |
+| `/etc/fila/canales.env` | Credenciales del proveedor de correo o del relé. Solo las necesita el proceso de envíos. |
+
+Mantén la ruta `/api/relay` restringida a la interfaz local. La plantilla de Nginx la bloquea para los visitantes.
+
+### Correo directo con Resend
+
+1. Utiliza una cuenta de [Resend con dominio verificado](https://resend.com/docs/dashboard/domains/introduction) y una [clave con permiso de envío](https://resend.com/docs/dashboard/api-keys/introduction). Elige un remitente que pertenezca al dominio autorizado. Los mensajes consumen la cuota de esa cuenta.
+2. En `/etc/fila/cola.env` incluye el identificador de cada cábila autorizada y su dirección de salida. Sustituye la clave y los datos de ejemplo. Conserva las comillas simples alrededor del objeto JSON para systemd.
+
+```ini
+FILA_RELAY_KEY=<clave-aleatoria-compartida>
+FILA_RESEND_SENDERS='{"la-estrella":"avisos@estrella.ejemplo.es","la-torre":"junta@torre.ejemplo.es"}'
+```
+
+3. En `/etc/fila/canales.env` añade `FILA_RESEND_KEY=<clave-de-envio>`. El proceso usa una cuenta para la instalación. La clave debe permitir enviar desde los dominios asignados. Si cada cábila necesita una cuenta independiente, utiliza un relé con selección de proveedor por entidad o instalaciones separadas.
+4. Activa el proceso de envíos siguiendo los pasos de abajo. En **Comunicaciones → Comunicados → Redactar** elige la audiencia y selecciona **Resend** en **Correo electrónico**. La selección inicial es **Sin correo electrónico**. Los demás canales se eligen por separado. Publicar una campaña o activar el temporizador con mensajes en cola puede iniciar envíos reales.
+
+Cada correo va a una única cuenta con el canal autorizado. Filà envía texto sin formato, añade la firma configurada y excluye las fichas de menores del envío externo. Una campaña conserva el remitente elegido. Los correos que estaban en cola para el relé siguen por el relé. Si vas a cambiar el remitente, revisa antes las campañas automáticas y programadas.
+
+### Relé HTTPS del operador
+
+En `/etc/fila/canales.env` añade `FILA_RELAY_URL` con la URL HTTPS del relé y `FILA_RELAY_TOKEN` con su token privado. Omite las dos variables si solo usas Resend.
+
+El relé recibe POST JSON con `id`, `org`, `channel`, `to`, `title` y `body`. Admite los canales `email`, `sms`, `whatsapp` y `wallet`. En Wallet el destino es `cabila:numeroSocio`. El relé debe resolver el pase correspondiente. Autentica la cabecera `Authorization: Bearer` y evita reenvíos con `Idempotency-Key`. Responde con 2xx tras aceptar el mensaje de forma duradera.
+
+### Activar los envíos
+
+Instala el servicio y activa el temporizador **cuando estés listo para enviar los mensajes pendientes**.
 
 ```sh
 sudo install -m 0644 /opt/fila/fila-canales.service /opt/fila/fila-canales.timer /etc/systemd/system/
@@ -172,6 +204,16 @@ sudo systemctl enable --now fila-canales.timer
 ```
 
 El trabajador consulta hasta 100 mensajes por ejecución. El temporizador programa otra ejecución un minuto después de terminar. Para detener los envíos usa `sudo systemctl stop fila-canales.timer fila-canales.service`. Para retirarlo de forma persistente, deshabilita también el temporizador.
+
+### Revisar incidencias
+
+En **Comunicaciones → Comunicados** los totales incluyen todos los destinatarios. **Seguimiento del correo** detalla hasta 150 registros de la temporada, dando prioridad a las incidencias. La aceptación de Resend incluye la referencia de la petición. Para saber si llegó al buzón, consulta el estado de ese correo en el proveedor.
+
+- Un fallo de conexión o de servicio permite reintentos. Filà espera al menos cinco minutos y pausa el canal ante límites de la cuenta. Cada mensaje admite hasta 12 intentos dentro de 23 horas. Se utiliza la misma [clave de idempotencia de Resend](https://resend.com/docs/dashboard/emails/idempotency-keys) en todos ellos.
+- Una dirección no admitida, un cambio en el contenido durante un reintento o una respuesta ambigua pueden exigir revisión manual. Revisa primero la referencia en el proveedor. En Filà pulsa **Cerrar incidencia** y escribe una justificación sin datos sensibles. El cierre deja constancia de la revisión y conserva el registro sin reenviar el mensaje.
+- Cuando se retira una campaña se cancelan los envíos que siguen en cola. Los mensajes en curso o aceptados pueden llegar al destinatario.
+
+Consulta la documentación del proveedor sobre [envío individual](https://resend.com/docs/api-reference/emails/send-email), [límites](https://resend.com/docs/api-reference/rate-limit) y [errores](https://resend.com/docs/api-reference/errors).
 
 ## Lectores, tickets y justificantes
 

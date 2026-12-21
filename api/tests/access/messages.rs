@@ -110,3 +110,52 @@ async fn inbox_poll_never_extends_idle_time() {
         .unwrap();
     call(&a, &path, "soc", Value::Null, 403).await;
 }
+
+#[tokio::test]
+async fn direct_routes_need_a_provisioned_organisation_and_a_review_is_audited() {
+    let (a, p) = setup().await;
+    let mut untrusted = publish("socio", 0);
+    untrusted["sender"] = json!("aviso@otro.example");
+    change(&a, "admin", untrusted, 422).await;
+    change(
+        &a,
+        "soc",
+        json!({"action":"preferences","channels":["email"],"phone":""}),
+        200,
+    )
+    .await;
+    change(&a, "admin", publish("socio", 0), 200).await;
+    let mail: String =
+        sqlx::query_scalar("SELECT id FROM delivery WHERE uid='soc' AND channel='email'")
+            .fetch_one(&p)
+            .await
+            .unwrap();
+    let review = json!({"action":"resolve_mail","id":mail,"note":"Se ha revisado con el emisor"});
+    change(&a, "admin", review.clone(), 422).await;
+    sqlx::query("UPDATE campaign SET sender='avisos@fila.example'")
+        .execute(&p)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE delivery SET tries=1,status='review', mail_issue='invalid' WHERE id=$1")
+        .bind(&mail)
+        .execute(&p)
+        .await
+        .unwrap();
+    assert!(read(&a, "soc").await["messages"]["mail"].is_null());
+    change(&a, "soc", review.clone(), 403).await;
+    change(&a, "admin", review.clone(), 200).await;
+    change(&a, "admin", review, 422).await;
+    let statuses: (String, i64) = sqlx::query_as("SELECT status,tries FROM delivery WHERE id=$1")
+        .bind(&mail)
+        .fetch_one(&p)
+        .await
+        .unwrap();
+    assert_eq!(statuses, ("reviewed".into(), 1));
+    let n: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM access_event WHERE org='lluna' AND action LIKE 'Correo revisado%'",
+    )
+    .fetch_one(&p)
+    .await
+    .unwrap();
+    assert_eq!(n, 1);
+}
