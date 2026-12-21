@@ -1,11 +1,34 @@
+export type Who = {
+  uid: string;
+  email: string;
+  name: string;
+  root: boolean;
+  terminal: boolean;
+};
+export type Rights = {
+  admin: boolean;
+  catalog: boolean;
+  settings: boolean;
+  enrol: boolean;
+  cash: boolean;
+  bar: boolean;
+  wallet: boolean;
+  gate: boolean;
+  kitchen: boolean;
+  guest: boolean;
+  roles: string[];
+  member: number;
+};
 export type Org = {
+  rights: Rights;
+  years: number[];
   org: string;
   label: string;
   accent: string;
   emblem: string;
   revision: string;
 };
-export type Index = { orgs: Org[]; current: number; years: number[] };
+export type Index = { orgs: Org[]; current: number; user: Who };
 export type Member = {
   id: number;
   household: number;
@@ -43,6 +66,7 @@ export type Season = {
   methods: string;
 };
 export type Data = {
+  rights: Rights;
   season: Season;
   members: Member[];
   fees: Fee[];
@@ -86,12 +110,16 @@ export async function api<T>(url: string, body?: object): Promise<T> {
     ...(body
       ? {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-fila-client": "web",
+          },
           body: JSON.stringify(body),
         }
       : {}),
   });
   if (!res.ok) {
+    if (res.status === 401) window.dispatchEvent(new Event("fila-logout"));
     const data = await res.json().catch(() => ({}));
     throw Error(
       data.error ||

@@ -1,0 +1,16 @@
+# Componentes de terceros
+
+La licencia de Filà se aplica a los materiales propios. Las dependencias se descargan por separado y mantienen sus condiciones. Los archivos [Cargo.lock](../Cargo.lock) y [package-lock.json](../web/package-lock.json) fijan las versiones directas y transitivas.
+
+| Componente | Licencia declarada por el paquete |
+|---|---|
+| Axum, Tokio, totp-rs y Tower | MIT |
+| Argon2, base64, chacha20poly1305, image, rand, resvg, roxmltree, Serde, serde_json, sha2, SQLx, time y uuid | MIT o Apache-2.0 |
+| webauthn-rs y sus módulos de autenticación | MPL-2.0 |
+| Next.js, React y React DOM | MIT |
+| jsQR | Apache-2.0 |
+| qrcode.react | ISC |
+| Lucide React | ISC, con partes de Feather bajo MIT |
+| Manrope mediante Fontsource | OFL-1.1 |
+
+Los [avisos de Lucide y Feather](../web/public/licencias/lucide.txt) y la [licencia de Manrope](../web/public/licencias/manrope.txt) acompañan a los recursos que recibe el navegador. El código de [webauthn-rs 0.5.5](https://crates.io/crates/webauthn-rs/0.5.5) se utiliza sin cambios. Al distribuir una compilación, revisa los avisos y obligaciones de todas las dependencias incluidas para la plataforma de destino.

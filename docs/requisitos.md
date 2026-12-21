@@ -1,6 +1,6 @@
 # Filà · Especificación inicial
 
-**Estado** · 45 decisiones de producto y arquitectura. Desarrollo pendiente de inicio.
+**Estado** · 45 decisiones de producto y arquitectura. La demo local alcanza la fase 3. El [README](../README.md) detalla lo que ya se puede probar y las integraciones pendientes.
 
 Filà permitirá a varias cábilas, comparsas y asociaciones gestionar socios y familias, cobrar cuotas y utilizar puntos en barras y eventos. Cada organización tendrá sus propios datos, permisos e identidad visual. El equipo central de Filà administrará la plataforma.
 
@@ -110,7 +110,7 @@ Filà permitirá a varias cábilas, comparsas y asociaciones gestionar socios y 
 
 ## Primera demostración
 
-Se han propuesto **3 cábilas, 3 temporadas y 500 socios ficticios en total**. La demo incluirá familias, cobros parciales y devueltos, extractos bancarios simulados, recetas, stock, proveedores, ventas, turnos, eventos, invitados y estadísticas. Los ejemplos se incorporarán conforme se desarrolle cada módulo.
+Se han incluido **3 cábilas, 3 temporadas y 500 socios ficticios en total**. La demo incluirá familias, cobros parciales y devueltos, extractos bancarios simulados, recetas, stock, proveedores, ventas, turnos, eventos, invitados y estadísticas. Los ejemplos se incorporarán conforme se desarrolle cada módulo.
 
 ### Valores iniciales propuestos para las pruebas
 

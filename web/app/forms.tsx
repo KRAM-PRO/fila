@@ -332,6 +332,7 @@ export function Product({ save, item, busy }: Props & { item: Item }) {
 }
 export function Wallet({
   org,
+  canPay,
   member,
   fee,
   members,
@@ -341,6 +342,7 @@ export function Wallet({
   archived,
 }: {
   org: Org;
+  canPay: boolean;
   member: Member;
   fee: Fee;
   members: Member[];
@@ -357,13 +359,13 @@ export function Wallet({
       <div className="panels wallet">
         <section className="card padding stack">
           {choose(
-            members,
+            members.filter((m) => !!m.pass),
             member,
             (n) => {
               setPerson(n);
               copy(false);
             },
-            "Simular vista del socio",
+            "Carnet de socio",
           )}
           <div className="pass">
             <Scene />
@@ -414,7 +416,7 @@ export function Wallet({
             {fee.award} puntos{" "}
             {done ? "asignados" : "bloqueados hasta completar la cuota"}
           </div>
-          {!archived && !done && (
+          {canPay && !archived && !done && (
             <button className="primary" onClick={() => pay(member)}>
               Simular pago · {money(fee.due - fee.paid)}
             </button>
@@ -434,11 +436,13 @@ export function Wallet({
   );
 }
 export function Items({
+  guest = false,
   items,
   edit,
   cart,
 }: {
   items: Item[];
+  guest?: boolean;
   edit?: (i: Item) => void;
   cart?: Record<string, number>;
 }) {
@@ -473,7 +477,8 @@ export function Items({
             </div>
             <strong>{i.label}</strong>
             <small>
-              {i.category} · {i.stock} uds.
+              {i.category} ·{" "}
+              {guest ? (i.stock ? "Disponible" : "Agotado") : i.stock + " uds."}
             </small>
             <b>{i.cost} pt</b>
           </button>
@@ -539,9 +544,7 @@ function Scanner({ onRead }: { onRead: (token: string) => void }) {
     };
   }, []);
   return error ? (
-    <p className="hint">
-      Cámara no disponible. Pega el código o usa un carnet de prueba.
-    </p>
+    <p className="hint">Cámara no disponible. Pega el código de un carnet.</p>
   ) : (
     <video ref={video} muted playsInline />
   );
@@ -579,7 +582,7 @@ export function Bar({
       ? "Venta de alcohol bloqueada para menores."
       : f && f.balance < cost
         ? "Puntos insuficientes."
-        : pass && !m
+        : members.length > 0 && pass && !m
           ? "QR desconocido."
           : "";
   async function charge(e: FormEvent) {
@@ -664,18 +667,20 @@ export function Bar({
               value={pass}
               onChange={(e) => token(e.target.value)}
             />
-            <Select
-              label="Usar carnet de prueba"
-              value={m?.pass || ""}
-              onChange={token}
-            >
-              <option value="">Usar carnet de prueba</option>
-              {members.map((p) => (
-                <option value={p.pass} key={p.id}>
-                  {memberLabel(p)}
-                </option>
-              ))}
-            </Select>
+            {members.length > 0 && (
+              <Select
+                label="Usar carnet de prueba"
+                value={m?.pass || ""}
+                onChange={token}
+              >
+                <option value="">Usar carnet de prueba</option>
+                {members.map((p) => (
+                  <option value={p.pass} key={p.id}>
+                    {memberLabel(p)}
+                  </option>
+                ))}
+              </Select>
+            )}
             {m && f && (
               <div className="note">
                 {m.fullname} · {f.balance} pt {m.minor ? "· Menor" : ""}
@@ -683,7 +688,7 @@ export function Bar({
             )}
             {restriction && <div className="error">{restriction}</div>}
             <button
-              disabled={!m || !cost || !!restriction || busy}
+              disabled={!pass || !cost || !!restriction || busy}
               className="primary"
             >
               <ScanLine size={18} />

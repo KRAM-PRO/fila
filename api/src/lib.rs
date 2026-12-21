@@ -1,3 +1,4 @@
+pub mod auth;
 mod brand;
 pub mod seed;
 mod write;
@@ -59,12 +60,15 @@ pub async fn init(url: &str) -> Result<AnyPool, Box<dyn std::error::Error>> {
 }
 
 pub fn app(pool: AnyPool) -> Router {
+    app_with_vault(pool, auth::Vault::temporary())
+}
+pub fn app_with_vault(pool: AnyPool, vault: auth::Vault) -> Router {
     Router::new()
         .route(
             "/api/health",
             get(|| async { Json(json!({"status":"ok","mode":"demo"})) }),
         )
-        .route("/api/demo", get(index))
+        .route("/api/demo", get(auth::team::index))
         .route(
             "/api/demo/icon/preview",
             axum::routing::post(brand::preview),
@@ -73,6 +77,9 @@ pub fn app(pool: AnyPool) -> Router {
         .route("/api/demo/{org}/manifest.webmanifest", get(brand::manifest))
         .route("/api/demo/{org}/{yr}", get(summary).post(write::change))
         .layer(axum::extract::DefaultBodyLimit::max(brand::MAX_UPLOAD))
+        .merge(auth::routes())
+        .layer(axum::middleware::from_fn(auth::guard))
+        .layer(axum::Extension(vault))
         .with_state(pool)
 }
 
@@ -127,56 +134,58 @@ struct Season {
 }
 
 const ORG_SELECT: &str = "SELECT o.org, o.label, o.accent, o.emblem, COALESCE(i.revision,'') AS revision FROM demo_org o LEFT JOIN demo_icon i ON i.org=o.org";
-async fn index(State(pool): State<AnyPool>) -> Output {
-    let orgs = sqlx::query_as::<_, Org>(&format!(
-        "{ORG_SELECT} ORDER BY CASE o.org WHEN 'lluna' THEN 0 ELSE 1 END,o.label"
-    ))
-    .fetch_all(&pool)
-    .await?;
-    let years =
-        sqlx::query_scalar::<_, i64>("SELECT DISTINCT yr FROM demo_season ORDER BY yr DESC")
-            .fetch_all(&pool)
-            .await?;
-    Ok(Json(
-        json!({"orgs":orgs,"years":years,"current":seed::current()}),
-    ))
-}
-
-async fn summary(State(pool): State<AnyPool>, Path((org, yr)): Path<(String, i64)>) -> Output {
+async fn summary(
+    State(pool): State<AnyPool>,
+    h: axum::http::HeaderMap,
+    Path((org, yr)): Path<(String, i64)>,
+) -> Output {
+    let u = auth::user(&pool, &h).await?;
     let mut tx = pool.begin().await?;
     if tx.backend_name() == "PostgreSQL" {
         sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             .execute(&mut *tx)
             .await?;
     }
+    let r = auth::team::scope(&mut tx, &u, &org).await?;
     let season = sqlx::query_as::<_, Season>("SELECT * FROM demo_season WHERE org=$1 AND yr=$2")
         .bind(&org)
         .bind(yr)
         .fetch_one(&mut *tx)
         .await?;
-    let members=sqlx::query_as::<_,Member>("SELECT m.* FROM demo_member m JOIN demo_fee f ON f.org=m.org AND f.household=m.household WHERE m.org=$1 AND f.yr=$2 ORDER BY m.id").bind(&org).bind(yr).fetch_all(&mut *tx).await?;
-    let fees = sqlx::query_as::<_, Fee>(
-        "SELECT * FROM demo_fee WHERE org=$1 AND yr=$2 ORDER BY household",
-    )
-    .bind(&org)
-    .bind(yr)
-    .fetch_all(&mut *tx)
-    .await?;
-    let items =
-        sqlx::query_as::<_, Item>("SELECT * FROM demo_item WHERE org=$1 AND yr=$2 ORDER BY label")
-            .bind(&org)
-            .bind(yr)
-            .fetch_all(&mut *tx)
-            .await?;
-    let entries = sqlx::query_as::<_, Entry>(
-        "SELECT * FROM demo_entry WHERE org=$1 AND yr=$2 ORDER BY instant DESC,request_id",
-    )
-    .bind(&org)
-    .bind(yr)
-    .fetch_all(&mut *tx)
-    .await?;
+    let general = r.admin || r.cash;
+    let mut members = vec![];
+    let mut fees = vec![];
+    let mut entries = vec![];
+    let mut items = vec![];
+    if general || r.wallet {
+        let own = if general { 0 } else { r.member };
+        members=sqlx::query_as::<_,Member>("SELECT m.* FROM demo_member m JOIN demo_fee f ON f.org=m.org AND f.household=m.household WHERE m.org=$1 AND f.yr=$2 AND ($3=0 OR m.household=(SELECT household FROM demo_member WHERE org=$1 AND id=$3)) ORDER BY m.id").bind(&org).bind(yr).bind(own).fetch_all(&mut *tx).await?;
+        if !r.admin {
+            for m in &mut members {
+                if !r.wallet || m.id != r.member && !(r.member == m.household && m.minor != 0) {
+                    m.pass.clear();
+                }
+            }
+        }
+        fees=sqlx::query_as::<_,Fee>("SELECT * FROM demo_fee WHERE org=$1 AND yr=$2 AND ($3=0 OR household=(SELECT household FROM demo_member WHERE org=$1 AND id=$3)) ORDER BY household").bind(&org).bind(yr).bind(own).fetch_all(&mut *tx).await?;
+        entries=sqlx::query_as::<_,Entry>("SELECT e.* FROM demo_entry e JOIN demo_member m ON m.org=e.org AND m.id=e.member_id WHERE e.org=$1 AND e.yr=$2 AND ($3=0 OR m.household=(SELECT household FROM demo_member WHERE org=$1 AND id=$3)) AND ($4=1 OR e.cents>0 OR m.household=(SELECT household FROM demo_member WHERE org=$1 AND id=$5)) ORDER BY instant DESC,request_id").bind(&org).bind(yr).bind(own).bind(i64::from(r.admin||!r.cash)).bind(r.member).fetch_all(&mut *tx).await?;
+    }
+    if r.catalog || r.bar || r.kitchen || r.guest {
+        items = sqlx::query_as::<_, Item>(
+            "SELECT * FROM demo_item WHERE org=$1 AND yr=$2 ORDER BY label",
+        )
+        .bind(&org)
+        .bind(yr)
+        .fetch_all(&mut *tx)
+        .await?;
+        if r.guest && !r.catalog && !r.bar && !r.kitchen {
+            for i in &mut items {
+                i.stock = i64::from(i.stock > 0)
+            }
+        }
+    }
     tx.commit().await?;
     Ok(Json(
-        json!({"season":season,"members":members,"fees":fees,"items":items,"entries":entries}),
+        json!({"season":season,"members":members,"fees":fees,"items":items,"entries":entries,"rights":r}),
     ))
 }

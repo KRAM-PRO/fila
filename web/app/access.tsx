@@ -1,0 +1,1312 @@
+import { useEffect, useRef, useState, FormEvent, ReactNode } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import {
+  ArrowRight,
+  ArrowLeft,
+  ShieldCheck,
+  Check,
+  LockKeyhole,
+  Eye,
+  EyeOff,
+  KeyRound,
+  LogOut,
+  Download,
+  Mail,
+  Monitor,
+  Trash2,
+  UserPlus,
+  PenLine,
+  Copy,
+  Shield,
+  ScanLine,
+  ShieldAlert,
+  Plus,
+} from "lucide-react";
+import { api, Org, Member, Who, memberLabel, when } from "./model";
+import { Modal } from "./common";
+import { Scene } from "./scene";
+import { ThemeButton } from "./branding";
+
+const labels: Record<string, string> = {
+  admin: "Administrador",
+  socio: "Socio",
+  camarero: "Camarero",
+  cajero: "Cajero",
+  acceso: "Control de acceso",
+  cocina: "Cocina",
+  invitado: "Invitado",
+};
+const permissions: Record<string, string> = {
+  catalog: "Productos y stock",
+  settings: "Configuración y cobros",
+  enrol: "Alta de socios en caja",
+};
+export const roleName = (r: string) => labels[r] || r;
+type Status = {
+  first: boolean;
+  active: boolean;
+  locked: boolean;
+  revision: string | null;
+};
+type Setup = { ticket: string; secret: string; uri: string };
+type LoginResult = { factor?: boolean; codes?: string[] };
+function message(e: unknown) {
+  return e instanceof Error
+    ? e.message
+    : "No se ha podido completar la operación.";
+}
+function ErrorText({ text }: { text: string }) {
+  return text ? (
+    <div className="error" role="alert">
+      <ShieldAlert size={18} />
+      {text}
+    </div>
+  ) : null;
+}
+function Password({
+  title = "Contraseña",
+  value,
+  set,
+  fresh = false,
+}: {
+  title?: string;
+  value: string;
+  set: (v: string) => void;
+  fresh?: boolean;
+}) {
+  const [show, reveal] = useState(false);
+  return (
+    <label>
+      {title}
+      <div className="pw">
+        <input
+          type={show ? "text" : "password"}
+          required
+          minLength={fresh ? 12 : 1}
+          value={value}
+          onChange={(e) => set(e.target.value)}
+          placeholder={fresh ? "Mínimo 12 caracteres" : "Tu contraseña"}
+          autoComplete={fresh ? "new-password" : "current-password"}
+        />
+        <button
+          type="button"
+          aria-label={show ? "Ocultar contraseña" : "Ver contraseña"}
+          onClick={() => reveal(!show)}
+        >
+          {show ? <EyeOff size={17} /> : <Eye size={17} />}
+        </button>
+      </div>
+    </label>
+  );
+}
+function Factor({
+  setup,
+  code,
+  set,
+}: {
+  setup?: Setup;
+  code: string;
+  set: (v: string) => void;
+}) {
+  return (
+    <>
+      {setup && (
+        <>
+          <p className="hint">
+            Escanea este QR con tu aplicación de autenticación y escribe el
+            código de seis cifras.
+          </p>
+          <div className="setup-code">
+            <QRCodeSVG size={168} value={setup.uri} />
+          </div>
+          <details>
+            <summary>Introducir la clave manualmente</summary>
+            <code>{setup.secret}</code>
+          </details>
+        </>
+      )}
+      <label>
+        {setup
+          ? "Código de verificación"
+          : "Código del autenticador o de recuperación"}
+        <input
+          autoComplete="one-time-code"
+          value={code}
+          required
+          minLength={6}
+          placeholder="000000"
+          onChange={(e) => set(e.target.value.trim())}
+        />
+      </label>
+    </>
+  );
+}
+function Codes({ codes, done }: { codes: string[]; done: () => void }) {
+  const [saved, check] = useState(false);
+  return (
+    <div className="stack">
+      <h2>Códigos de recuperación</h2>
+      <p className="hint">
+        Guárdalos fuera de Filà. Cada código sustituye al autenticador una sola
+        vez. No volverán a mostrarse.
+      </p>
+      <div className="recovery">
+        {codes.map((c) => (
+          <code key={c}>{c}</code>
+        ))}
+      </div>
+      <a
+        className="link row"
+        href={
+          "data:text/plain;charset=utf-8," +
+          encodeURIComponent(codes.join("\n"))
+        }
+        download="fila-recuperacion.txt"
+      >
+        <Download size={16} /> Guardar códigos
+      </a>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={saved}
+          onChange={(e) => check(e.target.checked)}
+        />
+        Los he guardado en un lugar seguro
+      </label>
+      <button className="primary" disabled={!saved} onClick={done}>
+        Continuar <ArrowRight size={17} />
+      </button>
+    </div>
+  );
+}
+type KeyStart = {
+  ticket: string;
+  options: { publicKey: unknown };
+  factor?: boolean;
+};
+type KeyClient = {
+  parseRequestOptionsFromJSON?: (
+    o: unknown,
+  ) => PublicKeyCredentialRequestOptions;
+  parseCreationOptionsFromJSON?: (
+    o: unknown,
+  ) => PublicKeyCredentialCreationOptions;
+};
+const keySupport = () =>
+  typeof PublicKeyCredential !== "undefined" &&
+  location.hostname === "localhost" &&
+  !!(PublicKeyCredential as KeyClient).parseRequestOptionsFromJSON;
+async function keyLogin(email: string) {
+  const key = await api<KeyStart>("/api/auth/key", { action: "start", email });
+  const c = await navigator.credentials.get({
+    publicKey: (PublicKeyCredential as KeyClient).parseRequestOptionsFromJSON!(
+      key.options.publicKey,
+    ),
+  });
+  if (!c) throw Error("Se ha cancelado la lectura de la llave.");
+  return {
+    action: "finish",
+    credential: c,
+    ticket: key.ticket,
+    factor: key.factor,
+  };
+}
+export function syncTabs() {
+  if (typeof BroadcastChannel === "undefined") return;
+  const channel = new BroadcastChannel("fila-session");
+  channel.postMessage("session");
+  channel.close();
+}
+export async function logout() {
+  await api("/api/auth/logout", {});
+  syncTabs();
+  location.reload();
+}
+export function Gate({ children }: { children: ReactNode }) {
+  const [s, set] = useState<Status>(),
+    [error, err] = useState(""),
+    [invite, setInvite] = useState(""),
+    [pending, wait] = useState(false);
+  const checked = useRef(false);
+  useEffect(() => {
+    if (!checked.current) {
+      const inv = new URLSearchParams(location.hash.slice(1)).get("invite");
+      if (inv) {
+        setInvite(inv);
+        history.replaceState(
+          history.state,
+          "",
+          location.pathname + location.search,
+        );
+      }
+      checked.current = true;
+    }
+    async function check() {
+      try {
+        set(await api<Status>("/api/auth/status"));
+      } catch {
+        err("No se pudo contactar con el servidor local de Filà.");
+      }
+    }
+    check();
+    const abort = () => {
+      set(undefined);
+      check();
+    };
+    window.addEventListener("fila-logout", abort);
+    const channel =
+      typeof BroadcastChannel === "undefined"
+        ? null
+        : new BroadcastChannel("fila-session");
+    if (channel) channel.onmessage = abort;
+    return () => {
+      window.removeEventListener("fila-logout", abort);
+      channel?.close();
+    };
+  }, []);
+  useEffect(() => {
+    if (!s?.active) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function reset() {
+      clearTimeout(timer);
+      timer = setTimeout(() => location.reload(), 1800000);
+    }
+    reset();
+    const verify = async () => {
+      if (!document.hidden) {
+        const r = await api<Status>("/api/auth/status").catch(() => null);
+        if (r && !r.active) set(r);
+        else if (r && r.revision !== s?.revision) location.reload();
+      }
+    };
+    const tick = setInterval(verify, 45000);
+    document.addEventListener("visibilitychange", verify);
+    window.addEventListener("pointerdown", reset);
+    window.addEventListener("keydown", reset);
+    return () => {
+      clearTimeout(timer);
+      clearInterval(tick);
+      document.removeEventListener("visibilitychange", verify);
+      window.removeEventListener("pointerdown", reset);
+      window.removeEventListener("keydown", reset);
+    };
+  }, [s?.active, s?.revision]);
+  if (!s)
+    return (
+      <main className="loading">
+        <img src="/fila.svg" width={52} alt="Filà" />
+        <h2>{error || "Abriendo Filà…"}</h2>
+        {error && (
+          <button className="primary" onClick={() => location.reload()}>
+            Reintentar
+          </button>
+        )}
+      </main>
+    );
+  if (s.active && !invite) return children;
+  const join = async () => {
+    wait(true);
+    try {
+      await api("/api/invitations", { invitation: invite });
+      location.href = "/";
+    } catch (e) {
+      err(message(e));
+      wait(false);
+    }
+  };
+  return (
+    <div className="auth-page">
+      <div className="welcome">
+        <div className="welcome-brand">
+          <img src="/fila.svg" width={45} alt="" />
+          Filà
+        </div>
+        <div className="welcome-text">
+          <span className="tagline">CÁBILAS Y COMPARSAS</span>
+          <h1>
+            Tu gente.
+            <br />
+            Tu fiesta.
+          </h1>
+          <p>Socios, cuotas y consumiciones en un solo lugar.</p>
+        </div>
+        <Scene />
+      </div>
+      <div className="auth-right">
+        <div className="auth-top">
+          <span>
+            <img src="/fila.svg" width={30} alt="" />
+            Filà
+          </span>
+          <ThemeButton />
+        </div>
+        {s.active ? (
+          <div className="login-card stack">
+            <h1>Invitación a una cábila</h1>
+            <p className="hint">
+              Acepta la invitación con la cuenta del correo al que va dirigida.
+            </p>
+            <ErrorText text={error} />
+            <button className="primary" onClick={join} disabled={pending}>
+              Aceptar invitación
+            </button>
+            <button onClick={() => setInvite("")}>Volver</button>
+          </div>
+        ) : (
+          <Login status={s} invite={invite} />
+        )}
+        <small className="auth-footer">
+          <LockKeyhole size={13} />
+          Entorno local · Datos de demostración
+        </small>
+      </div>
+    </div>
+  );
+}
+function Login({ status, invite }: { status: Status; invite: string }) {
+  const [mode, change] = useState(
+    status.first
+      ? "setup"
+      : status.locked
+        ? "pin"
+        : invite
+          ? "register"
+          : "login",
+  );
+  const [email, mail] = useState(""),
+    [name, setName] = useState(""),
+    [password, setPassword] = useState(""),
+    [code, setCode] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const [factor, need] = useState(false),
+    [setup, pair] = useState<Setup>(),
+    [codes, saveCodes] = useState<string[]>(),
+    [key, setKey] = useState<Awaited<ReturnType<typeof keyLogin>>>();
+  const first = mode === "setup",
+    register = mode === "register",
+    pin = mode === "pin",
+    fresh = first || register;
+  function back() {
+    setCode("");
+    setError("");
+    pair(undefined);
+    setKey(undefined);
+    need(false);
+  }
+  async function submit(e: FormEvent, viaKey = false) {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      if (first && !setup) {
+        pair(await api<Setup>("/api/auth/start", { email }));
+        return;
+      }
+      let body: LoginResult;
+      if (viaKey || key) {
+        const result = key || (await keyLogin(email));
+        if (result.factor && !code) {
+          setKey(result);
+          need(true);
+          return;
+        }
+        body = await api("/api/auth/key", { ...result, code });
+      } else if (pin) body = await api("/api/auth/pin", { email, pin: code });
+      else if (fresh)
+        body = await api("/api/auth/register", {
+          email,
+          name,
+          password,
+          code,
+          ticket: setup?.ticket || "",
+          invitation: invite,
+        });
+      else body = await api("/api/auth/login", { email, password, code });
+      if (body.factor) {
+        need(true);
+        return;
+      }
+      syncTabs();
+      if (body.codes?.length) {
+        saveCodes(body.codes);
+        return;
+      }
+      if (invite && !fresh)
+        location.hash = "invite=" + encodeURIComponent(invite);
+      location.reload();
+    } catch (e) {
+      setError(message(e));
+      if (key) {
+        setKey(undefined);
+        need(false);
+        setCode("");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (codes)
+    return (
+      <div className="login-card">
+        <Codes codes={codes} done={() => location.reload()} />
+      </div>
+    );
+  return (
+    <form className="login-card" onSubmit={submit}>
+      <div className="access-symbol">
+        {pin ? <LockKeyhole /> : <ShieldCheck />}
+      </div>
+      <div>
+        <p className="kicker">
+          {first ? (setup ? "PASO 2 DE 2" : "PASO 1 DE 2") : "ACCESO A FILÀ"}
+        </p>
+        <h1>
+          {setup
+            ? "Activa el segundo factor"
+            : first
+              ? "Crea tu cuenta de administración"
+              : factor
+                ? "Verifica tu identidad"
+                : register
+                  ? "Acepta tu invitación"
+                  : pin
+                    ? "Terminal bloqueado"
+                    : "Iniciar sesión"}
+        </h1>
+        {!setup && !factor && (
+          <p className="hint">
+            {first
+              ? "Esta primera cuenta gestionará todas las cábilas. Necesitarás una aplicación de autenticación en el móvil."
+              : register
+                ? "Usa el correo asociado a tu invitación."
+                : pin
+                  ? "Identifícate con tu PIN de caja o barra."
+                  : "Accede con la cuenta que utilizas en tu cábila."}
+          </p>
+        )}
+      </div>
+      {factor || setup ? (
+        <Factor setup={setup} code={code} set={setCode} />
+      ) : (
+        <>
+          {fresh && (
+            <label>
+              Nombre y apellidos
+              <input
+                autoComplete="name"
+                minLength={2}
+                maxLength={90}
+                required
+                placeholder="Tu nombre"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+          )}
+          <label>
+            Correo electrónico
+            <input
+              autoComplete="username"
+              required
+              type="email"
+              placeholder="nombre@ejemplo.es"
+              value={email}
+              onChange={(e) => mail(e.target.value)}
+            />
+          </label>
+          {pin ? (
+            <label>
+              PIN de turno
+              <input
+                type="password"
+                autoComplete="off"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                required
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </label>
+          ) : (
+            <Password value={password} set={setPassword} fresh={fresh} />
+          )}
+        </>
+      )}
+      <ErrorText text={error} />
+      <button className="primary" disabled={busy}>
+        {busy
+          ? "Comprobando…"
+          : setup
+            ? "Crear cuenta"
+            : first
+              ? "Configurar segundo factor"
+              : register
+                ? "Crear cuenta y entrar"
+                : pin
+                  ? "Entrar al turno"
+                  : "Entrar"}
+        <ArrowRight size={17} />
+      </button>
+      {mode === "login" && !factor && keySupport() && (
+        <button
+          className="secondary"
+          type="button"
+          disabled={busy || !email}
+          onClick={(e) => submit(e, true)}
+        >
+          <KeyRound size={17} />
+          Entrar con una llave de acceso
+        </button>
+      )}
+      {(setup || factor) && (
+        <button type="button" className="link" onClick={back}>
+          <ArrowLeft size={16} />
+          Volver
+        </button>
+      )}
+      {invite && !factor && !first && (
+        <button
+          type="button"
+          className="link"
+          onClick={() => {
+            back();
+            change(register ? "login" : "register");
+          }}
+        >
+          {register ? "Ya tengo una cuenta" : "Crear cuenta con la invitación"}
+        </button>
+      )}
+      {pin && (
+        <button type="button" className="link" onClick={logout}>
+          Cerrar sesión del terminal
+        </button>
+      )}
+    </form>
+  );
+}
+
+export function Profile({ who, org }: { who: Who; org?: Org }) {
+  type Model = {
+    pin: boolean;
+    mfa: boolean;
+    sessions: {
+      current: boolean;
+      sid: string;
+      device: string;
+      created: number;
+      seen: number;
+    }[];
+    events: [string, number, string][];
+    passkeys: [string, number][];
+  };
+  const [data, set] = useState<Model>(),
+    [error, err] = useState(""),
+    [mode, choose] = useState(""),
+    [busy, wait] = useState(false);
+  const [password, current] = useState(""),
+    [value, entry] = useState(""),
+    [success, done] = useState(""),
+    [setup, pair] = useState<Setup>(),
+    [codes, backup] = useState<string[]>();
+  async function refresh() {
+    try {
+      set(await api<Model>("/api/auth/account"));
+    } catch (e) {
+      err(message(e));
+    }
+  }
+  useEffect(() => {
+    refresh();
+  }, []);
+  async function run(body: Record<string, string>) {
+    wait(true);
+    err("");
+    done("");
+    try {
+      if (body.action === "add-key") {
+        const start = await api<KeyStart>("/api/auth/key", {
+          action: "enrol",
+          password,
+        });
+        const credential = await navigator.credentials.create({
+          publicKey: (PublicKeyCredential as KeyClient)
+            .parseCreationOptionsFromJSON!(start.options.publicKey),
+        });
+        if (!credential) throw Error("Registro cancelado.");
+        await api("/api/auth/key", {
+          action: "save",
+          ticket: start.ticket,
+          credential,
+        });
+      } else if (body.action === "enable" && !setup) {
+        pair(await api<Setup>("/api/auth/start", { email: who.email }));
+        return;
+      } else {
+        const r = await api<LoginResult>("/api/auth/account", body);
+        if (r.codes?.length) backup(r.codes);
+      }
+      reset("");
+      done("Cambio guardado.");
+      await refresh();
+    } catch (e) {
+      err(message(e));
+      if (body.action === "enable") pair(undefined);
+    } finally {
+      wait(false);
+    }
+  }
+  function reset(m: string) {
+    choose(m);
+    current("");
+    entry("");
+    pair(undefined);
+    err("");
+    done("");
+  }
+  const options: Record<string, string> = {
+    password: "Cambiar contraseña",
+    enable: "Activar segundo factor",
+    pin: "Configurar PIN de turno",
+    "add-key": "Registrar llave de acceso",
+  };
+  if (codes)
+    return (
+      <section className="card padding">
+        <Codes codes={codes} done={() => backup(undefined)} />
+      </section>
+    );
+  return (
+    <div className="account-grid">
+      <section className="card padding stack">
+        <h2>{who.name}</h2>
+        <div className="hint">{who.email}</div>
+        {data && (
+          <div className="note row">
+            <Shield size={18} />
+            {data.mfa ? "Segundo factor activo" : "Acceso con contraseña"}
+          </div>
+        )}
+        <ErrorText text={error} />
+        {success && <div className="note">{success}</div>}
+        {mode ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const body: Record<string, string> = {
+                action: mode,
+                current: password,
+              };
+              if (mode === "password") body.password = value;
+              if (mode === "pin") body.pin = value;
+              if (mode === "enable" && setup) {
+                body.code = value;
+                body.ticket = setup.ticket;
+              }
+              run(body);
+            }}
+          >
+            <h2>{options[mode]}</h2>
+            <Password
+              title="Contraseña actual"
+              value={password}
+              set={current}
+            />
+            {mode === "password" && (
+              <Password
+                fresh
+                title="Nueva contraseña"
+                value={value}
+                set={entry}
+              />
+            )}
+            {mode === "pin" && (
+              <label>
+                PIN de seis cifras
+                <input
+                  type="password"
+                  required
+                  inputMode="numeric"
+                  pattern="[0-9]{6}"
+                  value={value}
+                  onChange={(e) => entry(e.target.value)}
+                />
+              </label>
+            )}
+            {mode === "enable" && setup && (
+              <Factor setup={setup} code={value} set={entry} />
+            )}
+            <button className="primary" disabled={busy}>
+              {mode === "enable" && !setup ? "Mostrar QR" : "Continuar"}
+            </button>
+            <button type="button" onClick={() => reset("")}>
+              Cancelar
+            </button>
+          </form>
+        ) : (
+          <>
+            {Object.entries(options)
+              .filter(
+                ([id]) =>
+                  !(id === "enable" && data?.mfa) &&
+                  !(
+                    id === "pin" &&
+                    (who.root ||
+                      !org?.rights.roles.some((x) =>
+                        ["cajero", "camarero"].includes(x),
+                      ))
+                  ) &&
+                  !(id === "add-key" && !keySupport()),
+              )
+              .map(([id, title]) => (
+                <button
+                  key={id}
+                  disabled={busy}
+                  className="secondary"
+                  onClick={() => reset(id)}
+                >
+                  {title}
+                </button>
+              ))}
+            {!keySupport() && (
+              <p className="hint">
+                Las llaves de acceso requieren un navegador compatible y entrar
+                desde <a href="http://localhost:3275">localhost:3275</a>.
+              </p>
+            )}
+            {data?.passkeys.map(([id, t]) => (
+              <div className="line" key={id}>
+                <span>Llave · {when(t)}</span>
+                <button
+                  className="link"
+                  onClick={() => run({ action: "remove_key", id })}
+                >
+                  Eliminar
+                </button>
+              </div>
+            ))}
+          </>
+        )}
+        <button className="link" onClick={logout}>
+          <LogOut size={15} />
+          Cerrar sesión
+        </button>
+      </section>
+      <div className="stack">
+        <section className="card padding stack">
+          <h2>Sesiones activas</h2>
+          {data?.sessions.map((s) => (
+            <div className="device-row" key={s.sid}>
+              <Monitor size={20} />
+              <div>
+                <strong>
+                  {s.current ? "Este dispositivo" : "Otra sesión"}
+                </strong>
+                <small>{s.device}</small>
+                <small>{when(s.seen)}</small>
+              </div>
+              {!s.current && (
+                <button
+                  className="link"
+                  onClick={() => run({ action: "revoke", sid: s.sid })}
+                >
+                  Cerrar
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+        <section className="card padding stack">
+          <h2>Actividad reciente</h2>
+          {data?.events.map(([event, t, o], i) => (
+            <div className="line" key={i}>
+              <span>
+                {event} {o ? " · " + o : ""}
+              </span>
+              <small>{when(t)}</small>
+            </div>
+          ))}
+        </section>
+      </div>
+    </div>
+  );
+}
+type Person = {
+  uid: string;
+  email: string;
+  name: string;
+  member: number;
+  roles: string[];
+  grants: string[];
+  root: boolean;
+};
+type TeamData = {
+  users: Person[];
+  invites: [string, string, string, number, string][];
+  events: [string, string, number][];
+};
+export function Team({
+  org,
+  who,
+  members,
+}: {
+  org: Org;
+  who: Who;
+  members: Member[];
+}) {
+  const path = "/api/team/" + org.org;
+  const [data, set] = useState<TeamData>(),
+    [error, err] = useState(""),
+    [busy, wait] = useState(false),
+    [link, share] = useState(""),
+    [copied, mark] = useState(false);
+  const [target, select] = useState<Person>(),
+    [roles, assign] = useState<string[]>([]),
+    [grants, grant] = useState<string[]>([]),
+    [member, bind] = useState(0),
+    [form, open] = useState("");
+  async function refresh() {
+    try {
+      set(await api<TeamData>(path));
+    } catch (e) {
+      err(message(e));
+    }
+  }
+  useEffect(() => {
+    refresh();
+  }, [path]);
+  const manage = (mode: string, user?: Person) => {
+    select(user);
+    assign(user?.roles || []);
+    grant(user?.grants || []);
+    bind(user?.member || 0);
+    open(mode);
+    err("");
+    share("");
+    mark(false);
+  };
+  async function update(body: object) {
+    wait(true);
+    err("");
+    try {
+      const r = await api<{ invitation?: string }>(path, body);
+      if (r.invitation) {
+        share(location.origin + "/#invite=" + r.invitation);
+        open("link");
+      } else open("");
+      await refresh();
+    } catch (e) {
+      err(message(e));
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div className="stack">
+      <section className="card padding stack">
+        <div className="line">
+          <h2>Equipo de {org.label}</h2>
+          <button className="primary" onClick={() => manage("invite")}>
+            <UserPlus size={16} />
+            Invitar
+          </button>
+        </div>
+        {!form && <ErrorText text={error} />}
+        {data?.users.map((u) => (
+          <div key={u.uid} className="team-row">
+            <span className="avatar">{u.name.slice(0, 2).toUpperCase()}</span>
+            <div className="profile-label">
+              <strong>
+                {u.name}
+                {u.uid === who.uid ? " · Tú" : ""}
+              </strong>
+              <small>{u.email}</small>
+            </div>
+            <div className="badges">
+              {u.root ? (
+                <span className="pill">Superadministrador</span>
+              ) : (
+                [...u.roles, ...u.grants].map((r) => (
+                  <span className="pill" key={r}>
+                    {permissions[r] || roleName(r)}
+                  </span>
+                ))
+              )}
+            </div>
+            {!u.root && u.uid !== who.uid && (
+              <div className="row">
+                <button
+                  title="Editar permisos"
+                  className="icon"
+                  onClick={() => manage("update", u)}
+                >
+                  <PenLine size={17} />
+                </button>
+                <button
+                  title="Retirar acceso"
+                  className="icon"
+                  onClick={() => manage("remove", u)}
+                >
+                  <Trash2 size={17} />
+                </button>
+              </div>
+            )}
+          </div>
+        ))}
+        {!!data?.invites.length && <h2>Invitaciones pendientes</h2>}
+        {data?.invites.map(([id, email, roles, until, extra]) => (
+          <div className="team-row" key={id}>
+            <Mail size={18} />
+            <div className="profile-label">
+              <strong>{email}</strong>
+              <small>
+                {[
+                  ...roles.split(",").map(roleName),
+                  ...extra
+                    .split(",")
+                    .filter(Boolean)
+                    .map((k) => permissions[k]),
+                ].join(", ")}{" "}
+                · Hasta {when(until)}
+              </small>
+            </div>
+            <button
+              className="link"
+              disabled={busy}
+              onClick={() => update({ action: "cancel", id })}
+            >
+              Anular
+            </button>
+          </div>
+        ))}
+      </section>
+      {!!data?.events.length && (
+        <section className="card padding stack">
+          <h2>Registro de actividad</h2>
+          {data.events.map(([name, action, t], i) => (
+            <div className="line event-row" key={i}>
+              <div>
+                <strong>{name}</strong>
+                <small>{action}</small>
+              </div>
+              <small>{when(t)}</small>
+            </div>
+          ))}
+        </section>
+      )}
+      {form && (
+        <Modal
+          close={() => manage("")}
+          title={
+            form === "invite"
+              ? "Invitar a la cábila"
+              : form === "update"
+                ? "Editar permisos"
+                : form === "remove"
+                  ? "Retirar acceso"
+                  : "Invitación creada"
+          }
+        >
+          <ErrorText text={error} />
+          {form === "link" ? (
+            <div className="stack">
+              <p className="hint">
+                Este enlace es personal. Caduca en 48 horas y solo se puede usar
+                una vez en este servidor local. Copia el enlace antes de cerrar.
+              </p>
+              <input
+                readOnly
+                value={link}
+                aria-label="Enlace de invitación"
+                onClick={(e) => e.currentTarget.select()}
+              />
+              <button
+                className="primary"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(link);
+                    mark(true);
+                  } catch {
+                    err("Selecciona y copia el enlace manualmente.");
+                  }
+                }}
+              >
+                {copied ? <Check size={16} /> : <Copy size={16} />}
+                {copied ? "Copiado" : "Copiar enlace"}
+              </button>
+            </div>
+          ) : form === "remove" ? (
+            <div className="stack">
+              <p>
+                Se retirarán los permisos de {target?.name} en {org.label}. La
+                cuenta conservará sus otras cábilas.
+              </p>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => update({ action: "remove", uid: target?.uid })}
+              >
+                Retirar acceso
+              </button>
+            </div>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                update({
+                  action: form,
+                  email: f.get("email"),
+                  uid: target?.uid,
+                  assignment: {
+                    roles,
+                    grants: roles.includes("admin")
+                      ? []
+                      : grants.filter(
+                          (k) => k !== "enrol" || roles.includes("cajero"),
+                        ),
+                    member: roles.includes("socio") ? member : 0,
+                  },
+                });
+              }}
+            >
+              {target ? (
+                <strong>{target.name}</strong>
+              ) : (
+                <label>
+                  Correo de la invitación
+                  <input
+                    type="email"
+                    autoComplete="off"
+                    name="email"
+                    required
+                  />
+                </label>
+              )}
+              <div className="role-picker">
+                {Object.entries(labels).map(([v, name]) => (
+                  <label key={v} className="check">
+                    <input
+                      type="checkbox"
+                      checked={roles.includes(v)}
+                      onChange={(e) =>
+                        assign(
+                          e.target.checked
+                            ? [...roles, v]
+                            : roles.filter((r) => r !== v),
+                        )
+                      }
+                    />
+                    {name}
+                  </label>
+                ))}
+              </div>
+              {!roles.includes("admin") && (
+                <details>
+                  <summary>
+                    Permisos adicionales{" "}
+                    {grants.length ? "(" + grants.length + ")" : ""}
+                  </summary>
+                  <div className="stack">
+                    {Object.entries(permissions)
+                      .filter(
+                        ([k]) => k !== "enrol" || roles.includes("cajero"),
+                      )
+                      .map(([k, label]) => (
+                        <label key={k} className="check">
+                          <input
+                            type="checkbox"
+                            checked={grants.includes(k)}
+                            onChange={(e) =>
+                              grant(
+                                e.target.checked
+                                  ? [...grants, k]
+                                  : grants.filter((g) => g !== k),
+                              )
+                            }
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    <p className="hint">
+                      Estos permisos se aplican solo a la cábila seleccionada y
+                      se desactivan al entrar con PIN.
+                    </p>
+                  </div>
+                </details>
+              )}
+              {roles.includes("socio") && (
+                <label>
+                  Ficha del socio
+                  <select
+                    value={member || ""}
+                    required
+                    onChange={(e) => bind(+e.target.value)}
+                  >
+                    <option value="">Seleccionar ficha</option>
+                    {members.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {memberLabel(m)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {roles.includes("admin") && (
+                <p className="hint">
+                  Administración permite gestionar los datos, los cobros y los
+                  accesos de esta cábila.
+                </p>
+              )}
+              <button className="primary" disabled={!roles.length || busy}>
+                {form === "invite" ? "Crear enlace" : "Guardar permisos"}
+              </button>
+            </form>
+          )}
+        </Modal>
+      )}
+    </div>
+  );
+}
+export function Organizations({
+  list,
+  year,
+  choose,
+}: {
+  list: Org[];
+  year: number;
+  choose: (org: string) => void;
+}) {
+  const [show, open] = useState(false),
+    [busy, wait] = useState(false),
+    [error, err] = useState("");
+  return (
+    <section className="card padding stack">
+      <div className="line">
+        <h2>Organizaciones</h2>
+        <button className="primary" onClick={() => open(true)}>
+          <Plus size={16} />
+          Crear cábila
+        </button>
+      </div>
+      {list.map((o) => (
+        <button className="team-row" key={o.org} onClick={() => choose(o.org)}>
+          <span className="avatar" style={{ background: o.accent }} />
+          {o.label}
+          <ArrowRight size={16} className="end" />
+        </button>
+      ))}
+      {show && (
+        <Modal close={() => open(false)} title="Nueva cábila">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              wait(true);
+              err("");
+              try {
+                const result = await api<{ org: string }>(
+                  "/api/organizations",
+                  Object.fromEntries(new FormData(e.currentTarget)),
+                );
+                choose(result.org);
+              } catch (e) {
+                err(message(e));
+              } finally {
+                wait(false);
+              }
+            }}
+          >
+            <label>
+              Nombre
+              <input name="label" required minLength={2} maxLength={90} />
+            </label>
+            <label>
+              Identificador
+              <input
+                name="org"
+                required
+                pattern="[a-z0-9\-]{3,40}"
+                placeholder="mi-cabila"
+              />
+            </label>
+            <div className="fields">
+              <label>
+                Inicio de cobros
+                <input
+                  name="starts"
+                  type="date"
+                  defaultValue={year - 1 + "-09-01"}
+                  required
+                />
+              </label>
+              <label>
+                Fin de cobros
+                <input
+                  name="ends"
+                  type="date"
+                  defaultValue={year + "-08-31"}
+                  required
+                />
+              </label>
+            </div>
+            <p className="hint">
+              Se crea una cábila vacía con su propia temporada. Podrás invitar a
+              su administrador en Equipo y roles.
+            </p>
+            <ErrorText text={error} />
+            <button className="primary" disabled={busy}>
+              Crear cábila
+            </button>
+          </form>
+        </Modal>
+      )}
+    </section>
+  );
+}
+export function Entrance({ org }: { org: Org }) {
+  const [result, set] = useState<{
+      name: string;
+      minor: boolean;
+      paid: boolean;
+    }>(),
+    [error, err] = useState("");
+  return (
+    <section className="card padding stack">
+      <h2>Validar carnet</h2>
+      <p className="hint">
+        Consulta la identidad y el estado de la cuota sin mostrar el saldo.
+      </p>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const f = e.currentTarget,
+            pass = String(new FormData(f).get("pass")).trim();
+          set(undefined);
+          err("");
+          f.reset();
+          try {
+            set(await api("/api/check/" + org.org, { pass }));
+          } catch (e) {
+            err(message(e));
+          }
+        }}
+      >
+        <label>
+          Código del lector QR
+          <input name="pass" required autoComplete="off" />
+        </label>
+        <button className="primary">
+          <ScanLine size={18} />
+          Comprobar
+        </button>
+      </form>
+      <ErrorText text={error} />
+      {result && (
+        <div className="note">
+          <strong>{result.name}</strong> · {result.minor ? "Menor" : "Adulto"} ·{" "}
+          {result.paid ? "Cuota al día" : "Cuota pendiente"}
+        </div>
+      )}
+    </section>
+  );
+}

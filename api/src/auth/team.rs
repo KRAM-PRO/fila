@@ -1,0 +1,342 @@
+use super::*;
+use crate::{ORG_SELECT, Org};
+
+pub const ROLES: [&str; 7] = [
+    "admin", "socio", "camarero", "cajero", "cocina", "acceso", "invitado",
+];
+#[derive(Serialize, Clone)]
+pub struct Rights {
+    pub roles: Vec<String>,
+    pub member: i64,
+    pub admin: bool,
+    pub catalog: bool,
+    pub settings: bool,
+    pub enrol: bool,
+    pub cash: bool,
+    pub bar: bool,
+    pub wallet: bool,
+    pub gate: bool,
+    pub kitchen: bool,
+    pub guest: bool,
+}
+pub async fn scope(db: &mut AnyConnection, u: &User, org: &str) -> Result<Rights> {
+    require(u.terminal.is_empty() || u.terminal == org)?;
+    let pair: Option<(String, i64, String)> = sqlx::query_as(
+        "SELECT roles,coalesce(member_id,0),grants FROM membership WHERE org=$1 AND uid=$2",
+    )
+    .bind(org)
+    .bind(&u.uid)
+    .fetch_optional(db)
+    .await?;
+    let (roles, mut member, grants) = pair.ok_or_else(denied)?;
+    let mut list = roles.split(',').map(str::to_owned).collect::<Vec<_>>();
+    if !u.terminal.is_empty() {
+        list.retain(|v| matches!(v.as_str(), "cajero" | "camarero"));
+        member = 0;
+    }
+    require(!list.is_empty())?;
+    let has = |role: &str| list.iter().any(|r| r == role);
+    let admin = has("admin") && u.terminal.is_empty();
+    let allowed =
+        |key: &str| admin || (u.terminal.is_empty() && grants.split(',').any(|v| v == key));
+    Ok(Rights {
+        catalog: allowed("catalog"),
+        settings: allowed("settings"),
+        enrol: allowed("enrol") && (admin || has("cajero")),
+        member,
+        admin,
+        cash: admin || has("cajero"),
+        bar: admin || has("camarero"),
+        wallet: admin || has("socio") && member > 0,
+        gate: admin || has("acceso"),
+        kitchen: has("cocina"),
+        guest: has("invitado"),
+        roles: list,
+    })
+}
+pub async fn index(State(db): State<AnyPool>, h: HeaderMap) -> Output {
+    let u = user(&db, &h).await?;
+    let mut conn = db.acquire().await?;
+    let rows=sqlx::query_as::<_,Org>(&format!("{ORG_SELECT} JOIN membership m ON m.org=o.org WHERE m.uid=$1 AND ($2='' OR m.org=$2) ORDER BY CASE o.org WHEN 'lluna' THEN 0 ELSE 1 END,o.label")).bind(&u.uid).bind(&u.terminal).fetch_all(&mut *conn).await?;
+    let mut orgs = vec![];
+    for o in rows {
+        let rights = scope(&mut conn, &u, &o.org).await?;
+        let years: Vec<i64> =
+            sqlx::query_scalar("SELECT yr FROM demo_season WHERE org=$1 ORDER BY yr DESC")
+                .bind(&o.org)
+                .fetch_all(&mut *conn)
+                .await?;
+        let mut row = json!(o);
+        row["rights"] = json!(rights);
+        row["years"] = json!(years);
+        orgs.push(row);
+    }
+    let who = json!({"name":u.name,"email":u.email,"uid":u.uid,"root":u.root==1,"terminal":!u.terminal.is_empty()});
+    Ok(Json(
+        json!({"orgs":orgs,"current":crate::seed::current(),"user":who}),
+    ))
+}
+pub async fn list(State(db): State<AnyPool>, h: HeaderMap, Path(org): Path<String>) -> Output {
+    let u = user(&db, &h).await?;
+    let mut conn = db.acquire().await?;
+    require(scope(&mut conn, &u, &org).await?.admin)?;
+    let users=sqlx::query_as::<_,(String,String,String,i64,String,i64,String)>("SELECT a.uid,a.name,a.email,coalesce(a.root,0),m.roles,coalesce(m.member_id,0),m.grants FROM membership m JOIN account a ON m.uid=a.uid WHERE m.org=$1 ORDER BY a.name").bind(&org).fetch_all(&mut *conn).await?.into_iter().map(|(uid,name,email,root,roles,member,grants)|json!({"grants":grants.split_terminator(',').collect::<Vec<_>>(),"uid":uid,"name":name,"email":email,"root":root==1,"roles":roles.split(',').collect::<Vec<_>>(),"member":member})).collect::<Vec<_>>();
+    let invites=sqlx::query_as::<_,(String,String,String,i64,String)>("SELECT id,email,roles,expires,grants FROM invitation WHERE org=$1 AND expires>$2 ORDER BY expires DESC").bind(&org).bind(now()).fetch_all(&mut *conn).await?;
+    let events=sqlx::query_as::<_,(String,String,i64)>("SELECT a.name,e.action,e.instant FROM access_event e JOIN account a ON a.uid=e.uid WHERE e.org=$1 ORDER BY e.instant DESC LIMIT 25").bind(&org).fetch_all(&mut *conn).await?;
+    Ok(Json(
+        json!({"users":users,"invites":invites,"events":events}),
+    ))
+}
+#[derive(Deserialize)]
+pub struct Assignment {
+    #[serde(default)]
+    grants: Vec<String>,
+    roles: Vec<String>,
+    #[serde(default)]
+    member: i64,
+}
+impl Assignment {
+    fn values(&self) -> Result<(String, Option<i64>, String)> {
+        let mut roles = self.roles.clone();
+        roles.sort();
+        roles.dedup();
+        if roles.is_empty() || !roles.iter().all(|r| ROLES.contains(&r.as_str())) {
+            return Err(invalid("Selecciona al menos un rol válido."));
+        }
+        let linked = roles.iter().any(|r| r == "socio");
+        if linked && self.member <= 0 {
+            return Err(invalid("Vincula el socio con su ficha."));
+        }
+        let mut grants = self.grants.clone();
+        grants.sort();
+        grants.dedup();
+        for grant in &grants {
+            match grant.as_str() {
+                "catalog" | "settings" => (),
+                "enrol" if roles.iter().any(|r| r == "cajero") => (),
+                _ => return Err(invalid("Permiso adicional no válido para estos roles.")),
+            }
+        }
+        Ok((
+            roles.join(","),
+            linked.then_some(self.member),
+            grants.join(","),
+        ))
+    }
+}
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum Manage {
+    Invite {
+        email: String,
+        assignment: Assignment,
+    },
+    Update {
+        uid: String,
+        assignment: Assignment,
+    },
+    Remove {
+        uid: String,
+    },
+    Cancel {
+        id: String,
+    },
+}
+pub async fn change(
+    State(db): State<AnyPool>,
+    h: HeaderMap,
+    Path(org): Path<String>,
+    Json(i): Json<Manage>,
+) -> Output {
+    let u = user(&db, &h).await?;
+    let mut tx = db.begin().await?;
+    require(scope(&mut tx, &u, &org).await?.admin)?;
+    let mut response = json!({"ok":true});
+    if let Manage::Update { uid, .. } | Manage::Remove { uid } = &i {
+        require(*uid != u.uid)?;
+        let n:i64=sqlx::query_scalar("SELECT COUNT(*) FROM membership m JOIN account a ON a.uid=m.uid WHERE m.org=$1 AND m.uid=$2 AND a.root IS NULL").bind(&org).bind(uid).fetch_one(&mut *tx).await?;
+        require(n == 1)?;
+        sqlx::query("DELETE FROM invitation WHERE issuer=$1 AND org=$2")
+            .bind(uid)
+            .bind(&org)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM access_session WHERE uid=$1 AND terminal=$2")
+            .bind(uid)
+            .bind(&org)
+            .execute(&mut *tx)
+            .await?;
+    }
+    let msg = match i {
+        Manage::Invite {
+            email: mail,
+            assignment,
+        } => {
+            let mail = email(&mail)?;
+            let (roles, member, grants) = assignment.values()?;
+            let n:i64=sqlx::query_scalar("SELECT count(*) FROM membership m JOIN account a ON a.uid=m.uid WHERE m.org=$1 AND a.email=$2").bind(&org).bind(&mail).fetch_one(&mut *tx).await?;
+            if n > 0 {
+                return Err(invalid("Esta cuenta ya pertenece a la cábila."));
+            }
+            let key = token();
+            sqlx::query("INSERT INTO invitation(digest,id,issuer,org,email,roles,member_id,expires,grants) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(org,email) DO UPDATE SET digest=excluded.digest,id=excluded.id,issuer=excluded.issuer,roles=excluded.roles,member_id=excluded.member_id,expires=excluded.expires,grants=excluded.grants")
+      .bind(digest(&key)).bind(Uuid::new_v4().to_string()).bind(&u.uid).bind(&org).bind(&mail).bind(&roles).bind(member).bind(now()+172800).bind(&grants).execute(&mut *tx).await.map_err(|_|invalid("La ficha no pertenece a esta cábila."))?;
+            response = json!({"invitation":key});
+            format!(
+                "Invitación para {mail} · {roles}{}",
+                if grants.is_empty() {
+                    String::new()
+                } else {
+                    format!(" + {grants}")
+                }
+            )
+        }
+        Manage::Update { uid, assignment } => {
+            let (roles, member, grants) = assignment.values()?;
+            sqlx::query(
+                "UPDATE membership SET roles=$1,member_id=$2,grants=$5 WHERE uid=$3 AND org=$4",
+            )
+            .bind(&roles)
+            .bind(member)
+            .bind(&uid)
+            .bind(&org)
+            .bind(&grants)
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| invalid("La ficha no existe o ya está vinculada."))?;
+            format!(
+                "Actualización de roles · {uid} · {roles}{}",
+                if grants.is_empty() {
+                    String::new()
+                } else {
+                    format!(" + {grants}")
+                }
+            )
+        }
+        Manage::Remove { uid } => {
+            sqlx::query("DELETE FROM membership WHERE uid=$1 AND org=$2")
+                .bind(&uid)
+                .bind(&org)
+                .execute(&mut *tx)
+                .await?;
+            format!("Baja de la cábila · {uid}")
+        }
+        Manage::Cancel { id } => {
+            sqlx::query("DELETE FROM invitation WHERE id=$1 AND org=$2")
+                .bind(id)
+                .bind(&org)
+                .execute(&mut *tx)
+                .await?;
+            "Invitación cancelada".to_owned()
+        }
+    };
+    audit(&mut tx, &u.uid, &org, &msg).await?;
+    tx.commit().await?;
+    Ok(Json(response))
+}
+pub(super) async fn redeem(
+    conn: &mut AnyConnection,
+    uid: &str,
+    mail: &str,
+    token: &str,
+) -> Result<()> {
+    let (org,roles,member,grants):(String,String,i64,String)=sqlx::query_as("DELETE FROM invitation WHERE digest=$1 AND email=$2 AND expires>$3 RETURNING org,roles,coalesce(member_id,0),grants").bind(digest(token)).bind(mail).bind(now()).fetch_optional(&mut *conn).await?.ok_or(invalid("Invitación caducada, usada o de otro correo."))?;
+    sqlx::query("INSERT INTO membership(org,uid,roles,member_id,grants) VALUES ($1,$2,$3,$4,$5)")
+        .bind(&org)
+        .bind(uid)
+        .bind(roles)
+        .bind((member > 0).then_some(member))
+        .bind(grants)
+        .execute(&mut *conn)
+        .await
+        .map_err(|_| invalid("La cuenta o la ficha ya está vinculada."))?;
+    audit(conn, uid, &org, "Invitación aceptada").await
+}
+#[derive(Deserialize)]
+pub struct Invitation {
+    invitation: String,
+}
+pub async fn accept(State(db): State<AnyPool>, h: HeaderMap, Json(i): Json<Invitation>) -> Output {
+    let u = user(&db, &h).await?;
+    require(u.terminal.is_empty())?;
+    let mut tx = db.begin().await?;
+    redeem(&mut tx, &u.uid, &u.email, &i.invitation).await?;
+    tx.commit().await?;
+    Ok(Json(json!({"ok":true})))
+}
+#[derive(Deserialize)]
+pub struct Organization {
+    label: String,
+    org: String,
+    starts: String,
+    ends: String,
+}
+pub async fn create(
+    State(db): State<AnyPool>,
+    h: HeaderMap,
+    Json(input): Json<Organization>,
+) -> Output {
+    let u = user(&db, &h).await?;
+    require(u.root == 1 && u.terminal.is_empty())?;
+    let org = input.org.trim().to_ascii_lowercase();
+    if !(3..=40).contains(&org.len())
+        || !org
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+        || org == "icon"
+    {
+        return Err(invalid("Identificador de cábila no válido."));
+    }
+    let label = name(&input.label)?;
+    let fmt = time::macros::format_description!("[year]-[month]-[day]");
+    if time::Date::parse(&input.starts, fmt).is_err()
+        || time::Date::parse(&input.ends, fmt).is_err()
+        || input.starts > input.ends
+    {
+        return Err(invalid("Fechas no válidas."));
+    }
+    let mut tx = db.begin().await?;
+    let n = sqlx::query(
+        "INSERT INTO demo_org VALUES ($1,$2,'#126653','bandera') ON CONFLICT DO NOTHING",
+    )
+    .bind(&org)
+    .bind(label)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if n == 0 {
+        return Err(invalid("El identificador ya existe."));
+    }
+    sqlx::query("INSERT INTO demo_season VALUES ($1,$2,$3,$4,'Efectivo,TPV,Domiciliación')")
+        .bind(&org)
+        .bind(crate::seed::current())
+        .bind(input.starts)
+        .bind(input.ends)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("INSERT INTO membership(org,uid,roles) VALUES ($1,$2,'admin')")
+        .bind(&org)
+        .bind(&u.uid)
+        .execute(&mut *tx)
+        .await?;
+    audit(&mut tx, &u.uid, &org, "Creación de cábila").await?;
+    tx.commit().await?;
+    Ok(Json(json!({"org":org})))
+}
+#[derive(Deserialize)]
+pub struct Ticket {
+    pass: String,
+}
+pub async fn check(
+    State(db): State<AnyPool>,
+    h: HeaderMap,
+    Path(org): Path<String>,
+    Json(input): Json<Ticket>,
+) -> Output {
+    let u = user(&db, &h).await?;
+    let mut conn = db.acquire().await?;
+    let rights = scope(&mut conn, &u, &org).await?;
+    require(rights.gate)?;
+    let (name,minor,paid):(String,i64,i64)=sqlx::query_as("SELECT m.fullname,m.minor,CAST(CASE WHEN f.paid=f.due THEN 1 ELSE 0 END AS BIGINT) FROM demo_member m JOIN demo_fee f ON f.org=m.org AND f.household=m.household WHERE m.org=$1 AND m.pass=$2 AND f.yr=$3").bind(org).bind(input.pass).bind(crate::seed::current()).fetch_optional(&mut *conn).await?.ok_or(invalid("Carnet no válido."))?;
+    Ok(Json(json!({"name":name,"minor":minor!=0,"paid":paid!=0})))
+}

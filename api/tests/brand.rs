@@ -1,10 +1,11 @@
+mod common;
 use axum::{
     Router,
     body::{Body, to_bytes},
     http::Request,
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use fila_api::{app, init, seed};
+use fila_api::seed;
 use image::{GenericImageView, ImageFormat, Rgb, RgbImage};
 use serde_json::{Value, json};
 use std::io::Cursor;
@@ -54,7 +55,7 @@ async fn manifest(a: &Router) -> Value {
 }
 #[tokio::test]
 async fn vector_logo_is_normalized_and_scoped() {
-    let a = app(init("sqlite::memory:").await.unwrap());
+    let a = common::demo().await;
     let svg=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><rect width="100" height="50" fill="red"/></svg>"#;
     let png = preview(&a, svg.to_vec(), 200).await;
     let image = image::load_from_memory(&png).unwrap();
@@ -87,7 +88,7 @@ async fn vector_logo_is_normalized_and_scoped() {
 }
 #[tokio::test]
 async fn accepts_raster_formats() {
-    let a = app(init("sqlite::memory:").await.unwrap());
+    let a = common::demo().await;
     for fmt in [ImageFormat::Png, ImageFormat::Jpeg, ImageFormat::WebP] {
         let img = RgbImage::from_pixel(120, 120, Rgb([21u8, 100, 58]));
         let mut buffer = Cursor::new(Vec::new());
@@ -98,7 +99,7 @@ async fn accepts_raster_formats() {
 }
 #[tokio::test]
 async fn rejects_unsupported_and_oversized_content() {
-    let a = app(init("sqlite::memory:").await.unwrap());
+    let a = common::demo().await;
     for bad in [
         "sin imagen",
         "<svg xmlns='http://www.w3.org/2000/svg'/>",

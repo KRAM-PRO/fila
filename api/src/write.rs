@@ -59,9 +59,18 @@ fn method_ok(method: &str) -> bool {
 pub(crate) async fn change(
     State(pool): State<AnyPool>,
     Path((org, yr)): Path<(String, i64)>,
+    h: axum::http::HeaderMap,
     Json(mut action): Json<Action>,
 ) -> Output {
+    let actor = auth::user(&pool, &h).await?;
     ensure(yr == seed::current(), "La temporada está cerrada.")?;
+    if matches!(action, Action::Settings { .. }) {
+        auth::require(
+            auth::team::scope(&mut *pool.acquire().await?, &actor, &org)
+                .await?
+                .settings,
+        )?;
+    }
     // Rendering happens before the transaction so it never blocks the cash register.
     if let Action::Settings {
         logo: Some(value), ..
@@ -78,6 +87,38 @@ pub(crate) async fn change(
         .await?
         .rows_affected();
     ensure(n == 1, "Temporada desconocida.")?;
+    let rights = auth::team::scope(&mut tx, &actor, &org).await?;
+    let event = match &action {
+        Action::Payment { member, method, .. } => {
+            if !rights.cash {
+                auth::require(rights.wallet && *member == rights.member && method == "TPV")?;
+                let minor: i64 =
+                    sqlx::query_scalar("SELECT minor FROM demo_member WHERE org=$1 AND id=$2")
+                        .bind(&org)
+                        .bind(*member)
+                        .fetch_one(&mut *tx)
+                        .await?;
+                auth::require(minor == 0)?;
+            }
+            "Cobro de cuota"
+        }
+        Action::Sale { .. } => {
+            auth::require(rights.bar)?;
+            "Venta de barra"
+        }
+        Action::Enrol { .. } => {
+            auth::require(rights.enrol)?;
+            "Alta de cuota"
+        }
+        Action::Settings { .. } => {
+            auth::require(rights.settings)?;
+            "Cambio de configuración"
+        }
+        Action::Product { .. } => {
+            auth::require(rights.catalog)?;
+            "Actualización del catálogo"
+        }
+    };
     let season = sqlx::query_as::<_, Season>("SELECT * FROM demo_season WHERE org=$1 AND yr=$2")
         .bind(&org)
         .bind(yr)
@@ -334,6 +375,7 @@ pub(crate) async fn change(
             .execute(&mut *tx)
             .await?;
     }
+    auth::audit(&mut tx, &actor.uid, &org, event).await?;
     tx.commit().await?;
     Ok(Json(json!({"ok":true})))
 }

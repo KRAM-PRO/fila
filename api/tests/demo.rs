@@ -1,9 +1,10 @@
+mod common;
 use axum::{
     Router,
     body::{Body, to_bytes},
     http::Request,
 };
-use fila_api::{app, init, seed};
+use fila_api::seed;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -43,14 +44,14 @@ fn cart(pass: &Value, items: Value) -> Value {
     json!({"action":"sale","key":Uuid::new_v4().to_string(),"pass":pass,"cart":items})
 }
 async fn demo() -> Router {
-    app(init("sqlite::memory:").await.unwrap())
+    common::demo().await
 }
 #[tokio::test]
 async fn demo_scope() {
     let a = demo().await;
     let index = send(&a, "", 0, Value::Null).await.1;
     assert_eq!(index["orgs"].as_array().unwrap().len(), 3);
-    assert_eq!(index["years"].as_array().unwrap().len(), 3);
+    assert_eq!(index["orgs"][0]["years"].as_array().unwrap().len(), 3);
     let mut total = 0;
     for org in ["lluna", "alba", "torres"] {
         total += send(&a, org, 0, Value::Null).await.1["members"]
@@ -111,7 +112,7 @@ async fn rollback_minor_stock_and_family() {
     let end = read(&a).await;
     assert_eq!(end["fees"][0]["balance"], 148);
     assert_eq!(end["items"][0]["stock"], 94);
-    assert_eq!(end["entries"][0]["member_id"].is_number(), true);
+    assert!(end["entries"][0]["member_id"].is_number());
 }
 #[tokio::test]
 async fn methods_and_settings() {

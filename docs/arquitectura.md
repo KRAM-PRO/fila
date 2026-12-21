@@ -1,6 +1,6 @@
 # Arquitectura de Filà
 
-## Primera versión ejecutable
+## Versión local de la fase 3
 
 El navegador utiliza un único origen local. Next.js sirve la interfaz y reenvía las peticiones de `/api` al proceso Axum. El backend controla precios en puntos, estado de la cuota, permisos de venta por edad y disponibilidad. SQLx ejecuta migraciones versionadas. La demo utiliza SQLite con claves foráneas activas y una conexión para serializar escrituras. La ruta de PostgreSQL emplea el mismo esquema, marcadores de parámetros numerados y tipos comunes.
 
@@ -10,17 +10,25 @@ El navegador utiliza un único origen local. Next.js sirve la interfaz y reenví
 | `api/src/seed.rs` | Generación transaccional de cábilas, socios, familias, cuotas, pagos y artículos |
 | `api/src/lib.rs` | Inicio del almacén, rutas de lectura y tratamiento de errores |
 | `api/src/brand.rs` | Validar archivos, normalizar iconos a PNG y crear el manifiesto de cada cábila |
+| `api/src/auth` | Identidad, sesiones, llaves, organizaciones, invitaciones, roles y permisos |
 | `api/src/write.rs` | Operaciones de cobro, venta, alta, catálogo y configuración |
 | `web/app` | Interfaz, validación de formularios, selección de contexto, generación de QR y lectura local de cámara |
-| `api/tests/demo.rs` | Pruebas sobre bases de datos temporales |
+| `api/tests` | Pruebas sobre bases de datos temporales |
 
 ### Contrato de la demo
 
 | Operación | Resultado |
 |---|---|
+| `GET /api/auth/status` | Estado del alta y sesión. La consulta no prolonga su vigencia |
+| `POST /api/auth/{start,register,login,logout,pin,key}` | Alta, acceso, cierre, PIN de terminal y WebAuthn |
+| `GET/POST /api/auth/account` | Sesiones, actividad, contraseña y segundo factor |
+| `POST /api/organizations` | Crear una cábila y su primera temporada como superadministrador |
+| `GET/POST /api/team/{org}` | Consultar el equipo, invitar y administrar permisos |
+| `POST /api/invitations` | Aceptar una invitación con una cuenta existente |
+| `POST /api/check/{org}` | Comprobar un carnet de la temporada actual sin devolver saldo |
 | `GET /api/health` | Estado del proceso y modo de demostración |
-| `GET /api/demo` | Cábilas, temporadas y ejercicio actual |
-| `GET /api/demo/{org}/{yr}` | Datos de una organización y temporada, incluidos los códigos de prueba |
+| `GET /api/demo` | Cuenta, cábilas asignadas, permisos y temporadas por organización |
+| `GET /api/demo/{org}/{yr}` | Datos de la temporada filtrados por rol y familia |
 | `POST /api/demo/icon/preview` | Recibe bytes y devuelve una previsualización PNG en Base64 sin escribir en la base de datos |
 | `GET /api/demo/{org}/icon/{rev}/{side}` | Iconos para navegador y aplicación en 64, 180, 192 o 512 píxeles |
 | `GET /api/demo/{org}/manifest.webmanifest` | Nombre, color, iconos e inicio de la aplicación en la cábila elegida |
@@ -32,13 +40,32 @@ Los identificadores numéricos de socio se pueden repetir en cábilas distintas.
 
 Cada cobro o venta incluye un identificador de operación. Al recibir una repetición con el mismo contenido se devuelve éxito sin repetir sus efectos. Reutilizar la misma clave para otro contenido produce un error. Tanto la confirmación final de la cuota como la asignación del saldo ocurren en una transacción. En la venta se validan los artículos y se actualizan inventario, saldo y movimiento de forma conjunta. Cualquier error revierte la operación completa.
 
-La API de demo entrega toda la información necesaria para simular los roles. Esa decisión permite verificar la operativa local y obliga a separar las futuras rutas de usuarios autenticados. Nunca se debe exponer este modo a una red pública.
+## Identidad y aislamiento
+
+Las migraciones 0003 y 0004 añaden cuentas y permisos sin regenerar las tablas de demostración. Cada cuenta tiene un correo único. Cada pertenencia enlaza una cuenta con una sola cábila y, para un socio, con una ficha de esa cábila. El servidor obtiene los permisos de esa pertenencia en cada solicitud. Las operaciones de escritura comprueban los permisos dentro de la transacción.
+
+| Rol | Acceso actual en la demo |
+|---|---|
+| Superadministrador | Alta inicial con segundo factor obligatorio. Crea cábilas y administra las de la demo. |
+| Administrador | Resumen, equipo, configuración, cuotas, catálogo, carnets y operaciones. |
+| Socio | Cuota y movimientos familiares. QR propio y de menores a cargo del titular. El adulto puede simular un pago por TPV desde su ficha. |
+| Cajero | Consultar las cuotas y registrar cobros. Este rol por sí solo no da acceso a los QR. |
+| Camarero | Ver productos, leer el QR y cobrar en puntos. Sin listado de socios. |
+| Control de acceso | Validar nombre, minoría de edad y estado de la cuota por QR. |
+| Cocina | Consultar los productos y existencias. Las comandas corresponden a otra fase. |
+| Invitado | Consultar la carta y disponibilidad. Las recargas y tickets corresponden a otra fase. |
+
+Se pueden combinar roles y delegar la edición de productos, los ajustes de la cábila y el alta de socios desde caja. Las sesiones de PIN están limitadas al terminal bloqueado y a los roles expresos de caja o barra. Los permisos adicionales y la administración quedan excluidos. El calendario de turnos sigue pendiente.
+
+Las contraseñas y PIN se guardan mediante Argon2id y los secretos TOTP se cifran con ChaCha20-Poly1305. La cookie de sesión es opaca, HttpOnly y SameSite Strict. La sesión caduca tras 30 minutos sin actividad en la API o 12 horas en total. El servidor guarda resúmenes de los tokens de sesión, recuperación e invitación. Los enlaces de invitación llevan el secreto en el fragmento de la URL y se canjean una vez. Los cambios de cuenta se comunican a las otras pestañas del navegador sin enviar credenciales. Las páginas consultan periódicamente la vigencia de la sesión y los cambios de permisos.
+
+El estado inicial, la salud de la API, los iconos y manifiestos son consultables sin sesión. Solo debe atender en la interfaz local de un equipo de confianza. La primera persona con acceso local puede completar el alta inicial. La demo no verifica correos externamente. El acceso con llaves está limitado al origen `http://localhost:3275` y requiere un navegador y autenticador compatibles.
 
 ## Evolución acordada
 
 | Área | Siguiente separación prevista |
 |---|---|
-| Acceso | Cuenta global, pertenencia por organización, permisos por recurso, turnos y auditoría de soporte. Resolver el ámbito en el servidor a partir de la sesión. |
+| Acceso | Proveedores de identidad externos, entrega de enlaces de acceso, permisos temporales y soporte autorizado por cada entidad. |
 | Cuotas | Versionar las reglas por temporada, planes de vencimientos, titulares y personas cubiertas. Mantener el importe contratado aunque cambien las tarifas. |
 | Tesorería | Adaptadores por proveedor. Conciliar identificadores externos y extractos Norma 43 con pagos y recibos. Registrar devoluciones y correcciones como movimientos compensatorios. |
 | Monederos | Distinguir puntos por origen, vencimiento y titular. Aplicar primero el lote elegible que venza antes. Registrar transferencias con sus dos anotaciones. |
@@ -50,4 +77,4 @@ La API de demo entrega toda la información necesaria para simular los roles. Es
 
 ### Condiciones antes de utilizar datos reales
 
-Crear un entorno sin selectores de prueba ni acceso general a los QR. Aplicar autenticación y permisos por organización, comprobar el aislamiento con usuarios diferentes, definir la zona horaria de cada entidad y validar la recuperación de copias. Probar cada integración en un entorno de ensayo del proveedor y revisar las reconciliaciones antes de activar cobros reales.
+Crear un entorno sin selectores de prueba ni acceso general a los QR. Proteger el alta inicial, configurar HTTPS y cookies Secure, revisar el aislamiento con usuarios diferentes, definir la zona horaria de cada entidad y validar la recuperación de copias. Probar cada integración en un entorno de ensayo del proveedor y revisar las reconciliaciones antes de activar cobros reales.

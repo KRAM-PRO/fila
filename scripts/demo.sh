@@ -10,7 +10,7 @@ if [ ! -d web/node_modules ]; then npm --prefix web ci --no-fund --no-audit; fi
 case "${1:-all}" in
   api) export FILA_DEMO=1; exec cargo run --locked ;;
   web) npm --prefix web run build && exec npm --prefix web run start ;;
-  check) cargo test --locked && npm --prefix web run check && npm --prefix web run build ;;
+  check) ./scripts/verificar-procedencia.sh && cargo test --locked && npm --prefix web run check && npm --prefix web run build ;;
   all)
     if curl -sf --max-time 1 http://127.0.0.1:4275/api/health >/dev/null; then
       echo "La API ya está activa. Abre http://127.0.0.1:3275 o ejecuta ./scripts/demo.sh web si falta la web."

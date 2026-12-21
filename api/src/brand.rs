@@ -45,7 +45,6 @@ fn svg(data: &[u8]) -> Result<RgbaImage, Problem> {
         roxmltree::ParsingOptions {
             allow_dtd: false,
             nodes_limit: 8000,
-            ..Default::default()
         },
     )
     .map_err(corrupt)?;
@@ -160,7 +159,21 @@ async fn normalize(data: Bytes) -> Result<Vec<u8>, Problem> {
     .await
     .map_err(corrupt)?
 }
-pub async fn preview(data: Bytes) -> Result<Response, Problem> {
+pub async fn preview(
+    State(db): State<AnyPool>,
+    h: axum::http::HeaderMap,
+    data: Bytes,
+) -> Result<Response, Problem> {
+    let actor = crate::auth::user(&db, &h).await?;
+    let org = h
+        .get("x-fila-org")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("lluna");
+    crate::auth::require(
+        crate::auth::team::scope(&mut *db.acquire().await?, &actor, org)
+            .await?
+            .settings,
+    )?;
     let png = normalize(data).await?;
     Ok(Json(json!({"png":STANDARD.encode(png)})).into_response())
 }

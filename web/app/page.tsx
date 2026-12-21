@@ -23,6 +23,12 @@ import {
   Coins,
   ChevronRight,
   UserRoundPlus,
+  ShieldCheck,
+  Building2,
+  UserRoundCog,
+  LogOut,
+  LockKeyhole,
+  Contact,
 } from "lucide-react";
 import {
   api,
@@ -57,6 +63,16 @@ import {
   identity,
   logoUrl,
 } from "./branding";
+import {
+  Gate,
+  Profile,
+  Team,
+  Organizations,
+  Entrance,
+  logout,
+  roleName,
+  syncTabs,
+} from "./access";
 const screens = [
   ["Resumen", LayoutDashboard],
   ["Socios y cuotas", Users],
@@ -65,6 +81,10 @@ const screens = [
   ["Configuración", Settings],
   ["Mi carnet", WalletCards],
   ["Terminal de barra", ScanLine],
+  ["Equipo y roles", ShieldCheck],
+  ["Mi cuenta", UserRoundCog],
+  ["Cábilas", Building2],
+  ["Control de acceso", Contact],
 ] as const;
 type Form = "payment" | "enrol" | "product" | null;
 const blankItem: Item = {
@@ -75,11 +95,18 @@ const blankItem: Item = {
   stock: 10,
 };
 export default function App() {
+  return (
+    <Gate>
+      <Workspace />
+    </Gate>
+  );
+}
+function Workspace() {
   const [idx, setIdx] = useState<Index>(),
     [data, setData] = useState<Data>(),
     [org, setOrg] = useState(""),
     [year, setYear] = useState(0);
-  const [screen, setScreen] = useState(0),
+  const [selected, setScreen] = useState(-1),
     [form, setForm] = useState<Form>(null),
     [menu, setMenu] = useState(false);
   const [person, setPerson] = useState(1),
@@ -98,20 +125,26 @@ export default function App() {
     async function load() {
       try {
         const index = await api<Index>("/api/demo");
-        if (!org) {
-          const requested = new URLSearchParams(location.search).get("cabila");
-          if (!stale)
-            setOrg(
-              index.orgs.find((x) => x.org === requested)?.org ||
-                index.orgs[0].org,
-            );
+        if (!index.orgs.length) {
+          if (!stale) {
+            setIdx(index);
+            setData(undefined);
+          }
           return;
         }
-        const yr =
-          year ||
-          (index.years.includes(index.current)
-            ? index.current
-            : index.years[0]);
+        const requested =
+          org || new URLSearchParams(location.search).get("cabila");
+        const chosen =
+          index.orgs.find((x) => x.org === requested) || index.orgs[0];
+        if (chosen.org !== org) {
+          if (!stale) {
+            setOrg(chosen.org);
+            setScreen(-1);
+            setPerson(chosen.rights.member || 1);
+          }
+          return;
+        }
+        const yr = chosen.years.includes(year) ? year : chosen.years[0];
         const d = await api<Data>(url(org, yr));
         if (!stale) {
           setIdx(index);
@@ -146,13 +179,25 @@ export default function App() {
     window.scrollTo(0, 0);
   }
   function changeContext(o: string, y: number) {
-    go(0);
+    go(-1);
     setData(undefined);
-    setPerson(1);
+    setPerson(idx?.orgs.find((x) => x.org === o)?.rights.member || 1);
     setOrg(o);
     setYear(y);
     setRefresh((r) => r + 1);
   }
+  if (idx && !idx.orgs.length)
+    return (
+      <div className="content">
+        <section className="card padding stack">
+          <h2>Sin cábilas asignadas</h2>
+          <p>Abre un enlace de invitación para unirte a una cábila.</p>
+          <button className="primary" onClick={logout}>
+            Cerrar sesión
+          </button>
+        </section>
+      </div>
+    );
   if (!idx || !data)
     return (
       <main className="loading">
@@ -169,8 +214,63 @@ export default function App() {
   const { members, fees, entries, season, items } = data,
     yr = season.yr;
   const archived = yr !== idx.current;
-  const member = members.find((m) => m.id === person) || members[0],
-    fee = fees.find((f) => f.household === member.household)!;
+  const who = idx.user,
+    r = data.rights;
+  const pages = [
+    r.admin,
+    r.cash,
+    r.cash,
+    r.catalog || r.kitchen || r.guest,
+    r.settings,
+    r.wallet && members.some((m) => !!m.pass),
+    r.bar,
+    r.admin,
+    !who.terminal,
+    who.root,
+    r.gate,
+  ];
+  const defaultScreen = r.admin
+    ? 0
+    : r.bar
+      ? 6
+      : r.cash
+        ? 1
+        : pages[5]
+          ? 5
+          : r.gate
+            ? 10
+            : pages[3]
+              ? 3
+              : 8;
+  const screen = pages[selected] ? selected : defaultScreen;
+  const member =
+    members.find((m) => m.id === person && (screen !== 5 || m.pass)) ||
+    members.find((m) => m.id === r.member) ||
+    members.find((m) => !!m.pass) ||
+    members[0];
+  const fee = fees.find((f) => f.household === member?.household);
+  const allowPayment =
+    r.cash ||
+    !!(
+      r.wallet &&
+      member?.id === r.member &&
+      !member?.minor &&
+      season.methods.split(",").includes("TPV")
+    );
+  const title = who.root
+    ? "Superadministrador"
+    : r.roles.map(roleName).join(" · ");
+  const hasPending = fees.some((f) => state(f) !== 0);
+  async function lock() {
+    try {
+      await api("/api/auth/account", { action: "lock", org });
+      syncTabs();
+      location.reload();
+    } catch (e) {
+      setAlert((e as Error).message);
+    }
+  }
+
   const family = (m: Member) =>
     members.filter((x) => x.household === m.household);
   const pay = (m?: Member) => {
@@ -216,12 +316,12 @@ export default function App() {
   };
   const sumPaid = sum(fees, "paid"),
     due = sum(fees, "due"),
-    pc = Math.round((100 * sumPaid) / due);
+    pc = due ? Math.round((100 * sumPaid) / due) : 0;
   const counts = states.map(
     (_, i) => fees.filter((f) => state(f) === i).length,
   );
-  const a = (counts[0] / fees.length) * 100,
-    b = a + (counts[1] / fees.length) * 100;
+  const a = (counts[0] / Math.max(1, fees.length)) * 100,
+    b = a + (counts[1] / Math.max(1, fees.length)) * 100;
   const list = members.filter(
     (m) =>
       matches(m, search) &&
@@ -240,6 +340,7 @@ export default function App() {
   );
   const controls = { save, busy, archived };
   const group = (n: number) => {
+    if (!pages[n]) return null;
     const [label, Icon] = screens[n];
     return (
       <button
@@ -302,18 +403,36 @@ export default function App() {
           </select>
         </div>
         <nav>
-          <small>Gestión</small>
-          {[0, 1, 2, 3].map(group)}
-          <small>Vistas de prueba</small>
-          {[5, 6].map(group)}
+          {(pages[0] || pages[1] || pages[3] || pages[7]) && (
+            <small>Gestión</small>
+          )}
+          {[0, 1, 2, 3, 7, 9].map(group)}
+          {(pages[5] || pages[6] || pages[10]) && <small>Operaciones</small>}
+          {[5, 6, 10].map(group)}
         </nav>
         <nav className="bottom">
           {group(4)}
+          {group(8)}
+          {(r.cash || r.bar) && (
+            <button onClick={lock}>
+              <LockKeyhole size={17} />
+              Cambiar turno
+            </button>
+          )}
           <div className="user">
-            <span className="avatar">AM</span>
-            <div>
-              Àlex Miró<small>Administrador · Demo</small>
+            <span className="avatar">{who.name.slice(0, 2).toUpperCase()}</span>
+            <div className="identity-name">
+              {who.name}
+              <small>{title}</small>
             </div>
+            <button
+              title="Cerrar sesión"
+              className="icon end"
+              aria-label="Cerrar sesión"
+              onClick={logout}
+            >
+              <LogOut size={18} />
+            </button>
           </div>
         </nav>
       </aside>
@@ -360,7 +479,7 @@ export default function App() {
                 if (!busy) changeContext(org, +y);
               }}
             >
-              {idx.years.map((y) => (
+              {current.years.map((y) => (
                 <option key={y} value={y}>
                   {labelYear(y)}
                 </option>
@@ -380,26 +499,26 @@ export default function App() {
         <div className="content" key={org + yr}>
           <div className="title line">
             <h1>{screen === 0 ? "Resumen general" : screens[screen][0]}</h1>
-            {!archived && screen === 0 && (
+            {!archived && screen === 0 && hasPending && (
               <button className="primary" onClick={() => pay()}>
                 <Plus size={19} />
                 Registrar cobro
               </button>
             )}
-            {!archived && screen === 1 && (
+            {!archived && r.enrol && screen === 1 && (
               <button className="primary" onClick={() => setForm("enrol")}>
                 <UserRoundPlus size={18} />
                 Alta de socio
               </button>
             )}
-            {!archived && screen === 3 && (
+            {!archived && r.catalog && screen === 3 && (
               <button className="primary" onClick={() => edit(blankItem)}>
                 <Plus size={18} />
                 Producto
               </button>
             )}
           </div>
-          {archived && (
+          {archived && ![7, 8, 9].includes(screen) && (
             <p className="archived">
               Temporada cerrada · Consulta del histórico
             </p>
@@ -475,7 +594,7 @@ export default function App() {
                   entries={entries}
                   members={members}
                   limit={5}
-                  open={card}
+                  open={r.admin ? card : undefined}
                 />
               </section>
             </>
@@ -520,7 +639,11 @@ export default function App() {
                       return (
                         <tr key={m.id}>
                           <td>
-                            <button className="person" onClick={() => card(m)}>
+                            <button
+                              className="person"
+                              disabled={!m.pass}
+                              onClick={() => card(m)}
+                            >
                               <Avatar m={m} />
                               <span>
                                 {m.fullname}
@@ -550,10 +673,12 @@ export default function App() {
                               <button className="link" onClick={() => pay(m)}>
                                 Cobrar
                               </button>
-                            ) : (
+                            ) : m.pass ? (
                               <button className="link" onClick={() => card(m)}>
                                 Carnet
                               </button>
+                            ) : (
+                              <span>—</span>
                             )}
                           </td>
                         </tr>
@@ -597,12 +722,16 @@ export default function App() {
                       search,
                     ),
                 )}
-                open={card}
+                open={r.admin ? card : undefined}
               />
             </section>
           )}
           {screen === 3 && (
-            <Items items={items} edit={archived ? undefined : edit} />
+            <Items
+              items={items}
+              edit={archived || !r.catalog ? undefined : edit}
+              guest={r.guest && !r.catalog && !r.kitchen && !r.bar}
+            />
           )}
           {screen === 4 && (
             <Config
@@ -614,48 +743,81 @@ export default function App() {
               {...controls}
             />
           )}
-          {screen === 5 && (
+          {screen === 5 && fee && (
             <Wallet
               org={current}
-              {...{ member, fee, members, entries, setPerson, pay, archived }}
+              {...{
+                member,
+                fee,
+                members,
+                entries,
+                setPerson,
+                pay,
+                archived: archived,
+              }}
+              canPay={allowPayment}
             />
           )}
           {screen === 6 && (
-            <Bar {...controls} items={items} members={members} fees={fees} />
+            <Bar
+              {...controls}
+              items={items}
+              members={r.admin ? members : []}
+              fees={r.admin ? fees : []}
+            />
           )}
+          {screen === 7 && <Team org={current} who={who} members={members} />}
+          {screen === 8 && <Profile who={who} org={current} />}
+          {screen === 9 && (
+            <Organizations
+              list={idx.orgs}
+              year={idx.current}
+              choose={(o) => changeContext(o, 0)}
+            />
+          )}
+          {screen === 10 && <Entrance org={current} />}
         </div>
       </main>
-      {form && (
-        <Modal
-          title={
-            form === "payment"
-              ? "Registrar cobro"
-              : form === "enrol"
-                ? "Nueva cuota"
-                : product.id
-                  ? "Editar producto"
-                  : "Nuevo producto"
-          }
-          close={() => {
-            if (!busy) {
-              setForm(null);
-              setAlert("");
+      {form &&
+        ((form === "payment" && allowPayment && member) ||
+          (form === "enrol" && r.enrol) ||
+          (form === "product" && r.catalog)) && (
+          <Modal
+            title={
+              form === "payment"
+                ? "Registrar cobro"
+                : form === "enrol"
+                  ? "Nueva cuota"
+                  : product.id
+                    ? "Editar producto"
+                    : "Nuevo producto"
             }
-          }}
-        >
-          {notice}
-          {form === "payment" ? (
-            <Payment
-              {...controls}
-              {...{ members, member, fees, setPerson, season }}
-            />
-          ) : form === "enrol" ? (
-            <Enrol {...controls} />
-          ) : (
-            <Product item={product} {...controls} />
-          )}
-        </Modal>
-      )}
+            close={() => {
+              if (!busy) {
+                setForm(null);
+                setAlert("");
+              }
+            }}
+          >
+            {notice}
+            {form === "payment" ? (
+              <Payment
+                {...controls}
+                {...{
+                  members: r.cash ? members : [member],
+                  member,
+                  fees,
+                  setPerson,
+                  season: r.cash ? season : { ...season, methods: "TPV" },
+                }}
+              />
+            ) : form === "enrol" ? (
+              <Enrol {...controls} />
+            ) : (
+              <Product item={product} {...controls} />
+            )}
+          </Modal>
+        )}
       {toast && (
         <div role="status" className="toast">
           <Check size={18} />

@@ -209,7 +209,11 @@ export function Config({
     try {
       const res = await fetch("/api/demo/icon/preview", {
         method: "POST",
-        headers: { "Content-Type": "application/octet-stream" },
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "x-fila-client": "web",
+          "x-fila-org": org.org,
+        },
         body: file,
       });
       const data = await res.json().catch(() => ({}));

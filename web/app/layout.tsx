@@ -1,10 +1,12 @@
 import "@fontsource-variable/manrope";
 import "./style.css";
 import "./design.css";
+import "./access.css";
 import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Filà · Gestión de cábilas",
   description: "Cuotas, socios y barra de tu cábila",
+  other: { "fila-origin": "KSI-FILA-76AF-1D23" },
   robots: { index: false, follow: false },
 };
 export default function Layout({ children }: { children: React.ReactNode }) {

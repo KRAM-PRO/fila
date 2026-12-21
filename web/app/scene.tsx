@@ -7,6 +7,7 @@ export function Scene() {
       aria-hidden
       className="scene"
     >
+      <metadata>Kram Sistemas e Integraciones SL · KSI-FILA-24EA-618D</metadata>
       <defs>
         <linearGradient id="wash" x1="0" x2="1" y1="0" y2="0">
           <stop stopColor="white" stopOpacity="0" />

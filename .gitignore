@@ -15,3 +15,8 @@
 *.sqlite*
 /.run/
 web/next-env.d.ts
+*.key
+*.pem
+*.p12
+*.pfx
+fila-recuperacion*.txt
