@@ -15,7 +15,8 @@
   <a href="#cuotas-y-puntos">Cuotas y puntos</a> ·
   <a href="#barra-y-cocina">Barra y cocina</a> ·
   <a href="#banco-y-tesorería">Banco y tesorería</a> ·
-  <a href="#la-vida-de-la-cábila">La vida de la cábila</a>
+  <a href="#la-vida-de-la-cábila">La vida de la cábila</a> ·
+  <a href="ROADMAP.md"><strong>Roadmap</strong></a>
 </p>
 
 **Filà** reúne el censo, las cuotas familiares, el carnet digital y las ventas de barra. Cada cábila tiene su propio escudo, colores, equipo, calendario y tesorería. Una persona puede pertenecer a varias entidades y mantener saldos y permisos independientes.
@@ -125,7 +126,7 @@ La agenda incluye reservas, entradas, invitaciones, control de aforo, horarios y
 <details>
 <summary><strong>Identidad, avisos y dispositivos</strong></summary>
 
-El [editor de identidad](docs/produccion.md#identidad-de-la-cábila) permite subir un escudo en imagen o SVG y elegir tipografía, fondos, colores y diseño del carnet. Cada cábila puede personalizar su bienvenida, los tickets, la firma de correo y los informes de asamblea con vista previa. También puede usar su propio dominio de entrada y adaptar los nombres del menú. Hay modos claro y oscuro y menús en castellano, valenciano e inglés. Los formularios siguen en castellano.
+El [editor de identidad](docs/produccion.md#identidad-de-la-cábila) permite subir un escudo en imagen o SVG y elegir tipografía, fondos, colores y diseño del carnet. Cada cábila puede personalizar su bienvenida, los tickets, la firma de correo y los informes de asamblea con vista previa. También puede usar su propio dominio de entrada y adaptar los nombres del menú. Hay modos claro y oscuro y menús en castellano, valenciano e inglés. Algunos formularios, informes y avisos siguen en castellano. El [roadmap](ROADMAP.md) detalla las traducciones pendientes.
 
 El buzón incluye plantillas, programación y preferencias por canal. Los [recordatorios por temporada](docs/produccion.md#recordatorios-por-temporada) avisan antes de cada vencimiento, cuando un plazo queda pendiente, al acercarse la caducidad de puntos y antes de cada turno. La cábila puede calcular el alcance antes de activarlos y cada persona elige qué avisos silenciar. Con [Web Push](docs/produccion.md#avisos-web-push), cada persona puede recibir avisos con Filà cerrada, elegir si muestra el contenido en la pantalla bloqueada y desvincular un dispositivo a distancia.
 
