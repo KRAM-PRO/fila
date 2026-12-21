@@ -1,0 +1,17 @@
+.env*
+!.env.example
+*.local
+*.log
+.DS_Store
+/target/
+**/target
+**/node_modules
+**/.next
+**/out
+**/*.tsbuildinfo
+**/data/
+*.db
+*.db-*
+*.sqlite*
+/.run/
+web/next-env.d.ts

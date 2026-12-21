@@ -1,0 +1,101 @@
+export type Org = {
+  org: string;
+  label: string;
+  accent: string;
+  emblem: string;
+};
+export type Index = { orgs: Org[]; current: number; years: number[] };
+export type Member = {
+  id: number;
+  household: number;
+  fullname: string;
+  minor: number;
+  pass: string;
+};
+export type Fee = {
+  household: number;
+  due: number;
+  paid: number;
+  award: number;
+  balance: number;
+};
+export type Entry = {
+  request_id: string;
+  member_id: number;
+  method: string;
+  detail: string;
+  instant: number;
+  cents: number;
+  points: number;
+};
+export type Item = {
+  id: string;
+  cost: number;
+  stock: number;
+  label: string;
+  category: string;
+};
+export type Season = {
+  yr: number;
+  starts: string;
+  ends: string;
+  methods: string;
+};
+export type Data = {
+  season: Season;
+  members: Member[];
+  fees: Fee[];
+  items: Item[];
+  entries: Entry[];
+};
+export const money = (c: number) =>
+  new Intl.NumberFormat("es-ES", {
+    style: "currency",
+    currency: "EUR",
+    minimumFractionDigits: c % 100 ? 2 : 0,
+    maximumFractionDigits: 2,
+    useGrouping: "always",
+  }).format(c / 100);
+export const number = (n: number) =>
+  n.toLocaleString("es-ES", { useGrouping: "always" });
+export const code = (id: number) => String(id).padStart(3, "0");
+export const when = (n: number) =>
+  new Intl.DateTimeFormat("es-ES", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(n * 1000));
+export const normalize = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+export const states = ["Al día", "Parciales", "Sin pagar"];
+export const state = (f: Fee) => (f.paid === f.due ? 0 : f.paid > 0 ? 1 : 2);
+export const labelYear = (yr: number) => yr - 1 + " / " + yr;
+export const memberLabel = (m: Member) =>
+  code(m.id) + " · " + m.fullname + (m.minor ? " · Menor" : "");
+export const id = () => crypto.randomUUID();
+export const sum = (fees: Fee[], key: keyof Fee) =>
+  fees.reduce((n, f) => n + f[key], 0);
+export async function api<T>(url: string, body?: object): Promise<T> {
+  const res = await fetch(url, {
+    cache: "no-store",
+    ...(body
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+      : {}),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw Error(
+      data.error ||
+        "No se pudo completar la operación. Comprueba el servidor y los datos.",
+    );
+  }
+  return res.json();
+}
