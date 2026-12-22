@@ -5,9 +5,9 @@
 | Estado | Alcance |
 |---|---|
 | **Disponible** | [Filà 1.0.0 para Linux x86-64](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) |
-| **En desarrollo** | [Códigos de remesa, informes mixtos y avisos en tres idiomas](#en-desarrollo-después-de-la-120) |
-| **Preparada en local** | [Filà 1.2.0](#qué-incluye-el-paquete-120) con remesas, avisos, idiomas, tesorería y gestión diaria |
-| **Versión anterior en local** | [Filà 1.1.0](#qué-incluye-el-paquete-110) con ocho mejoras incluidas también en la 1.2.0 |
+| **Preparada en local** | [Filà 1.3.0](#qué-incluye-el-paquete-130) con códigos de remesa, informes mixtos y avisos en tres idiomas |
+| **Incluidas en la 1.3.0** | [Filà 1.2.0](#qué-incluye-el-paquete-120) y [Filà 1.1.0](#qué-incluye-el-paquete-110) |
+| **Pendiente** | [Publicación](#publicar-la-siguiente-versión), [conexión con los servicios de cada banco](#conectar-con-el-servicio-de-cada-banco) y [traducciones](#completar-los-idiomas) |
 | **Propuestas** | [Zona horaria por cábila y coordinación entre servidores](#otras-mejoras-propuestas) |
 
 ## Qué falta por hacer
@@ -18,12 +18,12 @@ La prioridad de desarrollo es conectar Filà con los servicios bancarios contrat
 
 ### Publicar la siguiente versión
 
-- [ ] Publicar el código de la siguiente versión, el instalador de producción para Linux x86-64, su suma SHA-256 y las instrucciones de actualización desde la 1.0.0.
+- [ ] Publicar el código y el instalador de producción 1.3.0 para Linux x86-64 con su suma SHA-256 y la guía de actualización desde la 1.0.0.
 - [ ] Actualizar la descarga de la portada y las notas de versión.
 
 ### Conectar con el servicio de cada banco
 
-**Decisiones 10, 11, 12 y 43.** [Filà 1.0.0](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) genera remesas SEPA e importa extractos [Norma 43 por cuenta](docs/bancos.md#recepción-automática-de-norma-43). Con [Caja Rural](docs/bancos.md#caja-rural-y-ruralvía), tesorería presenta y firma el fichero en Ruralvía Empresas. La prioridad es poder seguir la remesa desde Filà cuando la entidad ofrece un canal de intercambio.
+**Decisiones 10, 11, 12 y 43.** [Filà 1.0.0](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) genera remesas SEPA e importa extractos [Norma 43 por cuenta](docs/bancos.md#recepción-automática-de-norma-43). Con [Caja Rural](docs/bancos.md#caja-rural-y-ruralvía), tesorería presenta y firma el fichero en Ruralvía Empresas. La versión local permite el intercambio por carpeta privada o WebDAV. Para conectar directamente con el servicio de una entidad se necesita su especificación técnica.
 
 | Trabajo pendiente | Qué necesita Filà del banco | Qué podrá hacer tesorería |
 |---|---|---|
@@ -31,13 +31,13 @@ La prioridad de desarrollo es conectar Filà con los servicios bancarios contrat
 | Interpretar la respuesta del proveedor | Formato de los acuses, códigos de estado y justificante de presentación. | Saber si falta una firma y recuperar la referencia de presentación. |
 | Leer directamente el código asignado por cada banco | Especificación del fichero o de la respuesta en la que el servicio relaciona ambos identificadores. | Recuperar el código desde el formato del banco sin preparar un documento de correspondencia aparte. |
 
-El [archivo de originales de la 1.2.0](#cuotas-banco-y-tesorería) admite acuses de grupo, respuestas JSON de Filà y justificantes PDF de carga manual. La [rama de desarrollo](#en-desarrollo-después-de-la-120) también permite enlazar dos identificadores mediante un JSON de Filà, preparado por el programa de intercambio o por tesorería. La firma de la remesa, el justificante de presentación y el cobro de cada recibo se gestionan por separado.
+El [archivo de originales de la 1.2.0](#cuotas-banco-y-tesorería) admite acuses de grupo, respuestas JSON de Filà y justificantes PDF de carga manual. La [versión 1.3.0](#qué-incluye-el-paquete-130) también permite enlazar dos identificadores mediante un JSON de Filà, preparado por el programa de intercambio o por tesorería. La firma de la remesa, el justificante de presentación y el cobro de cada recibo se gestionan por separado.
 
 La [guía de otras entidades](docs/bancos.md#otras-entidades) recoge los canales de CaixaBank, BBVA, Santander, Sabadell, Bankinter, Unicaja y Cajamar. El alcance de la conexión directa dependerá del servicio contratado por cada cábila.
 
 ### Completar los idiomas
 
-**Decisión 26.** La [selección de idioma](docs/produccion.md#idiomas-y-textos) se guarda por persona y cábila. En la rama de desarrollo se amplían los avisos de la API, de Wallet y de los equipos en castellano, valenciano e inglés.
+**Decisión 26.** La [selección de idioma](docs/produccion.md#idiomas-y-textos) se guarda por persona y cábila. El paquete local 1.3.0 amplía los avisos de la API, de Wallet y de los equipos en castellano, valenciano e inglés.
 
 - [ ] Traducir las instrucciones que aún se muestran en castellano al combinar un estado con datos de una operación. Conservar los importes, los identificadores y las referencias del banco.
 - [ ] Completar los textos de administración e informes que todavía carecen de traducción. Mantener los nombres, conceptos y notas que escribe la cábila.
@@ -49,9 +49,11 @@ La [guía de otras entidades](docs/bancos.md#otras-entidades) recoge los canales
 | Horario de la cábila · 09, 14 y 24 | Los [recordatorios](docs/produccion.md#recordatorios-por-temporada), los vencimientos y algunos límites diarios se calculan en UTC. | Elegir la zona horaria por entidad y aplicar los cambios de hora al cierre del día y a los avisos. |
 | Servidores locales · 20 y 40 | Los terminales pueden [guardar canjes durante un corte](docs/produccion.md#canjes-sin-conexión) y comunicarlos al mismo servidor al reconectar. | Coordinar un servidor de la sede con otro central y resolver conflictos de saldo y existencias entre ambos. |
 
-## En desarrollo después de la 1.2.0
+## Qué incluye el paquete 1.3.0
 
-Estos cambios están en la rama local de desarrollo y quedan fuera de los instaladores 1.0.0, 1.1.0 y 1.2.0.
+**Instalador local de producción para Linux x86-64.** Integra las mejoras de la [1.2.0](#qué-incluye-el-paquete-120). La descarga disponible en GitHub sigue siendo la [1.0.0](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0).
+
+La actualización es directa. El primer arranque aplica 22 migraciones desde la 1.0.0, 13 desde la 1.1.0 o 3 desde la 1.2.0. Conserva una copia de la instalación, la base de datos, la configuración privada y la clave de cifrado. Los nuevos nombres de fichero y la correspondencia de códigos requieren configuración por cuenta.
 
 | Área | Qué cambia para la cábila |
 |---|---|
