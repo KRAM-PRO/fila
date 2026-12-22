@@ -5,9 +5,8 @@
 | Estado | Alcance |
 |---|---|
 | **Disponible** | [Filà 1.0.0 para Linux x86-64](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) |
-| **En desarrollo** | [Cuotas y devoluciones, tarifas de barra, impresión y lectura de documentos](#en-desarrollo-después-de-la-130) |
-| **Preparada en local** | [Filà 1.3.0](#qué-incluye-el-paquete-130) con códigos de remesa, informes mixtos y avisos en tres idiomas |
-| **Incluidas en la 1.3.0** | [Filà 1.2.0](#qué-incluye-el-paquete-120) y [Filà 1.1.0](#qué-incluye-el-paquete-110) |
+| **Preparada en local** | [Filà 1.4.0](#qué-incluye-el-paquete-140) con mejoras de cuotas, barra, impresión y actualización del servidor |
+| **Incluidas en la 1.4.0** | [Filà 1.3.0](#qué-incluye-el-paquete-130), [1.2.0](#qué-incluye-el-paquete-120) y [1.1.0](#qué-incluye-el-paquete-110) |
 | **Pendiente** | [Publicación](#publicar-la-siguiente-versión), [conexión con los servicios de cada banco](#conectar-con-el-servicio-de-cada-banco) y [traducciones](#completar-los-idiomas) |
 | **Propuestas** | [Zona horaria por cábila y coordinación entre servidores](#otras-mejoras-propuestas) |
 
@@ -15,16 +14,15 @@
 
 | Próximo paso | Qué falta para completarlo |
 |---|---|
-| [Publicar la 1.3.0](#publicar-la-siguiente-versión) | Subir el código y el instalador a GitHub y actualizar la descarga de la portada. |
+| [Publicar la 1.4.0](#publicar-la-siguiente-versión) | Subir el código y el instalador a GitHub y actualizar la descarga de la portada. |
 | [Conectar con cada banco](#conectar-con-el-servicio-de-cada-banco) | Obtener la especificación del canal contratado y adaptar el envío, los estados de firma y los códigos de remesa. |
 | [Completar los idiomas](#completar-los-idiomas) | Traducir los mensajes que combinan texto y datos, además de los informes y pantallas de administración pendientes. |
-| [Preparar la entrega posterior](#en-desarrollo-después-de-la-130) | Integrar las mejoras de cuotas, barra y equipos en el siguiente instalador de producción y documentar la actualización de la base de datos. |
 
 La conexión bancaria es la prioridad de desarrollo. Los [servicios que ya se pueden configurar](#servicios-que-ya-se-pueden-configurar) dependen de las cuentas, los contratos y los equipos de cada cábila. Los números de las secciones remiten a las [45 decisiones de producto](docs/requisitos.md). Aún no hay fechas de entrega.
 
 ### Publicar la siguiente versión
 
-- [ ] Publicar el código y el instalador de producción 1.3.0 para Linux x86-64 con su suma SHA-256 y la guía de actualización desde la 1.0.0.
+- [ ] Publicar el código y el instalador de producción 1.4.0 para Linux x86-64 con su suma SHA-256 y la guía de actualización desde la 1.0.0.
 - [ ] Actualizar la descarga de la portada y las notas de versión.
 
 ### Conectar con el servicio de cada banco
@@ -55,12 +53,15 @@ La [guía de otras entidades](docs/bancos.md#otras-entidades) recoge los canales
 | Horario de la cábila · 09, 14 y 24 | Los [recordatorios](docs/produccion.md#recordatorios-por-temporada), los vencimientos y algunos límites diarios se calculan en UTC. | Elegir la zona horaria por entidad y aplicar los cambios de hora al cierre del día y a los avisos. |
 | Servidores locales · 20 y 40 | Los terminales pueden [guardar canjes durante un corte](docs/produccion.md#canjes-sin-conexión) y comunicarlos al mismo servidor al reconectar. | Coordinar un servidor de la sede con otro central y resolver conflictos de saldo y existencias entre ambos. |
 
-## En desarrollo después de la 1.3.0
+## Qué incluye el paquete 1.4.0
 
-Estos cambios están en la rama local de desarrollo y quedan fuera de los instaladores actuales. La próxima entrega deberá incluir las migraciones de vencimientos y del historial de puntos para SQLite y PostgreSQL. En las devoluciones abiertas, el historial partirá del saldo que tenga la cuota al actualizar.
+**Instalador local de producción para Linux x86-64, 71,4 MiB.** Incluye la [1.3.0](#qué-incluye-el-paquete-130) y las guías de instalación, actualización y recuperación. La [descarga de GitHub](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) sigue siendo la 1.0.0.
+
+La actualización es directa en SQLite y PostgreSQL. Aplica 24 migraciones desde la 1.0.0, 15 desde la 1.1.0, 5 desde la 1.2.0 o 2 desde la 1.3.0. Las cuotas ya asignadas conservan sus condiciones y las devoluciones abiertas parten del saldo que tenga la familia al actualizar. La tarifa de invitado para cuotas pendientes requiere activación expresa.
 
 | Área | Qué cambia para la cábila |
 |---|---|
+| Protección del perfil · 37, 39 y 45 | Antes de migrar, el servidor comprueba el entorno y, si ya existe un administrador, la clave de la instalación. El panel de superadministración muestra la versión de la API y la última migración aplicada. |
 | Devoluciones de cuota · 06, 12 y 42 | El titular puede consultar el saldo tras la devolución y cuántos puntos recuperará al pagar. El saldo negativo de la cuota se compensa una sola vez por familia. Administración puede autorizar una excepción con motivo y consultar los ajustes. |
 | Vencimientos y avisos · 09 y 24 | Cada tipo de cuota puede admitir pagos tardíos sin recargo, bloquearlos o aplicar un recargo fijo o porcentual. Administración puede ajustar los avisos antes y después del vencimiento y conceder prórrogas a una familia. |
 | Precios con la cuota pendiente · 16, 30, 40 y 42 | La cábila puede aplicar los precios de invitado a la familia hasta confirmar la cuota completa. La barra y el móvil muestran la tarifa antes de cobrar. Al sincronizar una venta sin conexión, una diferencia de precio queda pendiente de revisión. |
