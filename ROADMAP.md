@@ -5,24 +5,23 @@
 | Estado | Alcance |
 |---|---|
 | **Disponible** | [Filà 1.0.0 para Linux x86-64](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) |
-| **Preparada en local** | [Filà 1.5.0](#qué-incluye-el-paquete-150) con historial bancario e informes en tres idiomas |
-| **Incluidas en la 1.5.0** | [Filà 1.4.0](#qué-incluye-el-paquete-140), [1.3.0](#qué-incluye-el-paquete-130), [1.2.0](#qué-incluye-el-paquete-120) y [1.1.0](#qué-incluye-el-paquete-110) |
-| **Pendiente** | [Publicación](#publicar-la-siguiente-versión), [conexión con los servicios de cada banco](#conectar-con-el-servicio-de-cada-banco) y [traducciones](#completar-los-idiomas) |
+| **Preparada en local** | [Filà 1.5.1](#qué-incluye-el-paquete-151) con seguimiento de cobros, tickets y pedidos en tres idiomas |
+| **Incluidas en la 1.5.1** | [Filà 1.5.0](#qué-incluye-el-paquete-150), [1.4.0](#qué-incluye-el-paquete-140), [1.3.0](#qué-incluye-el-paquete-130), [1.2.0](#qué-incluye-el-paquete-120) y [1.1.0](#qué-incluye-el-paquete-110) |
+| **Pendiente** | [Publicación del paquete](#publicar-la-siguiente-versión) y [conexión directa con los servicios de cada banco](#conectar-con-el-servicio-de-cada-banco) |
 | **Propuestas** | [Zona horaria por cábila y coordinación entre servidores](#otras-mejoras-propuestas) |
 
 ## Qué falta por hacer
 
 | Próximo paso | Qué falta para completarlo |
 |---|---|
-| [Publicar la 1.5.0](#publicar-la-siguiente-versión) | Subir el código y el instalador a GitHub y actualizar la descarga de la portada. |
+| [Publicar la 1.5.1](#publicar-la-siguiente-versión) | Subir el código y el instalador a GitHub y actualizar la descarga de la portada. |
 | [Conectar con cada banco](#conectar-con-el-servicio-de-cada-banco) | Obtener la especificación del canal contratado y adaptar el envío, los estados de firma y los códigos de remesa. |
-| [Completar los idiomas](#completar-los-idiomas) | Traducir los mensajes automáticos antiguos del historial cuyo formato se pueda reconocer. |
 
 La conexión bancaria es la prioridad de desarrollo. Los [servicios que ya se pueden configurar](#servicios-que-ya-se-pueden-configurar) dependen de las cuentas, los contratos y los equipos de cada cábila. Los números de las secciones remiten a las [45 decisiones de producto](docs/requisitos.md). Aún no hay fechas de entrega.
 
 ### Publicar la siguiente versión
 
-- [ ] Publicar el código y el instalador de producción 1.5.0 para Linux x86-64 con su suma SHA-256 y la guía de actualización desde la 1.0.0.
+- [ ] Publicar el código y el instalador de producción 1.5.1 para Linux x86-64 con su suma SHA-256 y la guía de actualización desde la 1.0.0.
 - [ ] Actualizar la descarga de la portada y las notas de versión.
 
 ### Conectar con el servicio de cada banco
@@ -41,18 +40,24 @@ El [archivo de originales de la 1.2.0](#cuotas-banco-y-tesorería) admite acuses
 
 La [guía de otras entidades](docs/bancos.md#otras-entidades) recoge los canales de CaixaBank, BBVA, Santander, Sabadell, Bankinter, Unicaja y Cajamar. El alcance de la conexión directa dependerá del servicio contratado por cada cábila.
 
-### Completar los idiomas
-
-**Decisión 26.** La [selección de idioma](docs/produccion.md#idiomas-y-textos) se guarda por persona y cábila. La [versión local 1.5.0](#qué-incluye-el-paquete-150) incluye once informes CSV, los estados de las respuestas bancarias y los cambios de permisos en castellano, valenciano e inglés.
-
-- [ ] Traducir los mensajes automáticos antiguos que aún aparecen en el idioma de origen cuando se pueda identificar su formato. Mantener intactos los nombres, importes, referencias y textos escritos por las personas.
-
 ## Otras mejoras propuestas
 
 | Área | Situación actual | Posible ampliación |
 |---|---|---|
 | Horario de la cábila · 09, 14 y 24 | Los [recordatorios](docs/produccion.md#recordatorios-por-temporada), los vencimientos y algunos límites diarios se calculan en UTC. | Elegir la zona horaria por entidad y aplicar los cambios de hora al cierre del día y a los avisos. |
 | Servidores locales · 20 y 40 | Los terminales pueden [guardar canjes durante un corte](docs/produccion.md#canjes-sin-conexión) y comunicarlos al mismo servidor al reconectar. | Coordinar un servidor de la sede con otro central y resolver conflictos de saldo y existencias entre ambos. |
+
+## Qué incluye el paquete 1.5.1
+
+**Instalador local de producción para Linux x86-64, 71,5 MiB.** Incluye la [1.5.0](#qué-incluye-el-paquete-150). Mantiene el esquema 0080 de SQLite y PostgreSQL. Desde la [versión pública 1.0.0](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) se aplican 24 migraciones.
+
+| Área | Qué cambia para la cábila |
+|---|---|
+| Cobros de cuota · 08, 10 y 43 | Buscar el registro inicial por recibo, cuenta o pedido. Los cobros nuevos indican la temporada, el método y si el pago se aplicó en ese momento o quedó pendiente. |
+| Ventas y pedidos de barra · 16, 18 y 30 | Localizar el ticket de una venta directa. Seguir un pedido por TPV desde la reserva hasta la respuesta o la caducidad. Ver el número de ticket si llegó a emitirse. |
+| Historial en tres idiomas · 26 y 33 | Leer en castellano, valenciano o inglés las acciones de cuota, barra, catálogo y configuración y los formatos anteriores de Norma 43, informes XML, pedidos y solicitudes de supresión. Se conservan las notas y las referencias originales. |
+
+La [preferencia de idioma](docs/produccion.md#idiomas-y-textos) se guarda por persona y cábila. Si un registro antiguo solo dice «Venta de barra», se traduce ese rótulo y se conservan la fecha y la cuenta de origen. Si una anotación antigua con «Entrada» puede corresponder tanto a una emisión como a un acceso, se conserva el texto que sigue al rótulo.
 
 ## Qué incluye el paquete 1.5.0
 
