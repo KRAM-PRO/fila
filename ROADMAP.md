@@ -5,30 +5,30 @@
 | Estado | Alcance |
 |---|---|
 | **Disponible** | [Filà 1.0.0 para Linux x86-64](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) |
-| **Preparada en local** | [1.1.0 con ocho mejoras](#qué-incluye-el-paquete-110), pendiente de publicación |
-| **En desarrollo** | [Remesas y justificantes, avisos, tesorería, idiomas y gestión diaria](#en-desarrollo-después-de-la-110) |
+| **Preparada en local** | [Filà 1.2.0](#qué-incluye-el-paquete-120) con remesas, avisos, idiomas, tesorería y gestión diaria |
+| **Versión anterior en local** | [Filà 1.1.0](#qué-incluye-el-paquete-110) con ocho mejoras incluidas también en la 1.2.0 |
 | **Propuestas** | [Zona horaria por cábila y coordinación entre servidores](#otras-mejoras-propuestas) |
 
 ## Qué falta por hacer
 
-La [versión 1.1.0](#qué-incluye-el-paquete-110) está preparada en local. La prioridad de desarrollo es conectar Filà con los servicios bancarios contratados por cada cábila. Los números remiten a las [45 decisiones de producto](docs/requisitos.md). Aún no hay fechas de entrega.
+La prioridad de desarrollo es conectar Filà con los servicios bancarios contratados por cada cábila. Los números remiten a las [45 decisiones de producto](docs/requisitos.md). Aún no hay fechas de entrega.
 
 ### Publicar la siguiente versión
 
-- [ ] Publicar el código de la 1.1.0, el instalador de producción para Linux x86-64, su suma SHA-256 y las instrucciones de actualización desde la 1.0.0.
-- [ ] Actualizar la descarga de la portada y las notas de versión. Las [funciones posteriores](#en-desarrollo-después-de-la-110) tendrán su propia entrega.
+- [ ] Publicar el código de la siguiente versión, el instalador de producción para Linux x86-64, su suma SHA-256 y las instrucciones de actualización desde la 1.0.0.
+- [ ] Actualizar la descarga de la portada y las notas de versión.
 
 ### Conectar con el servicio de cada banco
 
-**Decisiones 10, 11, 12 y 43.** La versión pública prepara remesas SEPA, importa extractos y puede [recibir Norma 43 por cuenta](docs/bancos.md#recepción-automática-de-norma-43). En [Caja Rural](docs/bancos.md#caja-rural-y-ruralvía), el responsable presenta y firma la remesa en Ruralvía Empresas.
+**Decisiones 10, 11, 12 y 43.** Filà 1.0.0 prepara remesas SEPA, importa extractos y puede [recibir Norma 43 por cuenta](docs/bancos.md#recepción-automática-de-norma-43). En [Caja Rural](docs/bancos.md#caja-rural-y-ruralvía), el responsable presenta y firma la remesa en Ruralvía Empresas.
 
 - [ ] Adaptar la conexión directa a cada servicio contratado. Para Caja Rural hace falta conocer el protocolo de intercambio, el método de identificación y los permisos de firma que ofrece la caja.
-- [ ] Incorporar los formatos propios de cada proveedor para reconocer firmas pendientes y recuperar su referencia de presentación. El [archivo de originales en desarrollo](#cuotas-banco-y-tesorería) admite acuses de grupo, respuestas JSON de Filà y justificantes PDF de carga manual.
-- [ ] Recoger todas las respuestas de una remesa cuando el proveedor entregue varios mensajes entre dos consultas. Relacionar cada incidencia con el recibo afectado y dejar a tesorería los casos ambiguos.
+- [ ] Incorporar los formatos propios de cada proveedor para reconocer firmas pendientes y recuperar su referencia de presentación. El [archivo de originales de la 1.2.0](#cuotas-banco-y-tesorería) admite acuses de grupo, respuestas JSON de Filà y justificantes PDF de carga manual.
+- [ ] Ampliar la recogida de avisos a los proveedores que usan nombres propios para sus ficheros o entregan informes mixtos. La 1.2.0 admite una serie numerada por remesa.
 
 ### Completar los idiomas
 
-**Decisión 26.** La [selección de idioma](docs/produccion.md#idiomas-y-textos) se guarda por persona y cábila. Las próximas entregas amplían el valenciano y el inglés.
+**Decisión 26.** La [selección de idioma](docs/produccion.md#idiomas-y-textos) se guarda por persona y cábila. Las versiones 1.1.0 y 1.2.0 amplían el valenciano y el inglés.
 
 - [ ] Traducir los mensajes del servidor que aún aparecen en castellano, incluidos los que combinan instrucciones y datos de una operación.
 - [ ] Completar los textos pendientes de administración e informes. Los nombres, las referencias bancarias y los textos escritos por la cábila conservarán el original.
@@ -40,25 +40,28 @@ La [versión 1.1.0](#qué-incluye-el-paquete-110) está preparada en local. La p
 | Horario de la cábila · 09, 14 y 24 | Los [recordatorios](docs/produccion.md#recordatorios-por-temporada), los vencimientos y algunos límites diarios se calculan en UTC. | Elegir la zona horaria por entidad y aplicar los cambios de hora al cierre del día y a los avisos. |
 | Servidores locales · 20 y 40 | Los terminales pueden [guardar canjes durante un corte](docs/produccion.md#canjes-sin-conexión) y comunicarlos al mismo servidor al reconectar. | Coordinar un servidor de la sede con otro central y resolver conflictos de saldo y existencias entre ambos. |
 
-## En desarrollo después de la 1.1.0
+## Qué incluye el paquete 1.2.0
 
-Estas funciones se están preparando en local para una entrega posterior. Los cambios de idioma respetan la [preferencia personal por cábila](docs/produccion.md#idiomas-y-textos). El paquete 1.1.0 se detalla [más abajo](#qué-incluye-el-paquete-110).
+**Instalador local de producción para Linux x86-64.** Incluye las ocho mejoras del [paquete 1.1.0](#qué-incluye-el-paquete-110). Una instalación 1.0.0 puede pasar directamente a la 1.2.0. El primer arranque aplica 19 migraciones desde la 1.0.0 o 10 desde la 1.1.0. Antes de actualizar, guarda una copia completa con la configuración y la clave de cifrado.
+
+Los cambios de idioma respetan la [preferencia personal por cábila](docs/produccion.md#idiomas-y-textos).
 
 ### Cuotas, banco y tesorería
 
-| Área | Qué podrá hacer la cábila |
+| Área | Qué permite hacer la versión 1.2.0 |
 |---|---|
-| **Avisos de compras** | Elegir por separado los avisos de recargas, entradas y pedidos móviles por TPV. El comprador podrá consultar los reintegros y distinguir el pago de la entrega de puntos, la emisión de la entrada o el registro del pedido. El navegador ocultará los detalles. |
-| **Avisos de cuota** | El titular adulto podrá activar avisos de pago, espera, devolución, anulación y revisión para cada temporada. Podrá elegir el buzón, el navegador o ambos. El navegador mostrará un aviso genérico. Dentro de Filà podrá abrir el estado actualizado de su cuota en castellano, valenciano o inglés. |
-| **Documentos de tesorería** | El titular adulto y el equipo de administración podrán imprimir el estado de la cuota con los pagos en trámite, las devoluciones y el neto confirmado. Tesorería podrá comparar temporadas y exportar a CSV el balance y el presupuesto de la asamblea. Ambos documentos ofrecerán castellano, valenciano e inglés. |
+| **Avisos de compras** | Elegir por separado los avisos de recargas, entradas y pedidos móviles por TPV. El comprador puede consultar los reintegros y distinguir el pago de la entrega de puntos, la emisión de la entrada o el registro del pedido. El navegador oculta los detalles. |
+| **Avisos de cuota** | El titular adulto puede activar avisos de pago, espera, devolución, anulación y revisión para cada temporada. Puede elegir el buzón, el navegador o ambos. El navegador muestra un aviso genérico. Dentro de Filà puede abrir el estado actualizado de su cuota en castellano, valenciano o inglés. |
+| **Documentos de tesorería** | El titular adulto y el equipo de administración pueden imprimir el estado de la cuota con los pagos en trámite, las devoluciones y el neto confirmado. Tesorería puede comparar temporadas y exportar a CSV el balance y el presupuesto de la asamblea. Ambos documentos ofrecen castellano, valenciano e inglés. |
+| **Respuestas numeradas** | Conservar varios avisos de la misma remesa en orden. Localizar los rechazos individuales por familia, recibo, importe y motivo. Revisar el original antes de aplicar una incidencia. |
 | **Originales bancarios** | Recibir acuses de grupo `pain.002.001.10` directamente por carpeta privada o WebDAV y archivar el XML cifrado. Adjuntar el PDF del banco a una presentación ya registrada. Buscar y descargar cada original por su huella SHA-256. El acuse por sí solo deja intactos los cobros y los puntos. |
-| **Seguimiento de remesas** | Buscar por justificante, familia o recibo y exportar abonos e incidencias. Los avisos de grupo `pain.002` se registrarán aparte. La aceptación del fichero mantendrá intactos los recibos y los puntos. |
-| **Envío de remesas por canal** | Autorizar cada entrega por carpeta privada o WebDAV y consultar la respuesta manual o automáticamente. Se podrá elegir entre acuses XML de grupo y respuestas JSON de Filà. Si hay dudas sobre el envío, se bloqueará la repetición. La firma seguirá en el servicio contratado y tesorería revisará la presentación. |
+| **Seguimiento de remesas** | Buscar por justificante, familia o recibo y exportar abonos e incidencias. Los avisos de grupo `pain.002` se registran aparte. La aceptación del fichero mantiene intactos los recibos y los puntos. |
+| **Envío de remesas por canal** | Autorizar cada entrega por carpeta privada o WebDAV y consultar la respuesta manual o automáticamente. Se puede elegir entre acuses XML de grupo y respuestas JSON de Filà. Si hay dudas sobre el envío, se bloquea la repetición. La firma sigue en el servicio contratado y tesorería revisa la presentación. |
 | **Historial de operaciones** | Buscar en todas las temporadas por referencia, cuenta, origen o fechas. Consultar el texto original y su traducción, e identificar por separado la autorización del TPV y el abono de puntos. |
 
 ### Socios y operativa diaria
 
-| Área | Qué podrá hacer la cábila |
+| Área | Qué permite hacer la versión 1.2.0 |
 |---|---|
 | **Seguridad de la cuenta · decisiones 26 y 33** | Ver cuántos códigos de recuperación quedan y consultar el método de acceso, la fecha y el dominio de cada sesión nueva. Los avisos de acceso, recuperación y permisos usarán los textos protegidos de Filà en castellano, valenciano e inglés. |
 | **Altas y familias** | Importar las plantillas en cualquiera de los tres idiomas. Revisar personas, cuotas y puntos por familia y localizar la fila de un correo repetido antes de confirmar. |
@@ -66,7 +69,7 @@ Estas funciones se están preparando en local para una entrega posterior. Los ca
 | **Terminales con PIN** | Elegir el idioma del puesto hasta que cambie el turno o se recargue la pestaña. Se amplían las traducciones de barra, caja, cocina, reservas sin conexión, turnos y control de acceso. |
 | **Almacén y compras** | Consultar la previsión semanal por ubicación, exportar la lista o preparar un pedido con las existencias, el consumo y las entregas pendientes. Las ventas anuladas con reposición quedan fuera de la previsión. |
 | **Administración y plataforma** | Comparar y deshacer traducciones antes de guardarlas. Identificar qué textos protegidos se omiten al importar. Se amplían las traducciones de servicios, marca y accesos. |
-| **Dominio propio por cábila · decisiones 25 y 33** | Mantener el dominio HTTPS asignado a cada entidad durante la sesión, en invitaciones, en QR y al regresar del TPV. Cada dominio tendrá sus sesiones y llaves de acceso. La administración central y los avisos del TPV seguirán en el dominio principal. La versión pública permite un [alias de entrada con redirección](docs/produccion.md#dominio-de-entrada-opcional). |
+| **Dominio propio por cábila · decisiones 25 y 33** | Mantener el dominio HTTPS asignado a cada entidad durante la sesión, en invitaciones, en QR y al regresar del TPV. Cada dominio tiene sus sesiones y llaves de acceso. La administración central y los avisos del TPV siguen en el dominio principal. La versión pública permite un [alias de entrada con redirección](docs/produccion.md#dominio-de-entrada-opcional). |
 
 ## Qué incluye el paquete 1.1.0
 
@@ -81,7 +84,7 @@ Estas funciones se están preparando en local para una entrega posterior. Los ca
 | Invitados sin conexión | Reservar puntos para una venta por terminal y evento, usar la tarifa de invitado sin alcohol y devolver el sobrante al sincronizar. |
 | Actualizaciones en Linux | Programar el inicio del cambio de versión con copia cifrada, cancelar una operación pendiente y consultar el historial del servidor. |
 
-La actualización desde la 1.0.0 incluye nueve migraciones para SQLite y PostgreSQL. Requiere conservar una copia de la instalación antes del primer arranque. El traslado de puntos, los reintegros por TPV, la consulta delegada y las reservas de invitados requieren activación expresa.
+El paso de la 1.0.0 a la 1.1.0 incluye nueve migraciones para SQLite y PostgreSQL. Requiere conservar una copia de la instalación antes del primer arranque. El traslado de puntos, los reintegros por TPV, la consulta delegada y las reservas de invitados requieren activación expresa.
 
 ## Servicios que ya se pueden configurar
 
