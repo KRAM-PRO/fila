@@ -5,12 +5,14 @@
 | Estado | Alcance |
 |---|---|
 | **Disponible** | [Filà 1.0.0 para Linux x86-64](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) |
-| **En desarrollo** | [Informes mixtos, nombres de fichero por proveedor y seguimiento de acuses XML](#en-desarrollo-después-de-la-120) |
+| **En desarrollo** | [Remesas por proveedor, informes mixtos y avisos en tres idiomas](#en-desarrollo-después-de-la-120) |
 | **Preparada en local** | [Filà 1.2.0](#qué-incluye-el-paquete-120) con remesas, avisos, idiomas, tesorería y gestión diaria |
 | **Versión anterior en local** | [Filà 1.1.0](#qué-incluye-el-paquete-110) con ocho mejoras incluidas también en la 1.2.0 |
 | **Propuestas** | [Zona horaria por cábila y coordinación entre servidores](#otras-mejoras-propuestas) |
 
 ## Qué falta por hacer
+
+[Publicación](#publicar-la-siguiente-versión) · [Conexión bancaria](#conectar-con-el-servicio-de-cada-banco) · [Idiomas](#completar-los-idiomas) · [Servicios configurables](#servicios-que-ya-se-pueden-configurar)
 
 La prioridad de desarrollo es conectar Filà con los servicios bancarios contratados por cada cábila. Los números remiten a las [45 decisiones de producto](docs/requisitos.md). Aún no hay fechas de entrega.
 
@@ -21,18 +23,24 @@ La prioridad de desarrollo es conectar Filà con los servicios bancarios contrat
 
 ### Conectar con el servicio de cada banco
 
-**Decisiones 10, 11, 12 y 43.** Filà 1.0.0 prepara remesas SEPA, importa extractos y puede [recibir Norma 43 por cuenta](docs/bancos.md#recepción-automática-de-norma-43). En [Caja Rural](docs/bancos.md#caja-rural-y-ruralvía), el responsable presenta y firma la remesa en Ruralvía Empresas.
+**Decisiones 10, 11, 12 y 43.** [Filà 1.0.0](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) genera remesas SEPA e importa extractos [Norma 43 por cuenta](docs/bancos.md#recepción-automática-de-norma-43). Con [Caja Rural](docs/bancos.md#caja-rural-y-ruralvía), tesorería presenta y firma el fichero en Ruralvía Empresas. La prioridad es poder seguir la remesa desde Filà cuando la entidad ofrece un canal de intercambio.
 
-- [ ] Adaptar la conexión directa a cada servicio contratado. Para Caja Rural hace falta conocer el protocolo de intercambio, el método de identificación y los permisos de firma que ofrece la caja.
-- [ ] Incorporar los formatos propios de cada proveedor para reconocer firmas pendientes y recuperar su referencia de presentación. El [archivo de originales de la 1.2.0](#cuotas-banco-y-tesorería) admite acuses de grupo, respuestas JSON de Filà y justificantes PDF de carga manual.
-- [ ] Vincular los ficheros cuando el proveedor sustituye el identificador de remesa de Filà por un código propio. La [configuración en desarrollo](#en-desarrollo-después-de-la-120) permite adaptar el nombre cuando se conserva la referencia.
+| Trabajo pendiente | Qué necesita Filà del banco | Qué podrá hacer tesorería |
+|---|---|---|
+| Conectar el servicio contratado | Protocolo de intercambio, método de identificación y permisos de la cuenta. | Enviar el fichero por el canal habilitado y distinguir la recepción de la firma. |
+| Interpretar la respuesta del proveedor | Formato de los acuses, códigos de estado y justificante de presentación. | Saber si falta una firma y recuperar la referencia de presentación. |
+| Relacionar identificadores distintos | Correspondencia entre la referencia de Filà y el código que asigna el proveedor. | Localizar el original y sus respuestas aunque el banco cambie el identificador de la remesa. Si hay varias coincidencias, resolverlas manualmente. |
+
+El [archivo de originales de la 1.2.0](#cuotas-banco-y-tesorería) admite acuses de grupo, respuestas JSON de Filà y justificantes PDF de carga manual. Los [nombres de fichero configurables](#en-desarrollo-después-de-la-120) cubren el caso en que se conserva la referencia. La confirmación del cobro de cada recibo se gestiona por separado.
+
+La [guía de otras entidades](docs/bancos.md#otras-entidades) recoge los canales de CaixaBank, BBVA, Santander, Sabadell, Bankinter, Unicaja y Cajamar. El alcance de la conexión directa dependerá del servicio contratado por cada cábila.
 
 ### Completar los idiomas
 
-**Decisión 26.** La [selección de idioma](docs/produccion.md#idiomas-y-textos) se guarda por persona y cábila. Las versiones 1.1.0 y 1.2.0 amplían el valenciano y el inglés.
+**Decisión 26.** La [selección de idioma](docs/produccion.md#idiomas-y-textos) se guarda por persona y cábila. En la rama de desarrollo se amplían los avisos de la API, de Wallet y de los equipos en castellano, valenciano e inglés.
 
-- [ ] Traducir los mensajes del servidor que aún aparecen en castellano, incluidos los que combinan instrucciones y datos de una operación.
-- [ ] Completar los textos pendientes de administración e informes. Los nombres, las referencias bancarias y los textos escritos por la cábila conservarán el original.
+- [ ] Traducir las instrucciones que aún se muestran en castellano al combinar un estado con datos de una operación. Conservar los importes, los identificadores y las referencias del banco.
+- [ ] Completar los textos de administración e informes que todavía carecen de traducción. Mantener los nombres, conceptos y notas que escribe la cábila.
 
 ## Otras mejoras propuestas
 
@@ -49,6 +57,7 @@ Estos cambios están en la rama local de desarrollo y quedan fuera de los instal
 |---|---|
 | Nombres de fichero por proveedor | Configurar el nombre de salida y de las respuestas con la referencia de la remesa, la fecha de cobro y la numeración del proveedor. Varias remesas de una cuenta pueden compartir la bandeja de entrada. |
 | Informes mixtos | Revisar en una sola respuesta los recibos rechazados, pendientes, aceptados y sin detalle. Exportar el desglose filtrado y conservar el XML cifrado. Solo los rechazos pueden modificar recibos tras la revisión. |
+| Avisos en tres idiomas | Recibir errores de acceso, permisos, mantenimiento y emisión de pases en el idioma de la pantalla. Elegir por separado el idioma de los avisos del servidor y del agente de impresión sin cambiar el del ticket. |
 | Seguimiento de originales | Comprobar el nombre antes de autorizar el envío, buscar por fichero y exportar el índice CSV con las huellas, la fecha de recepción y las referencias. |
 | Acuses XML individuales | Si llega una aceptación parcial o un rechazo, registrar la presentación mantiene pendientes de conciliación todos los recibos, incluso tras una aceptación técnica posterior. |
 
@@ -100,14 +109,16 @@ El paso de la 1.0.0 a la 1.1.0 incluye nueve migraciones para SQLite y PostgreSQ
 
 ## Servicios que ya se pueden configurar
 
-Cada cábila decide qué servicios activa. Los siguientes enlaces explican qué necesita el responsable de la instalación.
+Cada cábila decide qué servicios activa. Estas opciones ya tienen configuración en la versión pública 1.0.0 y requieren recursos de la propia instalación o del proveedor.
 
 | Para utilizar | Configuración necesaria |
 |---|---|
 | [Caja Rural y Ruralvía](docs/bancos.md#caja-rural-y-ruralvía) | Cuenta de cobro, identificador de acreedor, mandatos y presentación de la remesa en Ruralvía Empresas. |
+| [Acceso con Google y Apple](docs/produccion.md#acceso-con-google-y-apple) | Registrar la aplicación con el proveedor y configurar el dominio y la dirección de retorno. |
 | [Redsys, Bizum o Stripe](docs/produccion.md#tpv-de-cuotas) | Comercio habilitado, credenciales y dirección de notificaciones. Cada temporada tiene sus propios permisos de cobro. |
 | [Apple Wallet y Google Wallet](docs/produccion.md#certificados-para-los-pases) | Certificado de pases de Apple o cuenta de servicio autorizada por el emisor de Google Wallet, según el canal. |
 | [Correo, SMS, WhatsApp y avisos](docs/produccion.md#correo-sms-whatsapp-y-avisos-de-wallet) | Remitentes, canales, preferencias de los destinatarios y servicio de envíos. |
 | [Impresoras y visores](docs/produccion.md#impresión-directa-con-el-agente-local) y [datáfonos](docs/produccion.md#datáfonos-stripe-terminal) | Vinculación de equipos por ubicación y configuración del agente local o del proveedor de cobros. |
+| [Copias externas en S3](docs/linux.md#archivar-copias-completas-en-s3) | Destino privado compatible, permisos de almacenamiento y claves de recuperación custodiadas por separado. |
 
 [Volver a la portada](README.md) · [Versiones publicadas](https://github.com/KRAM-PRO/fila/releases)
