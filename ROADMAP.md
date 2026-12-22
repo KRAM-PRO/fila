@@ -5,9 +5,8 @@
 | Estado | Alcance |
 |---|---|
 | **Disponible** | [Filà 1.0.0 para Linux x86-64](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) |
-| **Preparada en local** | [Filà 1.4.0](#qué-incluye-el-paquete-140) con mejoras de cuotas, barra, impresión y actualización del servidor |
-| **Incluidas en la 1.4.0** | [Filà 1.3.0](#qué-incluye-el-paquete-130), [1.2.0](#qué-incluye-el-paquete-120) y [1.1.0](#qué-incluye-el-paquete-110) |
-| **En desarrollo** | [Once informes CSV, instalación web y avisos del servidor en tres idiomas](#en-desarrollo-después-de-la-140) |
+| **Preparada en local** | [Filà 1.5.0](#qué-incluye-el-paquete-150) con historial bancario e informes en tres idiomas |
+| **Incluidas en la 1.5.0** | [Filà 1.4.0](#qué-incluye-el-paquete-140), [1.3.0](#qué-incluye-el-paquete-130), [1.2.0](#qué-incluye-el-paquete-120) y [1.1.0](#qué-incluye-el-paquete-110) |
 | **Pendiente** | [Publicación](#publicar-la-siguiente-versión), [conexión con los servicios de cada banco](#conectar-con-el-servicio-de-cada-banco) y [traducciones](#completar-los-idiomas) |
 | **Propuestas** | [Zona horaria por cábila y coordinación entre servidores](#otras-mejoras-propuestas) |
 
@@ -15,15 +14,15 @@
 
 | Próximo paso | Qué falta para completarlo |
 |---|---|
-| [Publicar la 1.4.0](#publicar-la-siguiente-versión) | Subir el código y el instalador a GitHub y actualizar la descarga de la portada. |
+| [Publicar la 1.5.0](#publicar-la-siguiente-versión) | Subir el código y el instalador a GitHub y actualizar la descarga de la portada. |
 | [Conectar con cada banco](#conectar-con-el-servicio-de-cada-banco) | Obtener la especificación del canal contratado y adaptar el envío, los estados de firma y los códigos de remesa. |
-| [Completar los idiomas](#completar-los-idiomas) | Completar los mensajes del historial de actividad que combinan estados y referencias de una operación. |
+| [Completar los idiomas](#completar-los-idiomas) | Traducir los mensajes automáticos antiguos del historial cuyo formato se pueda reconocer. |
 
 La conexión bancaria es la prioridad de desarrollo. Los [servicios que ya se pueden configurar](#servicios-que-ya-se-pueden-configurar) dependen de las cuentas, los contratos y los equipos de cada cábila. Los números de las secciones remiten a las [45 decisiones de producto](docs/requisitos.md). Aún no hay fechas de entrega.
 
 ### Publicar la siguiente versión
 
-- [ ] Publicar el código y el instalador de producción 1.4.0 para Linux x86-64 con su suma SHA-256 y la guía de actualización desde la 1.0.0.
+- [ ] Publicar el código y el instalador de producción 1.5.0 para Linux x86-64 con su suma SHA-256 y la guía de actualización desde la 1.0.0.
 - [ ] Actualizar la descarga de la portada y las notas de versión.
 
 ### Conectar con el servicio de cada banco
@@ -44,12 +43,9 @@ La [guía de otras entidades](docs/bancos.md#otras-entidades) recoge los canales
 
 ### Completar los idiomas
 
-**Decisión 26.** La [selección de idioma](docs/produccion.md#idiomas-y-textos) se guarda por persona y cábila. El paquete local 1.3.0 amplía los avisos de la API, de Wallet y de los equipos en castellano, valenciano e inglés.
+**Decisión 26.** La [selección de idioma](docs/produccion.md#idiomas-y-textos) se guarda por persona y cábila. La [versión local 1.5.0](#qué-incluye-el-paquete-150) incluye once informes CSV, los estados de las respuestas bancarias y los cambios de permisos en castellano, valenciano e inglés.
 
-- [ ] Ampliar la traducción del historial de actividad a los mensajes que aún se muestran en su idioma de origen. Separar el estado de la operación de los importes, las referencias y las notas de la cábila.
-- [ ] Explicar en el historial qué significa cada código de los originales bancarios recibidos. Distinguir los estados del banco de la numeración de los ficheros y conservar el código original.
-
-La rama de desarrollo incluye [once informes CSV, la instalación web y avisos del servidor en tres idiomas](#en-desarrollo-después-de-la-140).
+- [ ] Traducir los mensajes automáticos antiguos que aún aparecen en el idioma de origen cuando se pueda identificar su formato. Mantener intactos los nombres, importes, referencias y textos escritos por las personas.
 
 ## Otras mejoras propuestas
 
@@ -58,14 +54,17 @@ La rama de desarrollo incluye [once informes CSV, la instalación web y avisos d
 | Horario de la cábila · 09, 14 y 24 | Los [recordatorios](docs/produccion.md#recordatorios-por-temporada), los vencimientos y algunos límites diarios se calculan en UTC. | Elegir la zona horaria por entidad y aplicar los cambios de hora al cierre del día y a los avisos. |
 | Servidores locales · 20 y 40 | Los terminales pueden [guardar canjes durante un corte](docs/produccion.md#canjes-sin-conexión) y comunicarlos al mismo servidor al reconectar. | Coordinar un servidor de la sede con otro central y resolver conflictos de saldo y existencias entre ambos. |
 
-## En desarrollo después de la 1.4.0
+## Qué incluye el paquete 1.5.0
 
-Estos cambios están en la rama local de desarrollo. Quedan fuera del instalador 1.4.0 y de la descarga pública 1.0.0.
+**Instalador local de producción para Linux x86-64, 71,5 MiB.** Incluye la [1.4.0](#qué-incluye-el-paquete-140) y mantiene el esquema 0080 de SQLite y PostgreSQL. Desde la [versión pública 1.0.0](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) se aplican 24 migraciones.
 
 | Área | Qué cambia para la cábila |
 |---|---|
+| Actividad bancaria · 11, 26 y 37 | Filtrar las respuestas del canal, las incidencias de la serie y los acuses o informes revisados. Distinguir el número de fichero (`000003`) de un estado como la aceptación parcial (`PART`). Si el historial antiguo solo guarda el número, el estado queda sin atribuir. |
+| Índice de originales · 11 y 26 | Exportar el tipo de documento, los códigos y las descripciones del grupo, el bloque de pago y el canal. El CSV conserva las 14 primeras columnas y añade ocho al final. Las plantillas que exijan un número fijo de columnas deben admitir 22. |
+| Equipo y permisos · 18 y 26 | Leer los permisos de las invitaciones y los cambios de rol en el idioma de la pantalla. |
 | Informes · 02, 11, 19, 22, 23, 24, 26 y 28 | Elegir castellano, valenciano o inglés para cada CSV sin cambiar de idioma en pantalla. El selector cubre once informes de tesorería, temporadas, remesas bancarias, turnos, compras, comunicaciones e impresión. |
-| Banco y tesorería · 11, 23 y 26 | Traducir las descripciones de estado y los conceptos automáticos. Conservar los códigos XML, las referencias, las cuentas propias, las notas y los importes originales. |
+| Banco y tesorería · 11, 23 y 26 | Traducir las descripciones de estado, la agrupación de apuntes SEPA y los conceptos automáticos. Conservar los códigos XML, las referencias, las cuentas propias, las notas y los importes originales. |
 | Instalación web · 25, 26 y 35 | Ver el título y la descripción generales de Filà en el idioma seleccionado. La cábila conserva su propio nombre, icono, colores y dirección de inicio. |
 | Administración del servidor · 25, 26 y 37 | Consultar en el idioma del operador los avisos de configuración de dominios y de cábilas inexistentes. |
 
