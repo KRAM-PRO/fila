@@ -6,19 +6,19 @@
 |---|---|
 | **Disponible** | [Filà 1.0.0 para Linux x86-64](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) |
 | **Preparada en local** | [1.1.0 con ocho mejoras](#qué-incluye-el-paquete-110), pendiente de publicación |
-| **En desarrollo** | [Avisos de cuota, tesorería, remesas, idiomas y gestión diaria](#en-desarrollo-después-de-la-110) |
+| **En desarrollo** | [Avisos de cuota y compras, tesorería, remesas, idiomas y gestión diaria](#en-desarrollo-después-de-la-110) |
 | **Propuestas** | [Zona horaria por cábila y coordinación entre servidores](#otras-mejoras-propuestas) |
 
 ## Qué falta por hacer
 
-Las próximas prioridades son ampliar los avisos de pago y seguridad en tres idiomas y adaptar el intercambio de remesas a cada banco. Aún no hay fechas de entrega. Los números corresponden a las [45 decisiones de producto](docs/requisitos.md).
+Las próximas prioridades son completar los mensajes de acceso y seguridad en tres idiomas y adaptar el intercambio de remesas a cada banco. Aún no hay fechas de entrega. Los números corresponden a las [45 decisiones de producto](docs/requisitos.md).
 
-### 1. Completar el castellano, el valenciano y el inglés
+### 1. Completar los mensajes de acceso y seguridad
 
-**Decisiones 08, 13, 23, 24, 26, 27, 30, 31 y 33.** Cada persona puede [elegir el idioma](docs/produccion.md#idiomas-y-textos) por cábila. El [trabajo en curso](#en-desarrollo-después-de-la-110) amplía los idiomas en los terminales, la administración, el historial de cobros, los pases de Wallet, los documentos de tesorería y los avisos de cuota.
+**Decisiones 08, 13, 23, 24, 26, 27, 30, 31 y 33.** Cada persona puede [elegir el idioma](docs/produccion.md#idiomas-y-textos) por cábila. El [trabajo en curso](#en-desarrollo-después-de-la-110) amplía los idiomas en los terminales, la administración, el historial de cobros, los pases de Wallet, los documentos de tesorería y los avisos de cuota y de compras.
 
-- [ ] Extender los avisos personales a las recargas, las entradas y los pedidos por TPV asociados a una cuenta. Distinguir la autorización del banco de la entrega de puntos, la emisión de la entrada o la aceptación del pedido.
-- [ ] Completar los mensajes de acceso y seguridad en los tres idiomas. Mantener los textos sensibles fuera del editor de la cábila y conservar las referencias y las notas del personal.
+- [ ] Completar los textos de acceso, recuperación de cuenta y seguridad en castellano, valenciano e inglés.
+- [ ] Proteger los mensajes de seguridad frente a cambios desde el editor de la cábila y conservar las referencias y las notas del personal en su idioma original.
 
 ### 2. Adaptar el intercambio directo a cada entidad bancaria
 
@@ -42,6 +42,7 @@ Estas funciones se están preparando en local para una entrega posterior. El paq
 
 | Área | Qué podrá hacer la cábila |
 |---|---|
+| **Avisos de compras** | Elegir por separado los avisos de recargas, entradas y pedidos móviles por TPV. El comprador podrá consultar los reintegros y distinguir el pago de la entrega de puntos, la emisión de la entrada o el registro del pedido. El navegador ocultará los detalles. |
 | **Avisos de cuota** | El titular adulto podrá activar avisos de pago, espera, devolución, anulación y revisión para cada temporada. Podrá elegir el buzón, el navegador o ambos. El navegador mostrará un aviso genérico. Dentro de Filà podrá abrir el estado actualizado de su cuota en castellano, valenciano o inglés. |
 | **Documentos de tesorería** | El titular adulto y el equipo de administración podrán imprimir el estado de la cuota con los pagos en trámite, las devoluciones y el neto confirmado. Tesorería podrá comparar temporadas y exportar a CSV el balance y el presupuesto de la asamblea. Ambos documentos ofrecerán castellano, valenciano e inglés. |
 | **Seguimiento de remesas** | Buscar por justificante, familia o recibo y exportar abonos e incidencias. Los avisos de grupo `pain.002` se registrarán aparte. La aceptación del fichero mantendrá intactos los recibos y los puntos. |
