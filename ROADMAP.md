@@ -6,20 +6,32 @@
 |---|---|
 | **Disponible** | [Filà 1.0.0 para Linux x86-64](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) |
 | **Preparada en local** | [1.1.0 con ocho mejoras](#qué-incluye-el-paquete-110), pendiente de publicación |
-| **En desarrollo** | [Seguridad de la cuenta, avisos, tesorería, remesas, idiomas y gestión diaria](#en-desarrollo-después-de-la-110) |
+| **En desarrollo** | [Remesas y justificantes, avisos, tesorería, idiomas y gestión diaria](#en-desarrollo-después-de-la-110) |
 | **Propuestas** | [Zona horaria por cábila y coordinación entre servidores](#otras-mejoras-propuestas) |
 
 ## Qué falta por hacer
 
-La próxima prioridad es adaptar el intercambio de remesas a los servicios que tenga contratados cada cábila. Aún no hay fechas de entrega. Los números corresponden a las [45 decisiones de producto](docs/requisitos.md).
+La [versión 1.1.0](#qué-incluye-el-paquete-110) está preparada en local. La prioridad de desarrollo es conectar Filà con los servicios bancarios contratados por cada cábila. Los números remiten a las [45 decisiones de producto](docs/requisitos.md). Aún no hay fechas de entrega.
+
+### Publicar la siguiente versión
+
+- [ ] Publicar el código de la 1.1.0, el instalador de producción para Linux x86-64, su suma SHA-256 y las instrucciones de actualización desde la 1.0.0.
+- [ ] Actualizar la descarga de la portada y las notas de versión. Las [funciones posteriores](#en-desarrollo-después-de-la-110) tendrán su propia entrega.
 
 ### Conectar con el servicio de cada banco
 
-**Decisiones 10, 11, 12 y 43.** Filà prepara remesas SEPA, importa extractos y puede [recibir Norma 43 por cuenta](docs/bancos.md#recepción-automática-de-norma-43). En [Caja Rural](docs/bancos.md#caja-rural-y-ruralvía), el responsable presenta y firma la remesa en Ruralvía Empresas.
+**Decisiones 10, 11, 12 y 43.** La versión pública prepara remesas SEPA, importa extractos y puede [recibir Norma 43 por cuenta](docs/bancos.md#recepción-automática-de-norma-43). En [Caja Rural](docs/bancos.md#caja-rural-y-ruralvía), el responsable presenta y firma la remesa en Ruralvía Empresas.
 
-- [ ] Adaptar los [canales en desarrollo](#en-desarrollo-después-de-la-110) al protocolo, la identificación y los permisos de firma que admita cada entidad. En Caja Rural, la conexión directa depende de las especificaciones del servicio contratado con la caja.
-- [ ] Leer y conservar los justificantes originales de cada proveedor. Hoy el canal en desarrollo necesita que un intermediario convierta la respuesta al formato de Filà.
-- [ ] Relacionar cada justificante original con la cuenta, el fichero enviado y la referencia bancaria. Distinguir la recepción del fichero, la firma pendiente, la presentación y el cobro de cada recibo. Tesorería revisará los casos ambiguos.
+- [ ] Adaptar la conexión directa a cada servicio contratado. Para Caja Rural hace falta conocer el protocolo de intercambio, el método de identificación y los permisos de firma que ofrece la caja.
+- [ ] Incorporar los formatos propios de cada proveedor para reconocer firmas pendientes y recuperar su referencia de presentación. El [archivo de originales en desarrollo](#cuotas-banco-y-tesorería) admite acuses de grupo, respuestas JSON de Filà y justificantes PDF de carga manual.
+- [ ] Recoger todas las respuestas de una remesa cuando el proveedor entregue varios mensajes entre dos consultas. Relacionar cada incidencia con el recibo afectado y dejar a tesorería los casos ambiguos.
+
+### Completar los idiomas
+
+**Decisión 26.** La [selección de idioma](docs/produccion.md#idiomas-y-textos) se guarda por persona y cábila. Las próximas entregas amplían el valenciano y el inglés.
+
+- [ ] Traducir los mensajes del servidor que aún aparecen en castellano, incluidos los que combinan instrucciones y datos de una operación.
+- [ ] Completar los textos pendientes de administración e informes. Los nombres, las referencias bancarias y los textos escritos por la cábila conservarán el original.
 
 ## Otras mejoras propuestas
 
@@ -39,8 +51,9 @@ Estas funciones se están preparando en local para una entrega posterior. Los ca
 | **Avisos de compras** | Elegir por separado los avisos de recargas, entradas y pedidos móviles por TPV. El comprador podrá consultar los reintegros y distinguir el pago de la entrega de puntos, la emisión de la entrada o el registro del pedido. El navegador ocultará los detalles. |
 | **Avisos de cuota** | El titular adulto podrá activar avisos de pago, espera, devolución, anulación y revisión para cada temporada. Podrá elegir el buzón, el navegador o ambos. El navegador mostrará un aviso genérico. Dentro de Filà podrá abrir el estado actualizado de su cuota en castellano, valenciano o inglés. |
 | **Documentos de tesorería** | El titular adulto y el equipo de administración podrán imprimir el estado de la cuota con los pagos en trámite, las devoluciones y el neto confirmado. Tesorería podrá comparar temporadas y exportar a CSV el balance y el presupuesto de la asamblea. Ambos documentos ofrecerán castellano, valenciano e inglés. |
+| **Originales bancarios** | Recibir acuses de grupo `pain.002.001.10` directamente por carpeta privada o WebDAV y archivar el XML cifrado. Adjuntar el PDF del banco a una presentación ya registrada. Buscar y descargar cada original por su huella SHA-256. El acuse por sí solo deja intactos los cobros y los puntos. |
 | **Seguimiento de remesas** | Buscar por justificante, familia o recibo y exportar abonos e incidencias. Los avisos de grupo `pain.002` se registrarán aparte. La aceptación del fichero mantendrá intactos los recibos y los puntos. |
-| **Envío de remesas por canal** | Autorizar cada entrega por carpeta privada o WebDAV y consultar la respuesta manual o automáticamente. El proveedor deberá devolver un justificante en el formato de Filà. Si hay dudas sobre el envío, se bloqueará la repetición. La firma seguirá en el servicio contratado y tesorería revisará la presentación. |
+| **Envío de remesas por canal** | Autorizar cada entrega por carpeta privada o WebDAV y consultar la respuesta manual o automáticamente. Se podrá elegir entre acuses XML de grupo y respuestas JSON de Filà. Si hay dudas sobre el envío, se bloqueará la repetición. La firma seguirá en el servicio contratado y tesorería revisará la presentación. |
 | **Historial de operaciones** | Buscar en todas las temporadas por referencia, cuenta, origen o fechas. Consultar el texto original y su traducción, e identificar por separado la autorización del TPV y el abono de puntos. |
 
 ### Socios y operativa diaria
