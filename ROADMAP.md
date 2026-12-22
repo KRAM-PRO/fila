@@ -6,26 +6,20 @@
 |---|---|
 | **Disponible** | [Filà 1.0.0 para Linux x86-64](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) |
 | **Preparada en local** | [1.1.0 con ocho mejoras](#qué-incluye-el-paquete-110), pendiente de publicación |
-| **En desarrollo** | [Avisos de cuota y compras, tesorería, remesas, idiomas y gestión diaria](#en-desarrollo-después-de-la-110) |
+| **En desarrollo** | [Seguridad de la cuenta, avisos, tesorería, remesas, idiomas y gestión diaria](#en-desarrollo-después-de-la-110) |
 | **Propuestas** | [Zona horaria por cábila y coordinación entre servidores](#otras-mejoras-propuestas) |
 
 ## Qué falta por hacer
 
-Las próximas prioridades son completar los mensajes de acceso y seguridad en tres idiomas y adaptar el intercambio de remesas a cada banco. Aún no hay fechas de entrega. Los números corresponden a las [45 decisiones de producto](docs/requisitos.md).
+La próxima prioridad es adaptar el intercambio de remesas a los servicios que tenga contratados cada cábila. Aún no hay fechas de entrega. Los números corresponden a las [45 decisiones de producto](docs/requisitos.md).
 
-### 1. Completar los mensajes de acceso y seguridad
-
-**Decisiones 08, 13, 23, 24, 26, 27, 30, 31 y 33.** Cada persona puede [elegir el idioma](docs/produccion.md#idiomas-y-textos) por cábila. El [trabajo en curso](#en-desarrollo-después-de-la-110) amplía los idiomas en los terminales, la administración, el historial de cobros, los pases de Wallet, los documentos de tesorería y los avisos de cuota y de compras.
-
-- [ ] Completar los textos de acceso, recuperación de cuenta y seguridad en castellano, valenciano e inglés.
-- [ ] Proteger los mensajes de seguridad frente a cambios desde el editor de la cábila y conservar las referencias y las notas del personal en su idioma original.
-
-### 2. Adaptar el intercambio directo a cada entidad bancaria
+### Conectar con el servicio de cada banco
 
 **Decisiones 10, 11, 12 y 43.** Filà prepara remesas SEPA, importa extractos y puede [recibir Norma 43 por cuenta](docs/bancos.md#recepción-automática-de-norma-43). En [Caja Rural](docs/bancos.md#caja-rural-y-ruralvía), el responsable presenta y firma la remesa en Ruralvía Empresas.
 
-- [ ] Adaptar los [canales en desarrollo](#en-desarrollo-después-de-la-110) a las interfaces y convenios que ofrezcan las entidades. Para Caja Rural, la conexión directa requiere las especificaciones del servicio contratado con la caja.
-- [ ] Leer los justificantes originales de cada proveedor sin que un programa externo tenga que convertirlos al formato de Filà. Mantener las firmas del banco y la revisión de los casos ambiguos por tesorería.
+- [ ] Adaptar los [canales en desarrollo](#en-desarrollo-después-de-la-110) al protocolo, la identificación y los permisos de firma que admita cada entidad. En Caja Rural, la conexión directa depende de las especificaciones del servicio contratado con la caja.
+- [ ] Leer y conservar los justificantes originales de cada proveedor. Hoy el canal en desarrollo necesita que un intermediario convierta la respuesta al formato de Filà.
+- [ ] Relacionar cada justificante original con la cuenta, el fichero enviado y la referencia bancaria. Distinguir la recepción del fichero, la firma pendiente, la presentación y el cobro de cada recibo. Tesorería revisará los casos ambiguos.
 
 ## Otras mejoras propuestas
 
@@ -36,7 +30,7 @@ Las próximas prioridades son completar los mensajes de acceso y seguridad en tr
 
 ## En desarrollo después de la 1.1.0
 
-Estas funciones se están preparando en local para una entrega posterior. El paquete 1.1.0 se detalla [más abajo](#qué-incluye-el-paquete-110).
+Estas funciones se están preparando en local para una entrega posterior. Los cambios de idioma respetan la [preferencia personal por cábila](docs/produccion.md#idiomas-y-textos). El paquete 1.1.0 se detalla [más abajo](#qué-incluye-el-paquete-110).
 
 ### Cuotas, banco y tesorería
 
@@ -53,6 +47,7 @@ Estas funciones se están preparando en local para una entrega posterior. El paq
 
 | Área | Qué podrá hacer la cábila |
 |---|---|
+| **Seguridad de la cuenta · decisiones 26 y 33** | Ver cuántos códigos de recuperación quedan y consultar el método de acceso, la fecha y el dominio de cada sesión nueva. Los avisos de acceso, recuperación y permisos usarán los textos protegidos de Filà en castellano, valenciano e inglés. |
 | **Altas y familias** | Importar las plantillas en cualquiera de los tres idiomas. Revisar personas, cuotas y puntos por familia y localizar la fila de un correo repetido antes de confirmar. |
 | **Wallet y avisos** | Adaptar los pases de Apple y Google al idioma de la cuenta. Ocultar el contenido de los avisos salvo autorización en el dispositivo y consultar ejemplos de recordatorios por idioma. |
 | **Terminales con PIN** | Elegir el idioma del puesto hasta que cambie el turno o se recargue la pestaña. Se amplían las traducciones de barra, caja, cocina, reservas sin conexión, turnos y control de acceso. |
