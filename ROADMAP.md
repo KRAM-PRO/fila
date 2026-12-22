@@ -5,7 +5,7 @@
 | Estado | Alcance |
 |---|---|
 | **Disponible** | [Filà 1.0.0 para Linux x86-64](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) |
-| **En desarrollo** | [Remesas por proveedor, informes mixtos y avisos en tres idiomas](#en-desarrollo-después-de-la-120) |
+| **En desarrollo** | [Códigos de remesa, informes mixtos y avisos en tres idiomas](#en-desarrollo-después-de-la-120) |
 | **Preparada en local** | [Filà 1.2.0](#qué-incluye-el-paquete-120) con remesas, avisos, idiomas, tesorería y gestión diaria |
 | **Versión anterior en local** | [Filà 1.1.0](#qué-incluye-el-paquete-110) con ocho mejoras incluidas también en la 1.2.0 |
 | **Propuestas** | [Zona horaria por cábila y coordinación entre servidores](#otras-mejoras-propuestas) |
@@ -29,9 +29,9 @@ La prioridad de desarrollo es conectar Filà con los servicios bancarios contrat
 |---|---|---|
 | Conectar el servicio contratado | Protocolo de intercambio, método de identificación y permisos de la cuenta. | Enviar el fichero por el canal habilitado y distinguir la recepción de la firma. |
 | Interpretar la respuesta del proveedor | Formato de los acuses, códigos de estado y justificante de presentación. | Saber si falta una firma y recuperar la referencia de presentación. |
-| Relacionar identificadores distintos | Correspondencia entre la referencia de Filà y el código que asigna el proveedor. | Localizar el original y sus respuestas aunque el banco cambie el identificador de la remesa. Si hay varias coincidencias, resolverlas manualmente. |
+| Leer directamente el código asignado por cada banco | Especificación del fichero o de la respuesta en la que el servicio relaciona ambos identificadores. | Recuperar el código desde el formato del banco sin preparar un documento de correspondencia aparte. |
 
-El [archivo de originales de la 1.2.0](#cuotas-banco-y-tesorería) admite acuses de grupo, respuestas JSON de Filà y justificantes PDF de carga manual. Los [nombres de fichero configurables](#en-desarrollo-después-de-la-120) cubren el caso en que se conserva la referencia. La confirmación del cobro de cada recibo se gestiona por separado.
+El [archivo de originales de la 1.2.0](#cuotas-banco-y-tesorería) admite acuses de grupo, respuestas JSON de Filà y justificantes PDF de carga manual. La [rama de desarrollo](#en-desarrollo-después-de-la-120) también permite enlazar dos identificadores mediante un JSON de Filà, preparado por el programa de intercambio o por tesorería. La firma de la remesa, el justificante de presentación y el cobro de cada recibo se gestionan por separado.
 
 La [guía de otras entidades](docs/bancos.md#otras-entidades) recoge los canales de CaixaBank, BBVA, Santander, Sabadell, Bankinter, Unicaja y Cajamar. El alcance de la conexión directa dependerá del servicio contratado por cada cábila.
 
@@ -55,6 +55,7 @@ Estos cambios están en la rama local de desarrollo y quedan fuera de los instal
 
 | Área | Qué cambia para la cábila |
 |---|---|
+| Código de remesa del proveedor | Localizar las respuestas aunque el proveedor cambie la referencia en el nombre del archivo o en el XML. La correspondencia llega por el canal privado de la cuenta. Filà conserva el original cifrado y permite buscar y exportar ambos códigos. |
 | Nombres de fichero por proveedor | Configurar el nombre de salida y de las respuestas con la referencia de la remesa, la fecha de cobro y la numeración del proveedor. Varias remesas de una cuenta pueden compartir la bandeja de entrada. |
 | Informes mixtos | Revisar en una sola respuesta los recibos rechazados, pendientes, aceptados y sin detalle. Exportar el desglose filtrado y conservar el XML cifrado. Solo los rechazos pueden modificar recibos tras la revisión. |
 | Avisos en tres idiomas | Recibir errores de acceso, permisos, mantenimiento y emisión de pases en el idioma de la pantalla. Elegir por separado el idioma de los avisos del servidor y del agente de impresión sin cambiar el del ticket. |
