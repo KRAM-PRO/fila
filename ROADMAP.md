@@ -5,7 +5,7 @@
 | Estado | Alcance |
 |---|---|
 | **Disponible** | [Filà 1.0.0 para Linux x86-64](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) |
-| **En desarrollo** | [Precios con la cuota pendiente, seguimiento de impresión y avisos del lector de documentos](#en-desarrollo-después-de-la-130) |
+| **En desarrollo** | [Vencimientos, tarifas de barra, seguimiento de impresión y avisos del lector de documentos](#en-desarrollo-después-de-la-130) |
 | **Preparada en local** | [Filà 1.3.0](#qué-incluye-el-paquete-130) con códigos de remesa, informes mixtos y avisos en tres idiomas |
 | **Incluidas en la 1.3.0** | [Filà 1.2.0](#qué-incluye-el-paquete-120) y [Filà 1.1.0](#qué-incluye-el-paquete-110) |
 | **Pendiente** | [Publicación](#publicar-la-siguiente-versión), [conexión con los servicios de cada banco](#conectar-con-el-servicio-de-cada-banco) y [traducciones](#completar-los-idiomas) |
@@ -56,6 +56,7 @@ Estos cambios están en la rama local de desarrollo y quedan fuera de los instal
 
 | Área | Qué cambia para la cábila |
 |---|---|
+| Vencimientos y avisos · 09 y 24 | Cada tipo de cuota puede admitir pagos tardíos sin recargo, bloquearlos o aplicar un recargo fijo o porcentual. Administración puede ajustar los avisos antes y después del vencimiento y conceder prórrogas a una familia. |
 | Precios con la cuota pendiente · 16, 30, 40 y 42 | La cábila puede aplicar los precios de invitado a la familia hasta confirmar la cuota completa. La barra y el móvil muestran la tarifa antes de cobrar. Al sincronizar una venta sin conexión, una diferencia de precio queda pendiente de revisión. |
 | Informe de impresión · 26, 28 y 37 | Administración puede consultar las incidencias de las últimas 24 horas por equipo y estado, abrir los detalles y descargar los totales en CSV. El informe está disponible en castellano, valenciano e inglés. |
 | Seguimiento de tickets · 17 y 28 | El personal puede seguir un envío aunque ya haya salido de la lista de 60 trabajos recientes. Si se pierde la respuesta, Filà consulta la referencia original y evita repetir la impresión automáticamente. |
