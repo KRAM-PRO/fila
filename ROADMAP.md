@@ -5,7 +5,7 @@
 | Estado | Alcance |
 |---|---|
 | **Disponible** | [Filà 1.0.0 para Linux x86-64](https://github.com/KRAM-PRO/fila/releases/tag/v1.0.0) |
-| **En desarrollo** | [Nombres de fichero por proveedor y seguimiento de los acuses XML](#en-desarrollo-después-de-la-120) |
+| **En desarrollo** | [Informes mixtos, nombres de fichero por proveedor y seguimiento de acuses XML](#en-desarrollo-después-de-la-120) |
 | **Preparada en local** | [Filà 1.2.0](#qué-incluye-el-paquete-120) con remesas, avisos, idiomas, tesorería y gestión diaria |
 | **Versión anterior en local** | [Filà 1.1.0](#qué-incluye-el-paquete-110) con ocho mejoras incluidas también en la 1.2.0 |
 | **Propuestas** | [Zona horaria por cábila y coordinación entre servidores](#otras-mejoras-propuestas) |
@@ -26,7 +26,6 @@ La prioridad de desarrollo es conectar Filà con los servicios bancarios contrat
 - [ ] Adaptar la conexión directa a cada servicio contratado. Para Caja Rural hace falta conocer el protocolo de intercambio, el método de identificación y los permisos de firma que ofrece la caja.
 - [ ] Incorporar los formatos propios de cada proveedor para reconocer firmas pendientes y recuperar su referencia de presentación. El [archivo de originales de la 1.2.0](#cuotas-banco-y-tesorería) admite acuses de grupo, respuestas JSON de Filà y justificantes PDF de carga manual.
 - [ ] Vincular los ficheros cuando el proveedor sustituye el identificador de remesa de Filà por un código propio. La [configuración en desarrollo](#en-desarrollo-después-de-la-120) permite adaptar el nombre cuando se conserva la referencia.
-- [ ] Leer informes que mezclan recibos aceptados, pendientes y rechazados, separar las incidencias de los avisos informativos y mostrar qué parte del informe necesita revisión de tesorería.
 
 ### Completar los idiomas
 
@@ -49,6 +48,7 @@ Estos cambios están en la rama local de desarrollo y quedan fuera de los instal
 | Área | Qué cambia para la cábila |
 |---|---|
 | Nombres de fichero por proveedor | Configurar el nombre de salida y de las respuestas con la referencia de la remesa, la fecha de cobro y la numeración del proveedor. Varias remesas de una cuenta pueden compartir la bandeja de entrada. |
+| Informes mixtos | Revisar en una sola respuesta los recibos rechazados, pendientes, aceptados y sin detalle. Exportar el desglose filtrado y conservar el XML cifrado. Solo los rechazos pueden modificar recibos tras la revisión. |
 | Seguimiento de originales | Comprobar el nombre antes de autorizar el envío, buscar por fichero y exportar el índice CSV con las huellas, la fecha de recepción y las referencias. |
 | Acuses XML individuales | Si llega una aceptación parcial o un rechazo, registrar la presentación mantiene pendientes de conciliación todos los recibos, incluso tras una aceptación técnica posterior. |
 
